@@ -1,0 +1,90 @@
+﻿{
+    "teacher":  {
+                    "id":  "cmnbwp62m0002uwwbw1o9pbm5",
+                    "fullName":  "Edna Krabappel",
+                    "email":  "edna@springfield.edu",
+                    "role":  "TEACHER",
+                    "schoolId":  "test-school-1",
+                    "profile":  null,
+                    "school":  {
+                                   "id":  "test-school-1",
+                                   "name":  "Springfield High School"
+                               }
+                },
+    "unreadNotifications":  0,
+    "unreadMessages":  1,
+    "nextSession":  {
+                        "id":  "cmnbwp65m000duwwbph8nmf5o",
+                        "teacherId":  "cmnbwp62m0002uwwbw1o9pbm5",
+                        "classId":  "cmnbwp64u0009uwwbw3e52m4y",
+                        "subjectId":  "cmnbwp64a0007uwwblz4x8uq0",
+                        "day":  "MONDAY",
+                        "startTime":  "1970-01-01T08:00:00.000Z",
+                        "endTime":  "1970-01-01T09:00:00.000Z",
+                        "class":  {
+                                      "id":  "cmnbwp64u0009uwwbw3e52m4y",
+                                      "schoolId":  "test-school-1",
+                                      "name":  "Class 4A",
+                                      "createdAt":  "2026-03-29T15:20:53.838Z",
+                                      "updatedAt":  "2026-03-29T15:20:53.838Z"
+                                  },
+                        "subject":  {
+                                        "id":  "cmnbwp64a0007uwwblz4x8uq0",
+                                        "schoolId":  "test-school-1",
+                                        "name":  "Mathematics"
+                                    }
+                    },
+    "totalClasses":  1
+}
+{
+    "id":  "cmnbwp64u0009uwwbw3e52m4y",
+    "name":  "Class 4A",
+    "studentCount":  1,
+    "subjects":  [
+                     "Mathematics"
+                 ],
+    "schedules":  [
+                      {
+                          "day":  "MONDAY",
+                          "startTime":  "1970-01-01T08:00:00.000Z",
+                          "endTime":  "1970-01-01T09:00:00.000Z"
+                      },
+                      {
+                          "day":  "WEDNESDAY",
+                          "startTime":  "1970-01-01T08:00:00.000Z",
+                          "endTime":  "1970-01-01T09:00:00.000Z"
+                      },
+                      {
+                          "day":  "FRIDAY",
+                          "startTime":  "1970-01-01T08:00:00.000Z",
+                          "endTime":  "1970-01-01T09:00:00.000Z"
+                      }
+                  ]
+}
+{
+    "id":  "cmnbwp66f000iuwwbe0bwuhw0",
+    "otherUser":  {
+                      "id":  "cmnbwp62y0004uwwby1dlem49",
+                      "fullName":  "Homer Simpson",
+                      "role":  "GUARDIAN",
+                      "profile":  null
+                  },
+    "lastMessage":  {
+                        "id":  "cmnbwp672000kuwwbzqsvt8cy",
+                        "conversationId":  "cmnbwp66f000iuwwbe0bwuhw0",
+                        "senderId":  "cmnbwp62m0002uwwbw1o9pbm5",
+                        "content":  "Hello Homer, yes I\u0027d be happy to discuss. Bart needs more practice with fractions.",
+                        "status":  "SENT",
+                        "createdAt":  "2026-03-29T15:20:53.918Z"
+                    },
+    "lastMessageAt":  "2026-03-29T15:20:53.894Z"
+}
+{
+    "id":  "cmnbwp676000luwwbaw2e3ks9",
+    "userId":  "cmnbwp62m0002uwwbw1o9pbm5",
+    "urgentAlerts":  true,
+    "environmentWarnings":  true,
+    "sessionSummaries":  true,
+    "weeklyReports":  false,
+    "soundAlerts":  false
+}

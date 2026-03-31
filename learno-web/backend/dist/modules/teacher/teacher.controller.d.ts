@@ -1,0 +1,10 @@
+import { Request, Response } from "express";
+export declare const getDashboard: (req: Request, res: Response) => Promise<void>;
+export declare const getClasses: (req: Request, res: Response) => Promise<void>;
+export declare const getClassStudents: (req: Request, res: Response) => Promise<void>;
+export declare const getStudents: (req: Request, res: Response) => Promise<void>;
+export declare const getTimetable: (req: Request, res: Response) => Promise<void>;
+export declare const getNotifications: (req: Request, res: Response) => Promise<void>;
+export declare const readNotification: (req: Request, res: Response) => Promise<void>;
+export declare const getSettings: (req: Request, res: Response) => Promise<void>;
+export declare const updateSettings: (req: Request, res: Response) => Promise<void>;

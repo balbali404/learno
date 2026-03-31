@@ -1,0 +1,1548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Learno AI — Teacher Dashboard</title>
+  <meta name="description" content="Learno Smart Digital Classroom — Teacher Session Management & Analytics">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <style>
+    /* ── Reset & Variables ──────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-primary: #0a0e1a;
+      --bg-secondary: #111827;
+      --bg-card: #1a2235;
+      --bg-card-hover: #1f2a40;
+      --bg-glass: rgba(26, 34, 53, 0.85);
+      --border: rgba(99, 115, 155, 0.2);
+      --border-active: rgba(99, 179, 237, 0.4);
+      --text-primary: #e2e8f0;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent: #3b82f6;
+      --accent-glow: rgba(59, 130, 246, 0.25);
+      --success: #10b981;
+      --success-glow: rgba(16, 185, 129, 0.2);
+      --warning: #f59e0b;
+      --warning-glow: rgba(245, 158, 11, 0.2);
+      --danger: #ef4444;
+      --danger-glow: rgba(239, 68, 68, 0.2);
+      --purple: #8b5cf6;
+      --purple-glow: rgba(139, 92, 246, 0.2);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --shadow: 0 4px 24px rgba(0,0,0,0.3);
+      --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Background animated gradient ─────── */
+    body::before {
+      content: '';
+      position: fixed;
+      top: -50%;
+      left: -50%;
+      width: 200%;
+      height: 200%;
+      background: radial-gradient(ellipse at 20% 50%, rgba(59,130,246,0.06) 0%, transparent 50%),
+                  radial-gradient(ellipse at 80% 20%, rgba(139,92,246,0.05) 0%, transparent 50%),
+                  radial-gradient(ellipse at 50% 80%, rgba(16,185,129,0.04) 0%, transparent 50%);
+      animation: bgFloat 20s ease-in-out infinite;
+      z-index: 0;
+      pointer-events: none;
+    }
+    @keyframes bgFloat {
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      33% { transform: translate(-2%, 1%) rotate(1deg); }
+      66% { transform: translate(1%, -1%) rotate(-1deg); }
+    }
+
+    /* ── Layout ──────────────────────────── */
+    .app { position: relative; z-index: 1; }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* ── Login View ──────────────────────── */
+    #login-view {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    .login-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 48px 40px;
+      width: 100%;
+      max-width: 420px;
+      box-shadow: var(--shadow), 0 0 80px rgba(59,130,246,0.08);
+      backdrop-filter: blur(20px);
+    }
+
+    .login-card .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+
+    .login-card .logo-icon {
+      width: 48px;
+      height: 48px;
+      background: linear-gradient(135deg, var(--accent), var(--purple));
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      box-shadow: 0 4px 16px var(--accent-glow);
+    }
+
+    .login-card .logo-text {
+      font-size: 26px;
+      font-weight: 800;
+      background: linear-gradient(135deg, var(--text-primary), var(--accent));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .login-card .subtitle {
+      color: var(--text-secondary);
+      font-size: 14px;
+      margin-bottom: 32px;
+    }
+
+    .form-group {
+      margin-bottom: 20px;
+    }
+
+    .form-group label {
+      display: block;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+      letter-spacing: 0.02em;
+    }
+
+    .form-group input, .form-group select {
+      width: 100%;
+      padding: 12px 16px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 14px;
+      transition: var(--transition);
+      outline: none;
+    }
+
+    .form-group input:focus, .form-group select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    .form-group input::placeholder { color: var(--text-muted); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 24px;
+      border-radius: var(--radius-sm);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: var(--transition);
+      text-decoration: none;
+    }
+
+    .btn:active { transform: scale(0.97); }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), #2563eb);
+      color: white;
+      box-shadow: 0 4px 16px var(--accent-glow);
+    }
+    .btn-primary:hover {
+      box-shadow: 0 6px 24px rgba(59,130,246,0.4);
+      transform: translateY(-1px);
+    }
+
+    .btn-success {
+      background: linear-gradient(135deg, var(--success), #059669);
+      color: white;
+      box-shadow: 0 4px 16px var(--success-glow);
+    }
+    .btn-success:hover { box-shadow: 0 6px 24px rgba(16,185,129,0.4); }
+
+    .btn-danger {
+      background: linear-gradient(135deg, var(--danger), #dc2626);
+      color: white;
+      box-shadow: 0 4px 16px var(--danger-glow);
+    }
+
+    .btn-outline {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+    }
+    .btn-outline:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-glow);
+    }
+
+    .btn-sm { padding: 8px 16px; font-size: 13px; }
+    .btn-block { width: 100%; }
+
+    .error-msg {
+      color: var(--danger);
+      font-size: 13px;
+      margin-top: 8px;
+      min-height: 20px;
+    }
+
+    /* ── Dashboard View ──────────────────── */
+    #dashboard-view { display: none; }
+
+    .topbar {
+      background: var(--bg-glass);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(20px);
+      padding: 16px 0;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .topbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .topbar-logo {
+      width: 36px;
+      height: 36px;
+      background: linear-gradient(135deg, var(--accent), var(--purple));
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+    }
+
+    .topbar-title {
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .connection-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .connection-badge.connected {
+      background: var(--success-glow);
+      color: var(--success);
+      border: 1px solid rgba(16,185,129,0.3);
+    }
+
+    .connection-badge.disconnected {
+      background: var(--danger-glow);
+      color: var(--danger);
+      border: 1px solid rgba(239,68,68,0.3);
+    }
+
+    .connection-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: pulse-dot 2s infinite;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .user-badge {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      background: rgba(255,255,255,0.04);
+      border: 1px solid var(--border);
+    }
+
+    .user-avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, var(--purple), var(--accent));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .user-name { font-size: 13px; font-weight: 500; }
+    .user-role { font-size: 11px; color: var(--text-muted); }
+
+    /* ── Tabs ─────────────────────────────── */
+    .main-content { padding: 24px 0 48px; }
+
+    .tabs {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 28px;
+      background: var(--bg-secondary);
+      border-radius: var(--radius);
+      padding: 4px;
+      border: 1px solid var(--border);
+    }
+
+    .tab {
+      flex: 1;
+      padding: 10px 16px;
+      border-radius: var(--radius-sm);
+      text-align: center;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: var(--transition);
+      border: none;
+      background: none;
+      font-family: inherit;
+    }
+
+    .tab:hover { color: var(--text-secondary); }
+
+    .tab.active {
+      background: var(--accent);
+      color: white;
+      box-shadow: 0 2px 8px var(--accent-glow);
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* ── Cards ────────────────────────────── */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 16px;
+      transition: var(--transition);
+    }
+
+    .card:hover {
+      border-color: var(--border-active);
+      background: var(--bg-card-hover);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .section-title {
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* ── Status Badges ───────────────────── */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .badge-pending { background: rgba(245,158,11,0.15); color: var(--warning); }
+    .badge-recording { background: rgba(239,68,68,0.15); color: var(--danger); }
+    .badge-processing { background: rgba(139,92,246,0.15); color: var(--purple); }
+    .badge-completed { background: rgba(16,185,129,0.15); color: var(--success); }
+    .badge-failed { background: rgba(239,68,68,0.15); color: var(--danger); }
+    .badge-waiting_upload { background: rgba(59,130,246,0.15); color: var(--accent); }
+
+    .recording-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--danger);
+      animation: pulse-dot 1s infinite;
+    }
+
+    /* ── Timetable Grid ──────────────────── */
+    .timetable-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 16px;
+    }
+
+    .tt-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      transition: var(--transition);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .tt-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--accent), var(--purple));
+    }
+
+    .tt-card:hover { border-color: var(--border-active); transform: translateY(-2px); box-shadow: var(--shadow); }
+
+    .tt-day { font-size: 11px; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 4px; }
+    .tt-subject { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+    .tt-class { font-size: 13px; color: var(--text-secondary); margin-bottom: 12px; }
+    .tt-time { font-size: 13px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; margin-bottom: 16px; }
+
+    /* ── Progress Bar ────────────────────── */
+    .progress-container {
+      margin: 16px 0;
+    }
+
+    .progress-bar-bg {
+      height: 8px;
+      background: rgba(255,255,255,0.06);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--purple));
+      border-radius: 4px;
+      transition: width 0.5s ease;
+      width: 0%;
+    }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    /* ── Live Feed ────────────────────────── */
+    .live-feed {
+      max-height: 350px;
+      overflow-y: auto;
+      padding-right: 8px;
+    }
+
+    .live-feed::-webkit-scrollbar { width: 4px; }
+    .live-feed::-webkit-scrollbar-track { background: transparent; }
+    .live-feed::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    .feed-item {
+      display: flex;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+      animation: fadeIn 0.3s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .feed-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+
+    .feed-icon.info { background: rgba(59,130,246,0.15); }
+    .feed-icon.warning { background: rgba(245,158,11,0.15); }
+    .feed-icon.success { background: rgba(16,185,129,0.15); }
+    .feed-icon.error { background: rgba(239,68,68,0.15); }
+
+    .feed-text { font-size: 13px; line-height: 1.5; }
+    .feed-time { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+    /* ── Analytics ────────────────────────── */
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      text-align: center;
+    }
+
+    .stat-value {
+      font-size: 32px;
+      font-weight: 800;
+      background: linear-gradient(135deg, var(--text-primary), var(--accent));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .stat-sub {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-top: 4px;
+    }
+
+    .ratio-bar {
+      display: flex;
+      height: 24px;
+      border-radius: 12px;
+      overflow: hidden;
+      margin: 8px 0 16px;
+    }
+
+    .ratio-teacher {
+      background: linear-gradient(90deg, var(--accent), #2563eb);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: white;
+      transition: width 0.8s ease;
+    }
+
+    .ratio-student {
+      background: linear-gradient(90deg, var(--purple), #7c3aed);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: white;
+      transition: width 0.8s ease;
+    }
+
+    /* ── Alerts List ─────────────────────── */
+    .alert-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 14px 16px;
+      border-radius: var(--radius-sm);
+      margin-bottom: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-secondary);
+    }
+
+    .alert-item.warning { border-left: 3px solid var(--warning); }
+    .alert-item.critical { border-left: 3px solid var(--danger); }
+    .alert-item.info { border-left: 3px solid var(--accent); }
+
+    /* ── Sessions list ───────────────────── */
+    .session-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 12px;
+      cursor: pointer;
+      transition: var(--transition);
+    }
+
+    .session-item:hover {
+      border-color: var(--border-active);
+      transform: translateX(4px);
+    }
+
+    .session-left { display: flex; align-items: center; gap: 16px; }
+    .session-info h4 { font-size: 14px; font-weight: 600; }
+    .session-info p { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+    /* ── Empty states ────────────────────── */
+    .empty-state {
+      text-align: center;
+      padding: 64px 24px;
+      color: var(--text-muted);
+    }
+
+    .empty-state .icon { font-size: 48px; margin-bottom: 16px; opacity: 0.5; }
+    .empty-state h3 { font-size: 16px; color: var(--text-secondary); margin-bottom: 8px; }
+    .empty-state p { font-size: 13px; }
+
+    /* ── Modal ────────────────────────────── */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.6);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 24px;
+    }
+
+    .modal-overlay.active { display: flex; }
+
+    .modal {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px;
+      width: 100%;
+      max-width: 600px;
+      max-height: 80vh;
+      overflow-y: auto;
+      box-shadow: var(--shadow);
+      animation: modalIn 0.3s ease;
+    }
+
+    @keyframes modalIn {
+      from { opacity: 0; transform: scale(0.95) translateY(10px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+    }
+
+    .modal-title { font-size: 18px; font-weight: 700; }
+
+    .modal-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: var(--transition);
+    }
+
+    .modal-close:hover { border-color: var(--danger); color: var(--danger); }
+
+    /* ── Responsive ──────────────────────── */
+    @media (max-width: 768px) {
+      .timetable-grid { grid-template-columns: 1fr; }
+      .stat-grid { grid-template-columns: repeat(2, 1fr); }
+      .topbar-right { gap: 8px; }
+      .user-name, .user-role { display: none; }
+    }
+
+    /* ── Utility ──────────────────────────── */
+    .mt-2 { margin-top: 8px; }
+    .mt-4 { margin-top: 16px; }
+    .mt-6 { margin-top: 24px; }
+    .mb-4 { margin-bottom: 16px; }
+    .text-center { text-align: center; }
+    .flex { display: flex; }
+    .gap-2 { gap: 8px; }
+    .gap-4 { gap: 16px; }
+    .items-center { align-items: center; }
+    .justify-between { justify-content: space-between; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="app">
+
+    <!-- ═══════════ LOGIN VIEW ═══════════ -->
+    <div id="login-view">
+      <div class="login-card">
+        <div class="logo">
+          <div class="logo-icon">🎓</div>
+          <div class="logo-text">Learno AI</div>
+        </div>
+        <p class="subtitle">Smart Digital Classroom — Teacher Dashboard</p>
+
+        <div class="form-group">
+          <label>Email</label>
+          <input type="email" id="login-email" placeholder="teacher@school.com" autocomplete="email">
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="login-password" placeholder="••••••••" autocomplete="current-password">
+        </div>
+        <div class="form-group">
+          <label>Role</label>
+          <select id="login-role">
+            <option value="TEACHER">Teacher</option>
+            <option value="SCHOOL_ADMIN">School Admin</option>
+            <option value="SUPER_ADMIN">Super Admin</option>
+          </select>
+        </div>
+        <div class="error-msg" id="login-error"></div>
+        <button class="btn btn-primary btn-block" id="login-btn" onclick="handleLogin()">
+          Sign In
+        </button>
+      </div>
+    </div>
+
+    <!-- ═══════════ DASHBOARD VIEW ═══════════ -->
+    <div id="dashboard-view">
+
+      <!-- Top Bar -->
+      <nav class="topbar">
+        <div class="container topbar-inner">
+          <div class="topbar-left">
+            <div class="topbar-logo">🎓</div>
+            <div class="topbar-title">Learno AI</div>
+          </div>
+          <div class="topbar-right">
+            <div id="ws-badge" class="connection-badge disconnected">
+              <span class="connection-dot"></span>
+              <span id="ws-status-text">Disconnected</span>
+            </div>
+            <div class="user-badge">
+              <div class="user-avatar" id="user-avatar">T</div>
+              <div>
+                <div class="user-name" id="user-name">Teacher</div>
+                <div class="user-role" id="user-role">TEACHER</div>
+              </div>
+            </div>
+            <button class="btn btn-outline btn-sm" onclick="handleLogout()">Logout</button>
+          </div>
+        </div>
+      </nav>
+
+      <!-- Main Content -->
+      <main class="container main-content">
+
+        <!-- Tabs -->
+        <div class="tabs">
+          <button class="tab active" data-tab="timetable" onclick="switchTab('timetable')">📅 Timetable</button>
+          <button class="tab" data-tab="sessions" onclick="switchTab('sessions')">🎙️ Sessions</button>
+          <button class="tab" data-tab="live" onclick="switchTab('live')">📡 Live Feed</button>
+          <button class="tab" data-tab="analytics" onclick="switchTab('analytics')">📊 Analytics</button>
+        </div>
+
+        <!-- ── Tab: Timetable ──────────── -->
+        <div id="panel-timetable" class="tab-panel active">
+          <div class="section-title">📅 Your Timetable</div>
+          <div id="timetable-grid" class="timetable-grid">
+            <div class="empty-state">
+              <div class="icon">📅</div>
+              <h3>Loading timetable...</h3>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── Tab: Sessions ───────────── -->
+        <div id="panel-sessions" class="tab-panel">
+          <div class="flex justify-between items-center mb-4">
+            <div class="section-title" style="margin-bottom:0">🎙️ Recording Sessions</div>
+          </div>
+          <div id="sessions-list">
+            <div class="empty-state">
+              <div class="icon">🎙️</div>
+              <h3>No sessions yet</h3>
+              <p>Start a session from your timetable</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── Tab: Live Feed ──────────── -->
+        <div id="panel-live" class="tab-panel">
+          <div class="section-title">📡 Real-time Feed</div>
+
+          <!-- Active Session Info -->
+          <div id="active-session-card" class="card hidden">
+            <div class="card-header">
+              <div class="card-title">
+                <span id="active-session-name">Active Session</span>
+              </div>
+              <span id="active-session-badge" class="badge badge-recording">
+                <span class="recording-dot"></span> Recording
+              </span>
+            </div>
+            <div class="progress-container" id="progress-container" style="display:none">
+              <div class="progress-bar-bg">
+                <div class="progress-bar-fill" id="progress-fill"></div>
+              </div>
+              <div class="progress-label">
+                <span id="progress-step">Waiting...</span>
+                <span id="progress-pct">0%</span>
+              </div>
+            </div>
+            <div class="mt-2">
+              <button class="btn btn-danger btn-sm" id="stop-session-btn" onclick="stopActiveSession()">
+                ⏹ Stop Session
+              </button>
+            </div>
+          </div>
+
+          <!-- Feed -->
+          <div class="card">
+            <div class="card-title mb-4">Event Log</div>
+            <div id="live-feed" class="live-feed">
+              <div class="empty-state" style="padding:32px">
+                <div class="icon">📡</div>
+                <h3>Listening for events...</h3>
+                <p>WebSocket events will appear here in real-time</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── Tab: Analytics ──────────── -->
+        <div id="panel-analytics" class="tab-panel">
+          <div class="section-title">📊 Session Analytics</div>
+
+          <div id="analytics-content">
+            <div id="analytics-select" class="card">
+              <p class="text-center" style="color:var(--text-muted)">
+                Select a completed session from the Sessions tab to view analytics,
+                or wait for a session to complete.
+              </p>
+            </div>
+
+            <div id="analytics-detail" style="display:none">
+              <!-- Stats -->
+              <div class="stat-grid" id="stats-grid"></div>
+
+              <!-- Talk Ratio Bar -->
+              <div class="card">
+                <div class="card-title mb-4">Talk Time Distribution</div>
+                <div class="ratio-bar">
+                  <div class="ratio-teacher" id="ratio-teacher" style="width:50%">Teacher 50%</div>
+                  <div class="ratio-student" id="ratio-student" style="width:50%">Students 50%</div>
+                </div>
+                <div class="flex justify-between" style="font-size:12px;color:var(--text-muted)">
+                  <span>🎤 <span id="teacher-mins">0</span> min</span>
+                  <span>👥 <span id="student-mins">0</span> min</span>
+                </div>
+              </div>
+
+              <!-- Alerts -->
+              <div class="card mt-4">
+                <div class="card-title mb-4">Session Alerts</div>
+                <div id="alerts-list"></div>
+              </div>
+
+              <!-- Advice -->
+              <div class="card mt-4" id="advice-card" style="display:none">
+                <div class="card-title mb-4">💡 Teaching Advice</div>
+                <div id="advice-content" style="font-size:14px;line-height:1.7;color:var(--text-secondary);white-space:pre-wrap"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </main>
+    </div>
+
+    <!-- ═══════════ SESSION DETAIL MODAL ═══════════ -->
+    <div class="modal-overlay" id="session-modal">
+      <div class="modal">
+        <div class="modal-header">
+          <div class="modal-title" id="modal-title">Session Detail</div>
+          <button class="modal-close" onclick="closeModal()">✕</button>
+        </div>
+        <div id="modal-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ═════════════════════════════════════════════════
+    // STATE
+    // ═════════════════════════════════════════════════
+
+    const API = "http://localhost:4000/api";
+    let token = localStorage.getItem("learno_token") || null;
+    let user = JSON.parse(localStorage.getItem("learno_user") || "null");
+    let socket = null;
+    let activeSessionId = null;
+    let feedItems = [];
+    let tokenRefreshInterval = null;
+
+    // ═════════════════════════════════════════════════
+    // AUTH
+    // ═════════════════════════════════════════════════
+
+    async function handleLogin() {
+      const email = document.getElementById("login-email").value;
+      const password = document.getElementById("login-password").value;
+      const role = document.getElementById("login-role").value;
+      const errorEl = document.getElementById("login-error");
+      const btn = document.getElementById("login-btn");
+
+      if (!email || !password) {
+        errorEl.textContent = "Please fill in all fields.";
+        return;
+      }
+
+      btn.textContent = "Signing in...";
+      btn.disabled = true;
+      errorEl.textContent = "";
+
+      try {
+        const res = await fetch(`${API}/auth/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password, role }),
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          errorEl.textContent = data.message || "Login failed";
+          return;
+        }
+
+        token = data.accessToken;
+        user = data.user;
+        localStorage.setItem("learno_token", token);
+        localStorage.setItem("learno_user", JSON.stringify(user));
+
+        showDashboard();
+        startTokenRefresh();
+      } catch (err) {
+        errorEl.textContent = "Cannot connect to server. Is it running on port 4000?";
+      } finally {
+        btn.textContent = "Sign In";
+        btn.disabled = false;
+      }
+    }
+
+    function handleLogout() {
+      token = null;
+      user = null;
+      localStorage.removeItem("learno_token");
+      localStorage.removeItem("learno_user");
+      stopTokenRefresh();
+      if (socket) socket.disconnect();
+      document.getElementById("login-view").style.display = "flex";
+      document.getElementById("dashboard-view").style.display = "none";
+    }
+
+    // ═════════════════════════════════════════════════
+    // TOKEN REFRESH
+    // ═════════════════════════════════════════════════
+    
+    async function refreshToken() {
+      try {
+        const res = await fetch(`${API}/auth/refresh-token`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include"
+        });
+        
+        if (res.ok) {
+          const data = await res.json();
+          token = data.accessToken;
+          localStorage.setItem("learno_token", token);
+          console.log("Token refreshed successfully.");
+        } else {
+          console.warn("Session expired. Logging out.");
+          handleLogout();
+        }
+      } catch (err) {
+        console.error("Token refresh failed", err);
+      }
+    }
+
+    function startTokenRefresh() {
+      stopTokenRefresh();
+      // Refresh token every 14 minutes (14 * 60 * 1000 = 840000ms)
+      tokenRefreshInterval = setInterval(refreshToken, 840000);
+    }
+
+    function stopTokenRefresh() {
+      if (tokenRefreshInterval) {
+        clearInterval(tokenRefreshInterval);
+        tokenRefreshInterval = null;
+      }
+    }
+
+    // ═════════════════════════════════════════════════
+    // DASHBOARD INIT
+    // ═════════════════════════════════════════════════
+
+    function showDashboard() {
+      document.getElementById("login-view").style.display = "none";
+      document.getElementById("dashboard-view").style.display = "block";
+
+      // Set user info
+      document.getElementById("user-name").textContent = user.fullName || "Teacher";
+      document.getElementById("user-role").textContent = user.role;
+      document.getElementById("user-avatar").textContent = (user.fullName || "T")[0].toUpperCase();
+
+      connectWebSocket();
+      loadTimetable();
+      loadSessions();
+    }
+
+    // ═════════════════════════════════════════════════
+    // WEBSOCKET
+    // ═════════════════════════════════════════════════
+
+    function connectWebSocket() {
+      const badge = document.getElementById("ws-badge");
+      const statusText = document.getElementById("ws-status-text");
+
+      socket = io("http://localhost:4000", {
+        auth: { token },
+        transports: ["websocket", "polling"],
+      });
+
+      socket.on("connect", () => {
+        badge.className = "connection-badge connected";
+        statusText.textContent = "Connected";
+        addFeedItem("success", "🔌 WebSocket connected");
+      });
+
+      socket.on("disconnect", () => {
+        badge.className = "connection-badge disconnected";
+        statusText.textContent = "Disconnected";
+        addFeedItem("error", "🔌 WebSocket disconnected");
+      });
+
+      socket.on("connect_error", (err) => {
+        badge.className = "connection-badge disconnected";
+        statusText.textContent = "Error";
+        addFeedItem("error", `🔌 Connection error: ${err.message}`);
+      });
+
+      // ── Learno AI Events ──────────────────
+      socket.on("learno:session_complete", (data) => {
+        addFeedItem("success", `✅ Session complete! Engagement: ${data.engagementBand} (${data.engagementScore}/100)`);
+        updateActiveSessionStatus("COMPLETED");
+        loadSessions();
+
+        // Auto-show analytics
+        showSessionAnalytics(data.sessionId);
+      });
+
+      socket.on("learno:session_failed", (data) => {
+        addFeedItem("error", `❌ Session failed: ${data.error}`);
+        updateActiveSessionStatus("FAILED");
+        loadSessions();
+      });
+
+      socket.on("learno:alert", (data) => {
+        const icon = data.severity === "critical" ? "🚨" : data.severity === "warning" ? "⚠️" : "ℹ️";
+        addFeedItem(data.severity === "critical" ? "error" : data.severity === "warning" ? "warning" : "info",
+          `${icon} ${data.message}`);
+      });
+    }
+
+    // ═════════════════════════════════════════════════
+    // LIVE FEED
+    // ═════════════════════════════════════════════════
+
+    function addFeedItem(type, message) {
+      const feed = document.getElementById("live-feed");
+      const time = new Date().toLocaleTimeString();
+
+      // Remove empty state
+      const empty = feed.querySelector(".empty-state");
+      if (empty) empty.remove();
+
+      const icons = { info: "ℹ️", warning: "⚠️", success: "✅", error: "❌" };
+
+      const item = document.createElement("div");
+      item.className = "feed-item";
+      item.innerHTML = `
+        <div class="feed-icon ${type}">${icons[type] || "📌"}</div>
+        <div>
+          <div class="feed-text">${message}</div>
+          <div class="feed-time">${time}</div>
+        </div>
+      `;
+
+      feed.insertBefore(item, feed.firstChild);
+
+      // Keep max 50 items
+      while (feed.children.length > 50) {
+        feed.removeChild(feed.lastChild);
+      }
+    }
+
+    // ═════════════════════════════════════════════════
+    // TABS
+    // ═════════════════════════════════════════════════
+
+    function switchTab(tabId) {
+      document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+
+      document.querySelector(`[data-tab="${tabId}"]`).classList.add("active");
+      document.getElementById(`panel-${tabId}`).classList.add("active");
+
+      if (tabId === "sessions") loadSessions();
+    }
+
+    // ═════════════════════════════════════════════════
+    // TIMETABLE
+    // ═════════════════════════════════════════════════
+
+    async function loadTimetable() {
+      const grid = document.getElementById("timetable-grid");
+
+      try {
+        const res = await fetch(`${API}/teacher/timetable`, {
+          headers: { "Authorization": `Bearer ${token}` },
+        });
+
+        if (!res.ok) {
+          grid.innerHTML = '<div class="empty-state"><div class="icon">⚠️</div><h3>Could not load timetable</h3></div>';
+          return;
+        }
+
+        const data = await res.json();
+
+        if (!data || data.length === 0) {
+          grid.innerHTML = `
+            <div class="empty-state" style="grid-column:1/-1">
+              <div class="icon">📅</div>
+              <h3>No timetable entries</h3>
+              <p>Ask your school admin to add timetable entries</p>
+            </div>`;
+          return;
+        }
+
+        grid.innerHTML = data.map(tt => {
+          const startTime = tt.startTime ? new Date(tt.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—';
+          const endTime = tt.endTime ? new Date(tt.endTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—';
+
+          return `
+            <div class="tt-card">
+              <div class="tt-day">${tt.day}</div>
+              <div class="tt-subject">${tt.subject?.name || 'Subject'}</div>
+              <div class="tt-class">📚 ${tt.class?.name || 'Class'}</div>
+              <div class="tt-time">🕐 ${startTime} → ${endTime}</div>
+              <button class="btn btn-success btn-sm" onclick="startSession('${tt.id}', '${tt.classId}', '${tt.subjectId}', '${(tt.subject?.name || 'Session').replace(/'/g, "\\'")}')">
+                ▶ Start Session
+              </button>
+            </div>`;
+        }).join("");
+
+      } catch (err) {
+        grid.innerHTML = '<div class="empty-state"><div class="icon">⚠️</div><h3>Connection error</h3><p>Check if the server is running</p></div>';
+      }
+    }
+
+    // ═════════════════════════════════════════════════
+    // SESSIONS
+    // ═════════════════════════════════════════════════
+
+    async function startSession(timetableId, classId, subjectId, courseName) {
+      try {
+        addFeedItem("info", `🚀 Starting session for "${courseName}"...`);
+
+        const res = await fetch(`${API}/learno/sessions/start`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            timetableId,
+            classId: classId || undefined,
+            subjectId: subjectId || undefined,
+            courseName,
+            scheduledDurationMinutes: 60,
+            autoStart: false,
+          }),
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          addFeedItem("error", `Failed to start: ${data.message || 'Unknown error'}`);
+          return;
+        }
+
+        activeSessionId = data.session.id;
+        addFeedItem("success", `✅ Session started! ID: ${activeSessionId.substring(0, 8)}...`);
+
+        // Show active session card
+        document.getElementById("active-session-card").classList.remove("hidden");
+        document.getElementById("active-session-name").textContent = courseName;
+        document.getElementById("active-session-badge").innerHTML = '<span class="recording-dot"></span> Recording';
+        document.getElementById("active-session-badge").className = "badge badge-recording";
+        document.getElementById("progress-container").style.display = "none";
+
+        switchTab("live");
+        loadSessions();
+
+      } catch (err) {
+        addFeedItem("error", `Connection error: ${err.message}`);
+      }
+    }
+
+    async function stopActiveSession() {
+      if (!activeSessionId) return;
+
+      try {
+        addFeedItem("info", "⏹ Stopping session...");
+
+        const res = await fetch(`${API}/learno/sessions/stop`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${token}`,
+          },
+          body: JSON.stringify({ sessionId: activeSessionId, reason: "manual" }),
+        });
+
+        const data = await res.json();
+
+        if (res.ok) {
+          addFeedItem("success", "✅ Session stopped. Waiting for recording upload...");
+          updateActiveSessionStatus("WAITING_UPLOAD");
+        } else {
+          addFeedItem("error", `Failed to stop: ${data.message}`);
+        }
+
+        loadSessions();
+      } catch (err) {
+        addFeedItem("error", `Stop error: ${err.message}`);
+      }
+    }
+
+    function updateActiveSessionStatus(status) {
+      const badge = document.getElementById("active-session-badge");
+      const statusClass = `badge badge-${status.toLowerCase()}`;
+      const labels = {
+        RECORDING: '<span class="recording-dot"></span> Recording',
+        WAITING_UPLOAD: '⏳ Waiting Upload',
+        PROCESSING: '⚙️ Processing',
+        COMPLETED: '✅ Completed',
+        FAILED: '❌ Failed',
+      };
+
+      badge.className = statusClass;
+      badge.innerHTML = labels[status] || status;
+
+      if (status === "PROCESSING") {
+        document.getElementById("progress-container").style.display = "block";
+        document.getElementById("stop-session-btn").classList.add("hidden");
+      }
+
+      if (status === "COMPLETED" || status === "FAILED") {
+        document.getElementById("stop-session-btn").classList.add("hidden");
+        setTimeout(() => {
+          document.getElementById("active-session-card").classList.add("hidden");
+        }, 5000);
+      }
+    }
+
+    async function loadSessions() {
+      const list = document.getElementById("sessions-list");
+
+      try {
+        const res = await fetch(`${API}/learno/sessions`, {
+          headers: { "Authorization": `Bearer ${token}` },
+        });
+
+        if (!res.ok) {
+          list.innerHTML = '<div class="empty-state"><div class="icon">⚠️</div><h3>Error loading sessions</h3></div>';
+          return;
+        }
+
+        const sessions = await res.json();
+
+        if (!sessions || sessions.length === 0) {
+          list.innerHTML = `
+            <div class="empty-state">
+              <div class="icon">🎙️</div>
+              <h3>No sessions yet</h3>
+              <p>Start a session from your timetable</p>
+            </div>`;
+          return;
+        }
+
+        list.innerHTML = sessions.map(s => {
+          const date = new Date(s.createdAt).toLocaleDateString();
+          const time = new Date(s.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const className = s.class?.name || '';
+          const subjectName = s.subject?.name || '';
+          const label = [subjectName, className].filter(Boolean).join(' — ') || 'Session';
+          const alertCount = s._count?.alerts || 0;
+
+          return `
+            <div class="session-item" onclick="openSessionDetail('${s.id}')">
+              <div class="session-left">
+                <div>
+                  <div style="font-size:24px">${s.status === 'COMPLETED' ? '✅' : s.status === 'RECORDING' ? '🔴' : s.status === 'PROCESSING' ? '⚙️' : s.status === 'FAILED' ? '❌' : '⏳'}</div>
+                </div>
+                <div class="session-info">
+                  <h4>${label}</h4>
+                  <p>${date} ${time} · ${s.durationMinutes ? s.durationMinutes + ' min' : '—'} · ${alertCount} alerts</p>
+                </div>
+              </div>
+              <div>
+                <span class="badge badge-${s.status.toLowerCase()}">${s.status}</span>
+                ${s.engagementScore != null ? `<span class="badge badge-completed" style="margin-left:6px">Score: ${s.engagementScore}</span>` : ''}
+              </div>
+            </div>`;
+        }).join("");
+
+      } catch (err) {
+        list.innerHTML = '<div class="empty-state"><div class="icon">⚠️</div><h3>Connection error</h3></div>';
+      }
+    }
+
+    // ═════════════════════════════════════════════════
+    // SESSION DETAIL + ANALYTICS
+    // ═════════════════════════════════════════════════
+
+    async function openSessionDetail(sessionId) {
+      if (!sessionId) return;
+
+      // If completed, show analytics
+      try {
+        const res = await fetch(`${API}/learno/sessions/${sessionId}`, {
+          headers: { "Authorization": `Bearer ${token}` },
+        });
+
+        if (!res.ok) return;
+        const session = await res.json();
+
+        if (session.status === "COMPLETED") {
+          showSessionAnalytics(sessionId, session);
+          switchTab("analytics");
+        } else {
+          showSessionModal(session);
+        }
+      } catch (err) {
+        addFeedItem("error", `Error loading session: ${err.message}`);
+      }
+    }
+
+    function showSessionModal(session) {
+      const modal = document.getElementById("session-modal");
+      const title = document.getElementById("modal-title");
+      const body = document.getElementById("modal-body");
+
+      const label = [session.subject?.name, session.class?.name].filter(Boolean).join(' — ') || 'Session';
+      title.textContent = label;
+
+      body.innerHTML = `
+        <div class="stat-grid" style="grid-template-columns:repeat(2,1fr)">
+          <div class="stat-card">
+            <div class="stat-value">${session.status}</div>
+            <div class="stat-label">Status</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">${session.durationMinutes || '—'}</div>
+            <div class="stat-label">Duration (min)</div>
+          </div>
+        </div>
+        <div class="card mt-4">
+          <div class="card-title">Session Details</div>
+          <p style="font-size:13px;color:var(--text-secondary);margin-top:8px">
+            <strong>ID:</strong> ${session.id}<br>
+            <strong>Started:</strong> ${session.actualStart ? new Date(session.actualStart).toLocaleString() : '—'}<br>
+            <strong>Ended:</strong> ${session.actualEnd ? new Date(session.actualEnd).toLocaleString() : '—'}<br>
+            <strong>Start type:</strong> ${session.startType}<br>
+            ${session.errorMessage ? `<strong style="color:var(--danger)">Error:</strong> ${session.errorMessage}` : ''}
+          </p>
+        </div>
+      `;
+
+      modal.classList.add("active");
+    }
+
+    async function showSessionAnalytics(sessionId, sessionData) {
+      let session = sessionData;
+
+      if (!session) {
+        try {
+          const res = await fetch(`${API}/learno/sessions/${sessionId}`, {
+            headers: { "Authorization": `Bearer ${token}` },
+          });
+          if (!res.ok) return;
+          session = await res.json();
+        } catch { return; }
+      }
+
+      const detail = document.getElementById("analytics-detail");
+      const select = document.getElementById("analytics-select");
+      select.style.display = "none";
+      detail.style.display = "block";
+
+      // Stats
+      const grid = document.getElementById("stats-grid");
+      const engagement = session.engagementScore ?? 0;
+      const band = session.engagementBand ?? "N/A";
+      const silenceCount = session.silenceCount ?? 0;
+      const longestSilence = session.longestSilenceSec ?? 0;
+
+      grid.innerHTML = `
+        <div class="stat-card">
+          <div class="stat-value" style="${engagement >= 70 ? 'background:linear-gradient(135deg,var(--success),#059669)' : engagement >= 40 ? 'background:linear-gradient(135deg,var(--warning),#d97706)' : 'background:linear-gradient(135deg,var(--danger),#dc2626)'};-webkit-background-clip:text">${engagement}</div>
+          <div class="stat-label">Engagement Score</div>
+          <div class="stat-sub">${band.toUpperCase()}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value">${session.durationMinutes || '—'}</div>
+          <div class="stat-label">Duration (min)</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value">${silenceCount}</div>
+          <div class="stat-label">Silence Gaps</div>
+          <div class="stat-sub">Longest: ${longestSilence.toFixed(1)}s</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value">${session.alerts?.length || 0}</div>
+          <div class="stat-label">Alerts</div>
+        </div>
+      `;
+
+      // Talk ratio
+      const teacherPct = Math.round((session.teacherRatio || 0.5) * 100);
+      const studentPct = 100 - teacherPct;
+      document.getElementById("ratio-teacher").style.width = teacherPct + "%";
+      document.getElementById("ratio-teacher").textContent = `Teacher ${teacherPct}%`;
+      document.getElementById("ratio-student").style.width = studentPct + "%";
+      document.getElementById("ratio-student").textContent = `Students ${studentPct}%`;
+      document.getElementById("teacher-mins").textContent = (session.teacherMinutes || 0).toFixed(1);
+      document.getElementById("student-mins").textContent = (session.studentMinutes || 0).toFixed(1);
+
+      // Alerts
+      const alertsEl = document.getElementById("alerts-list");
+      const alerts = session.alerts || [];
+      if (alerts.length === 0) {
+        alertsEl.innerHTML = '<p style="color:var(--text-muted);font-size:13px">No alerts for this session</p>';
+      } else {
+        alertsEl.innerHTML = alerts.map(a => `
+          <div class="alert-item ${a.severity?.toLowerCase() || 'info'}">
+            <span>${a.severity === 'CRITICAL' ? '🚨' : a.severity === 'WARNING' ? '⚠️' : 'ℹ️'}</span>
+            <div>
+              <div style="font-size:13px;font-weight:500">${a.alertType?.replace(/_/g, ' ') || 'Alert'}</div>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${a.message}</div>
+            </div>
+          </div>
+        `).join("");
+      }
+
+      // Advice
+      const adviceCard = document.getElementById("advice-card");
+      const adviceContent = document.getElementById("advice-content");
+      if (session.teacherAdvice?.overallFeedback) {
+        adviceCard.style.display = "block";
+        adviceContent.textContent = session.teacherAdvice.overallFeedback;
+      } else {
+        adviceCard.style.display = "none";
+      }
+    }
+
+    function closeModal() {
+      document.getElementById("session-modal").classList.remove("active");
+    }
+
+    // ═════════════════════════════════════════════════
+    // INIT
+    // ═════════════════════════════════════════════════
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeModal();
+      if (e.key === "Enter" && document.getElementById("login-view").style.display !== "none") {
+        handleLogin();
+      }
+    });
+
+    // Auto-login if token exists
+    if (token && user) {
+      showDashboard();
+      startTokenRefresh();
+    }
+  </script>
+</body>
+</html>

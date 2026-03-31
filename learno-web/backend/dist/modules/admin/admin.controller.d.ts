@@ -1,0 +1,10 @@
+import { Request, Response, NextFunction } from "express";
+export declare const getAllSchools: (_req: Request, res: Response, next: NextFunction) => Promise<void>;
+export declare const getSchoolById: (req: Request, res: Response, next: NextFunction) => Promise<void>;
+export declare const createSchool: (req: Request, res: Response, next: NextFunction) => Promise<void>;
+export declare const updateSchool: (req: Request, res: Response, next: NextFunction) => Promise<void>;
+export declare const deleteSchool: (req: Request, res: Response, next: NextFunction) => Promise<void>;
+export declare const getAllUsers: (req: Request, res: Response, next: NextFunction) => Promise<void>;
+export declare const getUserById: (req: Request, res: Response, next: NextFunction) => Promise<void>;
+export declare const deleteUser: (req: Request, res: Response, next: NextFunction) => Promise<void>;
+export declare const getStats: (_req: Request, res: Response, next: NextFunction) => Promise<void>;
