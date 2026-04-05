@@ -1,6 +1,7 @@
 import express from "express";
 import {
   getConversations,
+  getParticipants,
   startConversation,
   getMessages,
   sendMessage,
@@ -16,6 +17,7 @@ const route = express.Router();
 // All message routes require authentication
 route.use(authenticate);
 
+route.get("/participants", getParticipants);
 route.get("/conversations", getConversations);
 route.post("/conversations", validate(StartConversationSchema), startConversation);
 

@@ -1,125 +1,210 @@
 'use client';
 
-import { useState } from 'react';
-import { Search, TrendingUp, TrendingDown, Minus } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { Loader2, Search } from 'lucide-react';
+import { ApiError, teacherApi } from '@/lib/api';
+import type { TeacherStudentEnrollment } from '@/lib/api/types';
+import { getStoredToken } from '@/lib/auth/storage';
 
-const allStudents = [
-  { id: 1,  name: 'Lena Martins',   class: 'Math 4A', attention: 92, participation: 'High',   status: 'Focused',         avatar: 'LM', trend: 'up',      sessions: 18 },
-  { id: 2,  name: 'Omar Khalid',    class: 'Math 4A', attention: 85, participation: 'Medium', status: 'Focused',         avatar: 'OK', trend: 'up',      sessions: 17 },
-  { id: 3,  name: 'Sofia Chen',     class: 'Math 3B', attention: 47, participation: 'Low',    status: 'Needs Attention', avatar: 'SC', trend: 'down',    sessions: 15 },
-  { id: 4,  name: 'Javier Ruiz',    class: 'Math 4A', attention: 71, participation: 'Medium', status: 'Neutral',         avatar: 'JR', trend: 'neutral', sessions: 18 },
-  { id: 5,  name: 'Amina Diallo',   class: 'Math 5C', attention: 38, participation: 'Low',    status: 'Needs Attention', avatar: 'AD', trend: 'down',    sessions: 14 },
-  { id: 6,  name: 'Lucas Weber',    class: 'Math 3B', attention: 88, participation: 'High',   status: 'Focused',         avatar: 'LW', trend: 'up',      sessions: 19 },
-  { id: 7,  name: 'Priya Nair',     class: 'Math 5C', attention: 63, participation: 'Medium', status: 'Neutral',         avatar: 'PN', trend: 'neutral', sessions: 16 },
-  { id: 8,  name: 'Ethan Brooks',   class: 'Math 2A', attention: 29, participation: 'Low',    status: 'Needs Attention', avatar: 'EB', trend: 'down',    sessions: 13 },
-  { id: 9,  name: 'Yuki Tanaka',    class: 'Math 2A', attention: 95, participation: 'High',   status: 'Focused',         avatar: 'YT', trend: 'up',      sessions: 20 },
-  { id: 10, name: 'Fatima Hassan',  class: 'Math 4A', attention: 77, participation: 'Medium', status: 'Neutral',         avatar: 'FH', trend: 'up',      sessions: 17 },
-  { id: 11, name: 'Noah Klein',     class: 'Math 3B', attention: 55, participation: 'Low',    status: 'Neutral',         avatar: 'NK', trend: 'neutral', sessions: 15 },
-  { id: 12, name: 'Isabella Ross',  class: 'Math 5C', attention: 83, participation: 'High',   status: 'Focused',         avatar: 'IR', trend: 'up',      sessions: 18 },
-];
+const statusClassMap: Record<string, string> = {
+  APPROVED: 'bg-green-50 text-green-700 border-green-100',
+  PENDING: 'bg-amber-50 text-amber-700 border-amber-100',
+  REJECTED: 'bg-red-50 text-red-700 border-red-100',
+};
 
-function StatusBadge({ status }: { status: string }) {
-  const cls =
-    status === 'Focused'         ? 'bg-green-50 text-green-700' :
-    status === 'Needs Attention' ? 'bg-amber-50 text-amber-700' :
-    'bg-slate-100 text-slate-500';
-  return <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${cls}`}>{status}</span>;
-}
-
-const FILTERS = ['All', 'Focused', 'Neutral', 'Needs Attention'];
+const initials = (name: string) => {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'ST';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+};
 
 export function StudentsContent() {
-  const [search, setSearch]             = useState('');
-  const [filterStatus, setFilterStatus] = useState('All');
+  const token = useMemo(() => getStoredToken(), []);
+  const [students, setStudents] = useState<TeacherStudentEnrollment[]>([]);
+  const [search, setSearch] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const focused   = allStudents.filter(s => s.status === 'Focused').length;
-  const neutral   = allStudents.filter(s => s.status === 'Neutral').length;
-  const needsAttn = allStudents.filter(s => s.status === 'Needs Attention').length;
+  useEffect(() => {
+    if (!token) {
+      setIsLoading(false);
+      return;
+    }
 
-  const filtered = allStudents.filter(s => {
-    const matchSearch = s.name.toLowerCase().includes(search.toLowerCase()) || s.class.toLowerCase().includes(search.toLowerCase());
-    const matchStatus = filterStatus === 'All' || s.status === filterStatus;
-    return matchSearch && matchStatus;
+    const loadStudents = async () => {
+      setIsLoading(true);
+      setError(null);
+
+      try {
+        const response = await teacherApi.getStudents();
+        setStudents(response ?? []);
+      } catch (err) {
+        if (err instanceof ApiError) {
+          setError(err.message);
+        } else {
+          setError('Failed to load students.');
+        }
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    loadStudents().catch(() => null);
+  }, [token]);
+
+  const filtered = students.filter((student) => {
+    const term = search.trim().toLowerCase();
+    if (!term) {
+      return true;
+    }
+
+    return (
+      student.student.fullName.toLowerCase().includes(term) ||
+      (student.class?.name ?? '').toLowerCase().includes(term) ||
+      (student.student.email ?? '').toLowerCase().includes(term)
+    );
   });
 
+  const approvedCount = students.filter((item) => item.status === 'APPROVED').length;
+  const pendingCount = students.filter((item) => item.status === 'PENDING').length;
+  const rejectedCount = students.filter((item) => item.status === 'REJECTED').length;
+
+  if (!token) {
+    return (
+      <div className="p-6 max-w-screen-xl mx-auto">
+        <div className="rounded-xl border border-slate-200 bg-white p-6">
+          <h1 className="text-xl font-bold text-slate-800">Students</h1>
+          <p className="mt-2 text-sm text-slate-500">Sign in first to load student records.</p>
+          <Link
+            href="/login"
+            className="mt-4 inline-flex rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-600"
+          >
+            Go to Login
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="p-6 max-w-screen-xl mx-auto">
-      <div className="mb-6">
+    <div className="p-6 max-w-screen-xl mx-auto space-y-5">
+      <div>
         <h1 className="text-xl font-bold text-slate-800">Students</h1>
-        <p className="text-slate-400 text-sm mt-1">Monitor attention and participation across all students</p>
+        <p className="text-sm text-slate-500 mt-1">
+          Synced from `/teacher/students`. Missing analytics defaults to zero.
+        </p>
       </div>
 
-      <div className="grid grid-cols-3 gap-3 mb-5">
-        {[
-          { label: 'Focused',         count: focused,   text: 'text-green-600', bg: 'bg-green-50 border-green-100'  },
-          { label: 'Neutral',         count: neutral,   text: 'text-slate-600', bg: 'bg-slate-50 border-slate-200'  },
-          { label: 'Needs Attention', count: needsAttn, text: 'text-amber-600', bg: 'bg-amber-50 border-amber-100'  },
-        ].map(item => (
-          <div key={item.label} className={`rounded-xl p-4 border ${item.bg} text-center`}>
-            <p className={`text-3xl font-bold ${item.text}`}>{item.count}</p>
-            <p className="text-sm text-slate-400 mt-1">{item.label}</p>
-          </div>
-        ))}
+      {error ? (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="rounded-xl border border-green-100 bg-green-50 p-4 text-center">
+          <p className="text-3xl font-bold text-green-600">{approvedCount}</p>
+          <p className="text-sm text-green-700 mt-1">Approved</p>
+        </div>
+        <div className="rounded-xl border border-amber-100 bg-amber-50 p-4 text-center">
+          <p className="text-3xl font-bold text-amber-600">{pendingCount}</p>
+          <p className="text-sm text-amber-700 mt-1">Pending</p>
+        </div>
+        <div className="rounded-xl border border-red-100 bg-red-50 p-4 text-center">
+          <p className="text-3xl font-bold text-red-600">{rejectedCount}</p>
+          <p className="text-sm text-red-700 mt-1">Rejected</p>
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 mb-5">
-        <div className="relative flex-1 min-w-48 max-w-sm">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search students or class…"
-            className="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#54C3EF]/30 focus:border-[#54C3EF] transition-all" />
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          {FILTERS.map(status => (
-            <button key={status} onClick={() => setFilterStatus(status)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${filterStatus === status ? 'bg-[#54C3EF] text-white' : 'bg-white border border-slate-200 text-slate-500 hover:border-slate-300'}`}>
-              {status}
-            </button>
-          ))}
-        </div>
+      <div className="relative max-w-sm">
+        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+        <input
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search by student, class, email..."
+          className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-4 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#54C3EF]/30 focus:border-[#54C3EF]"
+        />
       </div>
 
       <div className="bg-white rounded-xl border border-slate-100 overflow-hidden">
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-slate-100">
-              {['Student', 'Class', 'Attention', 'Participation', 'Sessions', 'Status'].map(h => (
-                <th key={h} className="text-left text-xs font-semibold text-slate-400 uppercase tracking-wider px-5 py-3">{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-50">
-            {filtered.map(student => (
-              <tr key={student.id} className="hover:bg-slate-50/60 transition-colors">
-                <td className="px-5 py-3.5">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-500 flex-shrink-0">{student.avatar}</div>
-                    <span className="text-sm font-medium text-slate-700">{student.name}</span>
-                  </div>
-                </td>
-                <td className="px-5 py-3.5"><span className="text-sm text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">{student.class}</span></td>
-                <td className="px-5 py-3.5">
-                  <div className="flex items-center gap-2">
-                    <div className="w-20 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                      <div className={`h-full rounded-full ${student.attention >= 75 ? 'bg-green-400' : student.attention >= 50 ? 'bg-amber-400' : 'bg-red-400'}`} style={{ width: `${student.attention}%` }} />
-                    </div>
-                    <span className={`text-sm font-semibold ${student.attention >= 75 ? 'text-green-600' : student.attention >= 50 ? 'text-amber-600' : 'text-red-500'}`}>{student.attention}%</span>
-                    {student.trend === 'up'      && <TrendingUp   size={12} className="text-green-500" />}
-                    {student.trend === 'down'    && <TrendingDown  size={12} className="text-red-400" />}
-                    {student.trend === 'neutral' && <Minus        size={12} className="text-slate-400" />}
-                  </div>
-                </td>
-                <td className="px-5 py-3.5">
-                  <span className={`text-sm ${student.participation === 'High' ? 'text-green-600' : student.participation === 'Medium' ? 'text-slate-500' : 'text-amber-600'}`}>{student.participation}</span>
-                </td>
-                <td className="px-5 py-3.5"><span className="text-sm text-slate-400">{student.sessions}</span></td>
-                <td className="px-5 py-3.5"><StatusBadge status={student.status} /></td>
+        {isLoading ? (
+          <div className="px-5 py-4 text-sm text-slate-500 flex items-center gap-2">
+            <Loader2 size={16} className="animate-spin" />
+            Loading students...
+          </div>
+        ) : null}
+
+        {!isLoading && filtered.length === 0 ? (
+          <div className="px-5 py-10 text-center text-sm text-slate-500">
+            No students found.
+          </div>
+        ) : null}
+
+        {!isLoading && filtered.length > 0 ? (
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-slate-100">
+                {['Student', 'Email', 'Class', 'Seat', 'Status', 'Attention'].map((heading) => (
+                  <th
+                    key={heading}
+                    className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400"
+                  >
+                    {heading}
+                  </th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-        {filtered.length === 0 && (
-          <div className="py-12 text-center text-slate-400 text-sm">No students match your search.</div>
-        )}
+            </thead>
+
+            <tbody className="divide-y divide-slate-50">
+              {filtered.map((item) => {
+                const status = item.status ?? 'APPROVED';
+
+                return (
+                  <tr key={item.id} className="hover:bg-slate-50/60 transition-colors">
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <div className="h-8 w-8 rounded-full bg-slate-100 text-slate-600 text-xs font-bold flex items-center justify-center">
+                          {initials(item.student.fullName)}
+                        </div>
+                        <span className="text-sm font-medium text-slate-700">
+                          {item.student.fullName}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-5 py-3.5 text-sm text-slate-500">
+                      {item.student.email ?? '—'}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs text-slate-600">
+                        {item.class?.name ?? 'Unassigned'}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 text-sm text-slate-500">
+                      {item.seatNumber ?? 0}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <span
+                        className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-medium ${statusClassMap[status] ?? 'bg-slate-100 text-slate-600 border-slate-200'}`}
+                      >
+                        {status}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center gap-2">
+                        <div className="h-1.5 w-20 rounded-full bg-slate-100 overflow-hidden">
+                          <div className="h-full rounded-full bg-[#54C3EF]" style={{ width: '0%' }} />
+                        </div>
+                        <span className="text-xs font-semibold text-slate-500">0%</span>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        ) : null}
       </div>
     </div>
   );

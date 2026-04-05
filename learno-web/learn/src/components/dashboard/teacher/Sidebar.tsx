@@ -1,19 +1,30 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard, BookOpen, Users, BarChart2, Bell,
-  FileText, Settings, LogOut, ChevronRight, X, History
+  FileText, Settings, LogOut, ChevronRight, X, History, MessageSquare
 } from 'lucide-react';
+import { authApi } from '@/lib/api';
+import { getStoredUser } from '@/lib/auth/storage';
 
-const navItems = [
+interface NavItem {
+  path: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  exact?: boolean;
+  badge?: string | number;
+}
+
+const navItems: NavItem[] = [
   { path: '/teacher',           label: 'Dashboard',        icon: LayoutDashboard, exact: true },
   { path: '/teacher/classes',   label: 'My Classes',       icon: BookOpen },
   { path: '/teacher/students',  label: 'Students',         icon: Users },
+  { path: '/teacher/messages',  label: 'Messages',         icon: MessageSquare },
   { path: '/teacher/analytics', label: 'Session Analytics',icon: BarChart2 },
   { path: '/teacher/history',   label: 'Lesson History',   icon: History },
-  { path: '/teacher/alerts',    label: 'Alerts',           icon: Bell, badge: 3 },
+  { path: '/teacher/alerts',    label: 'Alerts',           icon: Bell },
   { path: '/teacher/reports',   label: 'Reports',          icon: FileText },
   { path: '/teacher/settings',  label: 'Settings',         icon: Settings },
 ];
@@ -25,11 +36,31 @@ interface SidebarProps {
 
 export function Sidebar({ sidebarOpen, setSidebarOpen }: SidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
+  const user = getStoredUser();
 
   const isActive = (path: string, exact?: boolean) => {
     if (exact) return pathname === path;
     return pathname.startsWith(path);
   };
+
+  const handleLogout = async () => {
+    try {
+      await authApi.logout();
+    } catch {
+      // ignore logout API errors and clear local auth anyway
+    }
+
+    router.push('/login');
+  };
+
+  const userInitials = (() => {
+    const fullName = user?.fullName ?? 'Teacher';
+    const parts = fullName.split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'TE';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+  })();
 
   return (
     <>
@@ -101,16 +132,20 @@ export function Sidebar({ sidebarOpen, setSidebarOpen }: SidebarProps) {
 
         {/* User */}
         <div className="p-4 border-t border-slate-200">
-          <div className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer group">
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer group"
+          >
             <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#54C3EF] to-[#2BB5E8] flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
-              AT
+              {userInitials}
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-slate-800 text-sm font-medium truncate">Ahmed Teacher</p>
-              <p className="text-slate-400 text-xs truncate">Math · Class 4A</p>
+              <p className="text-slate-800 text-sm font-medium truncate">{user?.fullName ?? 'Teacher'}</p>
+              <p className="text-slate-400 text-xs truncate">{user?.email ?? 'No email'}</p>
             </div>
             <LogOut size={15} className="text-slate-400 group-hover:text-slate-700 transition-colors" />
-          </div>
+          </button>
         </div>
       </aside>
     </>

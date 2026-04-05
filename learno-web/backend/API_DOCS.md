@@ -2039,6 +2039,36 @@ Get user's conversations.
 
 ---
 
+### GET `/messages/participants`
+
+Get available participants for starting new conversations.
+
+Role-aware behavior:
+- `TEACHER`: guardians linked to students in classes taught by the teacher
+- `GUARDIAN`: teachers linked to classes of the guardian's children
+- Other roles: users in the same school
+
+**Auth Required:** Yes
+
+**Response (200):**
+```json
+[
+  {
+    "id": "user_xxx",
+    "fullName": "Fatima Guardian",
+    "role": "GUARDIAN",
+    "profile": { "avatarUrl": null },
+    "context": {
+      "students": ["Ali Hassan"],
+      "classes": ["Grade 5A"],
+      "subjects": ["Mathematics", "Science"]
+    }
+  }
+]
+```
+
+---
+
 ### POST `/messages/conversations`
 
 Start a new conversation.
