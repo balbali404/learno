@@ -6,4 +6,4 @@ recording/
 *.mov
 
 models/
-*.bin
+*.bin   
