@@ -30,5 +30,13 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", "src1", "src1 adminstrator", "src guardian"]
+  "exclude": [
+    "node_modules",
+    "src1",
+    "src1 adminstrator",
+    "src guardian",
+    "src student",
+    "src/components/dashboard/student/ui",
+    "src/components/dashboard/student/figma"
+  ]
 }
