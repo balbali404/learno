@@ -1,0 +1,329 @@
+Technical Proposal ISIM Monastir / IEEE SIGHT GROUP
+Initial Technical Proposal
+C2C x SDC TECH CHALLENGE 2026
+ISIM Monastir / IEEE SIGHT GROUP
+1 Problem Definition:
+Traditional educational environments suffer from a critical
+feedback delay: teachers often identify comprehension
+gaps only after formal assessments, leaving real-time issues
+unaddressed. This gap is exacerbated by environmental
+stressors such as poor air quality and excessive noise
+and the diverse needs of students with varying sensory
+or attention profiles. Without objective, real-time data
+on classroom conditions and engagement levels, educators
+cannot provide the immediate, personalized support
+required to prevent disengagement and optimize learning
+outcomes for all students.
+2 Proposed solution overview:
+Our proposed Solution ”Learno” connects a
+classroom-installed sensing kitwith a role-based
+digital platform to provide continuous, privacy aware
+educational support. During classroom sessions, the
+system measures noise level,CO 2 concentration, light
+intensity, teacher speech dynamics, and behavior-related
+indicators, transforming these signals into actionable
+insights such asair-quality alerts,concentration
+loss markers, andinstructional feedback. Beyond
+environmental monitoring, the platform identifies
+longitudinal patterns associated withlearning
+difficultiesor support needs, while it does not
+provide a diagnosis, it flags students for professional
+assessment and generates referral recommendations for
+qualified specialists. To extend its pedagogical value,
+the platform integrates two complementary modules
+Learning & RevisionandGamified Learningthat
+support diverse learning styles and sustain engagement
+across different cognitive contexts. With explicit
+user consent, these modules activate a non-intrusive
+sensing layer that analyzes ocular movements, head
+orientation, facial expression dynamics, keystroke
+behavior, and response latency to detect disengagement
+and trigger subtle re-engagement cues, without recording
+or storing any raw visual data. This information
+feeds a neuro-adaptive student interface featuring
+tools such asFocus Mode,distraction reduction, and
+interaction-stability support, while also providingtailored
+dashboardsfor teachers, intervention monitoring for
+support staff, and school-approved updates for guardians.
+By combining sensing, analysis, human validation, and
+adaptive guidance, the system creates a secure and
+supportive ecosystem for personalized learning and early
+educational intervention.
+3 Target Users and Stakeholders:
+Teachers Students Guardians Support
+staff
+Post-session
+analytics,
+summary
+approval,
+and
+classroom
+trends.
+Approved
+summaries,
+adaptive
+quizzes, and
+progress
+follow-up.
+Simple
+updates,
+relevant
+alerts, and
+guided
+follow-up.
+Human
+review,
+pattern
+tracking,
+and
+intervention
+notes.
+4 System Design and Overall
+Architecture:
+4.1 Smart classroom layer:
+The Smart Classroom Layer represents the physical
+hardware deployment within the educational environment.
+It handles primary data acquisition and local edge
+processing before data is transmitted to the cloud.
+Page 1 C2C x SDC TECH CHALLENGE 2026
+Technical Proposal ISIM Monastir / IEEE SIGHT GROUP
+4.2 AI analytics layer:
+The AI analytics layer serves as the computational core
+of the system, transforming raw sensor streams into
+actionable educational insights through a multi-stage
+pipeline.
+4.3 Digital Platform layer:
+The digital platform layer acts as the user-facing and
+service-delivery component of the system, converting
+processed sensing and analytics outputs into role-based
+functionalities such as dashboards, learning tools, alerts,
+and intervention follow-up workflows.
+5 Technologies Used:
+5.1 Artificial Intelligence and Machine
+Learning:
+The AI subsystem operates as athree-model inference
+pipelinecoordinated by a central Orchestrator Agent.
+Computer Vision (YOLOv8-pose)provides real-time
+attention analysis by detecting student presence, body
+posture, head orientation, and hand-raising signals in
+a single pass producing a structured attention score
+every 30 seconds. TheAudio Analysissuite,
+utilizingPyannote.audiofor speaker diarization and
+OpenAI Whisperfor speech transcription, identifies
+teacher-to-student talk ratios, silence gaps after questions,
+and confusion-linked linguistic patterns. At session
+end, the resulting transcript and extracted markers
+are forwarded to anLLM APIwhich generates
+a lesson summary draft and teaching feedback note
+(both remaining unvalidated until approved by the
+teacher). TheOrchestrator Agentcoordinates the three
+models, merges their multi-modal outputs into real-time
+engagement alerts, and dispatches the LLM call at session
+end to generate the lesson summary and teaching feedback
+drafts.
+Model Input Runs Output Goes to
+YOLOv8-pose Video
+stream
+Every 30s Attention
+score +
+posture
+flags
+Orchestrator
+(real-time)
+Pyannote.audio Audio
+stream
+Continuous Speaker
+ratio +
+silence
+gaps
+Orchestrator
+(real-time)
+Whisper Teacher
+audio
+Session
+end
+Transcript
++
+confusion
+markers
+LLM
+LLM Transcript
++
+markers
+Session
+end
+Lesson
+summary
+draft +
+feedback
+Teacher
+dashboard
+(draft)
+Orchestrator All
+above
+Always Alerts +
+reports +
+privacy
+filter
+Platform
+via WS +
+REST
+5.2 Internet of Things (IoT):
+The hardware layer is designed for non-intrusive,
+high-fidelity data acquisition centered around the
+Raspberry Pi 5 Local Edge Controller, which acts
+as the central processing unit to synchronize sensor
+streams and perform local preprocessing. Environmental
+monitoring is handled by theSenseair S8 CO 2
+Sensorfor air quality and theBH1750 Light
+Sensorfor illumination focus, ensuring optimal cognitive
+conditions. Acoustic and visual data are captured via
+theINMP441 Digital Microphonefor speech-pattern
+analysis and theRaspberry Pi Camera Module 3for
+privacy-aware posture extraction. Finally, a secureWi-Fi
+Communication Layerconnects this edge hardware
+with the backend platform, enabling the seamless flow of
+synchronized session data to the analytics layer.
+5.3 Digital Learning Platform:
+5.3.1 Platform Backend:
+The backend usesExpress.jswithPostgreSQLfor
+storage. Express serves theNext.jsfrontend through
+WebSocketfor real-time classroom data andREST
+APIfor non real-time content. Security is enforced via
+JWTauthentication,RBACper role,bcryptpassword
+Page 2 C2C x SDC TECH CHALLENGE 2026
+Technical Proposal ISIM Monastir / IEEE SIGHT GROUP
+hashing, and server-side input validation. Student data
+isisolatedper school andno child profile is created
+without verified parental consent.
+5.3.2 Human-Centered, Inclusive, Ethical
+and Neuro-Adaptive UI/UX Design:
+The platform follows ahuman-centered,
+neuro-inclusive design philosophyserving students,
+teachers, guardians, and support staff including learners
+withADHD,ASD,AdyslexiaandAdyscalculia
+through adaptive interaction and cognitive comfort.
+5.3.2.1 Design Principles
+Calm visual
+env.
+Reduced
+load
+Predictable
+nav.
+Personalized
+Soft, muted
+palettes
+to prevent
+sensory
+overstimulation.
+Minimalist
+layouts with
+only essential
+information.
+Consistent
+structure so
+users always
+know where
+they are.
+Adapts to
+roles and
+cognitive
+needs via
+profiles.
+5.3.2.2 Role-Based Personalization:
+Students Teachers Guardians Support
+staff
+Lessons,
+quizzes,gamified
+sessions,
+and
+simplified
+progress
+indicators.
+Classroom
+analytics
+and
+attention
+insights.
+Progress
+summaries
+and relevant
+alerts.
+Behavioral
+trends and
+intervention
+monitoring.
+5.3.2.3 Innovative UI/UX Features:
+Focus ModeHides secondary menus and limits visual
+elements to keep attention on the current task.
+Neuro-Adaptive InterfaceReduces complexity and
+simplifies flows dynamically when behavioral signals
+indicate difficulty.
+Interaction StabilityLimits rapid clicking, confirms
+critical actions, and removes distracting toggles from
+workflows.
+Behavioral indicators are presented assupportive
+insights, not diagnostic conclusionspreserving
+student privacy and dignity.
+5.3.2.4 Neuro-Adaptive Learning Loop:
+Student
+Behavior
+AI Attention
+Analysis
+Interface
+Adaptation
+Improved Focus
+and Learning
+By combininginclusive design, personalization,
+and ethical AI, the platform becomes asupportive,
+adaptive learning environmentfor neurodivergent
+learners while ensuring responsible use of behavioral data.
+6 Ethics, privacy, and responsible AI:
+•No clinical diagnosis: The system does not diagnose
+conditions; it only highlights repeated indicators that
+may justify human attention.
+•Privacy-aware camera useThe camera is used for
+pattern extraction only; faces are not stored as identity
+records.
+•Human review before escalation: Sensitive cases
+are reviewed by authorized staff before any guardian
+notification.
+•Teacher control of AI content: Lesson summaries
+remain drafts until validated by the teacher.
+•Role-based access: Each role sees only the
+information appropriate to its permission level.
+•Phase 2 validation plan: Next phase includes
+consultation with NGOs, inclusion specialists,
+educators, and mental-health experts.
+7 Expected educational and well-being
+impact:
+•Environmental: Evidence on noise, ventilation, and
+lighting affecting comfort and concentration.
+•Teaching: Post-session analytics support earlier
+reflection on delivery quality.
+•Learners: Approved summaries and adaptive quizzes
+support recall and equitable follow-up.
+•Inclusion: Low-cognitive-load, predictable design
+improves access for diverse learners and older
+stakeholders.
+•Early support: Repeated patterns are noticed
+earlier than with fragmented observation, while keeping
+humans in control.
+•Communication: Guardians receive clearer,
+role-appropriate updates instead of isolated academic
+signals.
+This expected impact is fully aligned withSDG 3,
+SDG 4andSDG 10reflecting our commitment to
+technology-driven social innovation in education.
+Conclusion
+Learno combines classroom sensing, multimodal AI
+analytics, and a role-based digital platform to improve
+learning quality and student support. By integrating
+environmental monitoring, adaptive learning tools,
+instructional feedback, and human-validated intervention
+workflows, the system offers a privacy-aware and inclusive
+approach to smarter classrooms. Rather than providing
+diagnosis, it supports early identification, personalized
+guidance, and better coordination between teachers,
+students, guardians, and support staff.
+Page 3 C2C x SDC TECH CHALLENGE 2026
