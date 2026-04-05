@@ -351,7 +351,7 @@ function AISummaryApproval() {
           <div className="flex items-start gap-2 bg-amber-50 border border-amber-100 rounded-lg p-3 mb-4">
             <AlertCircle size={14} className="text-amber-500 mt-0.5 flex-shrink-0" />
             <p className="text-xs text-amber-700 leading-relaxed">
-              <span className="font-semibold">Review required.</span> This draft won&apos;t be visible to students until you approve it.
+              <span className="font-semibold">Review required.</span>{' '}This draft won&apos;t be visible to students until you approve it.
             </p>
           </div>
         )}
