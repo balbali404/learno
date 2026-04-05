@@ -14,6 +14,7 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     "src1/**",
     "src1 adminstrator/**",
+    "src guardian/**",
   ]),
 ]);
 
