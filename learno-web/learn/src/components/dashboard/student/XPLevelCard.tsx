@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 import { Trophy, Zap, CheckCircle2, Circle } from "lucide-react";
+import { formatNumber } from "./ui/utils";
 
 const missions = [
   { label: "Complete 1 lesson summary", xp: 50, done: true },
@@ -42,8 +43,8 @@ export function XPLevelCard() {
         <div className="flex justify-between items-center mb-2">
           <div className="flex items-center gap-1 text-xs text-gray-500">
             <Zap size={11} className="text-amber-400" strokeWidth={2.5} />
-            <span className="font-medium text-gray-700">{CURRENT_XP.toLocaleString()}</span>
-            <span className="text-gray-400">/ {NEXT_LEVEL_XP.toLocaleString()} XP</span>
+            <span className="font-medium text-gray-700">{formatNumber(CURRENT_XP)}</span>
+            <span className="text-gray-400">/ {formatNumber(NEXT_LEVEL_XP)} XP</span>
           </div>
           <span className="text-[11px] font-medium text-blue-600">{PCT}% to Lv.{LEVEL + 1}</span>
         </div>
