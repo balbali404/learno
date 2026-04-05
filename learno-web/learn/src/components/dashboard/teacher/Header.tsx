@@ -1,12 +1,22 @@
 'use client';
 
 import { Bell, Search, ChevronDown, Menu } from 'lucide-react';
+import { getStoredUser } from '@/lib/auth/storage';
 
 interface HeaderProps {
   onMenuClick: () => void;
 }
 
 export function Header({ onMenuClick }: HeaderProps) {
+  const user = getStoredUser();
+  const initials = (() => {
+    const fullName = user?.fullName ?? 'Teacher';
+    const parts = fullName.split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'TE';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+  })();
+
   return (
     <header className="bg-white border-b border-slate-200 px-5 py-3 flex items-center gap-4 flex-shrink-0">
       <button
@@ -35,11 +45,11 @@ export function Header({ onMenuClick }: HeaderProps) {
 
         <div className="flex items-center gap-2.5 pl-3 border-l border-slate-200 cursor-pointer hover:opacity-80 transition-opacity">
           <div className="w-9 h-9 rounded-full bg-[#54C3EF] flex items-center justify-center text-white text-sm font-bold">
-            AT
+            {initials}
           </div>
           <div className="hidden sm:block">
-            <p className="text-sm font-medium text-slate-800 leading-none">Ahmed Teacher</p>
-            <p className="text-xs text-slate-500 mt-0.5">Teacher</p>
+            <p className="text-sm font-medium text-slate-800 leading-none">{user?.fullName ?? 'Teacher'}</p>
+            <p className="text-xs text-slate-500 mt-0.5">{user?.role ?? 'TEACHER'}</p>
           </div>
           <ChevronDown size={14} className="text-slate-400 hidden sm:block" />
         </div>

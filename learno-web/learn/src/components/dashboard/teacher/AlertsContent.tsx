@@ -1,106 +1,237 @@
 'use client';
 
-import { useState } from 'react';
-import { Bell, AlertCircle, Info, CheckCircle, FileText } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
+import { ApiError, teacherApi } from '@/lib/api';
+import type { NotificationItem } from '@/lib/api/types';
+import { getStoredToken } from '@/lib/auth/storage';
 
-const allAlerts = [
-  { id: 1, type: 'urgent',  category: 'Attention',   message: '3 students inactive for more than 4 minutes',              class: 'Math 4A', time: '8 min ago',  resolved: false },
-  { id: 2, type: 'warning', category: 'Environment', message: 'Noise level rising above optimal range (62 dB)',            class: 'Math 4A', time: '12 min ago', resolved: false },
-  { id: 3, type: 'warning', category: 'Attention',   message: 'Low attention detected in back row',                       class: 'Math 4A', time: '15 min ago', resolved: false },
-  { id: 4, type: 'info',    category: 'Environment', message: 'CO₂ levels approaching threshold (450 ppm)',               class: 'Math 3B', time: '1 hr ago',   resolved: false },
-  { id: 5, type: 'urgent',  category: 'Attention',   message: 'Engagement drop of 20% detected — possible disengagement', class: 'Math 5C', time: '2 hr ago',   resolved: true  },
-  { id: 6, type: 'info',    category: 'System',      message: 'Session summary draft ready for your review',              class: 'Math 4A', time: '3 hr ago',   resolved: true  },
-  { id: 7, type: 'warning', category: 'Attention',   message: '5 students showed low participation for 10+ minutes',      class: 'Math 2A', time: 'Yesterday',  resolved: true  },
-  { id: 8, type: 'info',    category: 'Environment', message: 'Light quality improved — optimal for focus',               class: 'Math 3B', time: 'Yesterday',  resolved: true  },
-];
+const severityMap = (notification: NotificationItem): 'urgent' | 'warning' | 'info' => {
+  const title = `${notification.title} ${notification.message}`.toLowerCase();
 
-const typeConfig: Record<string, { dot: string; text: string; badge: string }> = {
-  urgent:  { dot: 'bg-red-400',   text: 'text-red-700',   badge: 'bg-red-50 text-red-700 border-red-100'       },
-  warning: { dot: 'bg-amber-400', text: 'text-amber-700', badge: 'bg-amber-50 text-amber-700 border-amber-100' },
-  info:    { dot: 'bg-[#54C3EF]', text: 'text-slate-600', badge: 'bg-slate-100 text-slate-600 border-slate-200' },
+  if (title.includes('failed') || title.includes('critical') || title.includes('error')) {
+    return 'urgent';
+  }
+
+  if (title.includes('alert') || title.includes('warning') || notification.type === 'AI_ALERT') {
+    return 'warning';
+  }
+
+  return 'info';
 };
 
-const FILTERS = ['All', 'Urgent', 'Warning', 'Info', 'Attention', 'Environment'];
+const severityClass: Record<'urgent' | 'warning' | 'info', string> = {
+  urgent: 'bg-red-50 text-red-700 border-red-100',
+  warning: 'bg-amber-50 text-amber-700 border-amber-100',
+  info: 'bg-slate-100 text-slate-600 border-slate-200',
+};
+
+const formatTime = (isoDate: string): string => {
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(isoDate));
+  } catch {
+    return 'Unknown time';
+  }
+};
 
 export function AlertsContent() {
-  const [filter, setFilter]             = useState('All');
+  const token = useMemo(() => getStoredToken(), []);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isMarking, setIsMarking] = useState(false);
   const [showResolved, setShowResolved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const urgentCount  = allAlerts.filter(a => a.type === 'urgent'  && !a.resolved).length;
-  const warningCount = allAlerts.filter(a => a.type === 'warning' && !a.resolved).length;
-  const infoCount    = allAlerts.filter(a => a.type === 'info'    && !a.resolved).length;
+  const loadNotifications = async () => {
+    setIsLoading(true);
+    setError(null);
 
-  const filtered = allAlerts.filter(a => {
-    const matchFilter   = filter === 'All' || a.type === filter.toLowerCase() || a.category === filter;
-    const matchResolved = showResolved ? true : !a.resolved;
-    return matchFilter && matchResolved;
-  });
+    try {
+      const response = await teacherApi.getNotifications();
+      setNotifications(response ?? []);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError('Failed to load alerts.');
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!token) {
+      setIsLoading(false);
+      return;
+    }
+
+    loadNotifications().catch(() => null);
+  }, [token]);
+
+  const unresolved = notifications.filter((item) => !item.read);
+  const urgentCount = unresolved.filter((item) => severityMap(item) === 'urgent').length;
+  const warningCount = unresolved.filter((item) => severityMap(item) === 'warning').length;
+  const infoCount = unresolved.filter((item) => severityMap(item) === 'info').length;
+
+  const visibleAlerts = notifications.filter((notification) =>
+    showResolved ? true : !notification.read,
+  );
+
+  const markAsRead = async (notificationId: string) => {
+    setIsMarking(true);
+    setError(null);
+
+    try {
+      await teacherApi.readNotification(notificationId);
+      setNotifications((prev) =>
+        prev.map((item) =>
+          item.id === notificationId ? { ...item, read: true } : item,
+        ),
+      );
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError('Failed to update alert status.');
+      }
+    } finally {
+      setIsMarking(false);
+    }
+  };
+
+  if (!token) {
+    return (
+      <div className="p-6 max-w-screen-xl mx-auto">
+        <div className="rounded-xl border border-slate-200 bg-white p-6">
+          <h1 className="text-xl font-bold text-slate-800">Alerts</h1>
+          <p className="mt-2 text-sm text-slate-500">Sign in first to load alert notifications.</p>
+          <Link
+            href="/login"
+            className="mt-4 inline-flex rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-600"
+          >
+            Go to Login
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 max-w-screen-xl mx-auto space-y-5">
-      <div className="flex items-start justify-between">
+      <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-800">Alerts</h1>
-          <p className="text-slate-400 text-sm mt-1">Real-time classroom signals and environmental alerts</p>
+          <p className="text-sm text-slate-500 mt-1">Pulled from `/teacher/notifications`.</p>
         </div>
-        <span className="bg-amber-50 text-amber-700 text-sm font-semibold px-3 py-1.5 rounded-full border border-amber-100">
-          {urgentCount + warningCount} unresolved
-        </span>
-      </div>
 
-      <div className="grid grid-cols-3 gap-3">
-        {[
-          { label: 'Urgent',   count: urgentCount,  text: 'text-red-600',   bg: 'bg-red-50 border-red-100'     },
-          { label: 'Warnings', count: warningCount, text: 'text-amber-600', bg: 'bg-amber-50 border-amber-100' },
-          { label: 'Info',     count: infoCount,    text: 'text-slate-600', bg: 'bg-slate-50 border-slate-200' },
-        ].map(item => (
-          <div key={item.label} className={`rounded-xl p-4 border ${item.bg} text-center`}>
-            <p className={`text-3xl font-bold ${item.text}`}>{item.count}</p>
-            <p className="text-sm text-slate-400 mt-1">{item.label}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        {FILTERS.map(f => (
-          <button key={f} onClick={() => setFilter(f)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${filter === f ? 'bg-[#54C3EF] text-white' : 'bg-white border border-slate-200 text-slate-500 hover:border-slate-300'}`}>
-            {f}
-          </button>
-        ))}
-        <button onClick={() => setShowResolved(!showResolved)}
-          className={`ml-auto px-3 py-1.5 rounded-lg text-xs font-medium transition-all border ${showResolved ? 'bg-slate-800 text-white border-slate-800' : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300'}`}>
-          {showResolved ? '✓ Showing Resolved' : 'Show Resolved'}
+        <button
+          type="button"
+          onClick={() => setShowResolved((value) => !value)}
+          className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${
+            showResolved
+              ? 'border-slate-800 bg-slate-800 text-white'
+              : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+          }`}
+        >
+          {showResolved ? 'Showing Resolved' : 'Show Resolved'}
         </button>
       </div>
 
+      {error ? (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="rounded-xl border border-red-100 bg-red-50 p-4 text-center">
+          <p className="text-3xl font-bold text-red-600">{urgentCount}</p>
+          <p className="text-sm text-red-700 mt-1">Urgent</p>
+        </div>
+        <div className="rounded-xl border border-amber-100 bg-amber-50 p-4 text-center">
+          <p className="text-3xl font-bold text-amber-600">{warningCount}</p>
+          <p className="text-sm text-amber-700 mt-1">Warnings</p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center">
+          <p className="text-3xl font-bold text-slate-700">{infoCount}</p>
+          <p className="text-sm text-slate-600 mt-1">Info</p>
+        </div>
+      </div>
+
       <div className="space-y-2">
-        {filtered.length === 0 && (
-          <div className="text-center py-12 text-slate-400 text-sm bg-white rounded-xl border border-slate-100">No alerts match the current filter.</div>
-        )}
-        {filtered.map(alert => {
-          const cfg = typeConfig[alert.type];
-          return (
-            <div key={alert.id} className={`bg-white border border-slate-100 rounded-xl px-4 py-3.5 flex items-start gap-3 ${alert.resolved ? 'opacity-50' : ''}`}>
-              <div className={`w-1.5 h-1.5 rounded-full ${cfg.dot} mt-1.5 flex-shrink-0`} />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap mb-1">
-                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${cfg.badge}`}>{alert.type.charAt(0).toUpperCase() + alert.type.slice(1)}</span>
-                  <span className="text-xs text-slate-400 bg-slate-50 px-2 py-0.5 rounded-full border border-slate-100">{alert.category}</span>
-                  <span className="text-xs text-slate-400 bg-slate-50 px-2 py-0.5 rounded-full border border-slate-100">{alert.class}</span>
-                  {alert.resolved && <span className="text-xs text-green-600 bg-green-50 px-2 py-0.5 rounded-full border border-green-100">Resolved</span>}
-                </div>
-                <p className="text-sm font-medium text-slate-700">{alert.message}</p>
-                <p className="text-xs text-slate-400 mt-0.5">{alert.time}</p>
-              </div>
-              {!alert.resolved && (
-                <button className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-green-600 bg-slate-50 hover:bg-green-50 border border-slate-200 hover:border-green-200 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap flex-shrink-0">
-                  <CheckCircle size={12} /> Resolve
-                </button>
-              )}
-            </div>
-          );
-        })}
+        {isLoading ? (
+          <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500 flex items-center gap-2">
+            <Loader2 size={16} className="animate-spin" />
+            Loading alerts...
+          </div>
+        ) : null}
+
+        {!isLoading && visibleAlerts.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-10 text-center text-sm text-slate-500">
+            No alerts to show.
+          </div>
+        ) : null}
+
+        {!isLoading
+          ? visibleAlerts.map((notification) => {
+              const severity = severityMap(notification);
+              return (
+                <article
+                  key={notification.id}
+                  className={`rounded-xl border px-4 py-3.5 bg-white ${
+                    notification.read ? 'opacity-60 border-slate-100' : 'border-slate-100'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-xs font-medium ${severityClass[severity]}`}
+                        >
+                          {severity.toUpperCase()}
+                        </span>
+                        <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-500">
+                          {notification.type}
+                        </span>
+                        {notification.read ? (
+                          <span className="rounded-full border border-green-100 bg-green-50 px-2 py-0.5 text-xs text-green-700">
+                            Resolved
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <h3 className="text-sm font-semibold text-slate-700">
+                        {notification.title || 'Alert'}
+                      </h3>
+                      <p className="text-sm text-slate-600">{notification.message}</p>
+                      <p className="text-xs text-slate-400">{formatTime(notification.createdAt)}</p>
+                    </div>
+
+                    {!notification.read ? (
+                      <button
+                        type="button"
+                        onClick={() => markAsRead(notification.id)}
+                        disabled={isMarking}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-green-100 bg-green-50 px-3 py-1.5 text-xs font-medium text-green-700 hover:bg-green-100 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <CheckCircle2 size={12} />
+                        Mark Read
+                      </button>
+                    ) : (
+                      <AlertCircle size={16} className="text-slate-300 flex-shrink-0 mt-1" />
+                    )}
+                  </div>
+                </article>
+              );
+            })
+          : null}
       </div>
     </div>
   );

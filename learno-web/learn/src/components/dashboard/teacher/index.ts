@@ -10,3 +10,4 @@ export { LessonHistoryContent }     from './LessonHistoryContent';
 export { AlertsContent }            from './AlertsContent';
 export { ReportsContent }           from './ReportsContent';
 export { SettingsContent }          from './SettingsContent';
+export { MessagesContent }          from './MessagesContent';
