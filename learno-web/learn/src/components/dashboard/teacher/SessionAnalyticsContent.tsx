@@ -30,12 +30,24 @@ const sessionHistory = [
   { date: 'Mar 21', class: 'Math 4A', duration: '45 min', avgAttn: 74, engagement: 77 },
 ];
 
-function ChartTooltip({ active, payload, label }: any) {
+interface TooltipEntry {
+  color?: string;
+  name?: string;
+  value?: string | number;
+}
+
+interface ChartTooltipProps {
+  active?: boolean;
+  payload?: TooltipEntry[];
+  label?: string | number;
+}
+
+function ChartTooltip({ active, payload, label }: ChartTooltipProps) {
   if (!active || !payload?.length) return null;
   return (
     <div className="bg-white border border-slate-200 rounded-lg shadow-md p-2.5 text-xs">
       <p className="font-medium text-slate-500 mb-1">{label}</p>
-      {payload.map((p: any) => (
+      {payload.map((p) => (
         <p key={p.name} style={{ color: p.color }} className="font-semibold">{p.name}: {p.value}%</p>
       ))}
     </div>

@@ -301,7 +301,7 @@ function TrendPanel() {
           <CartesianGrid strokeDasharray="3 3" stroke="#f8fafc" vertical={false} />
           <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
           <YAxis domain={[50, 100]} tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-          <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8, border: '1px solid #e2e8f0' }} formatter={(v: any) => `${v}%`} />
+          <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8, border: '1px solid #e2e8f0' }} />
           <Bar dataKey="engagement" fill="#54C3EF" radius={[3, 3, 0, 0]} name="Engagement" />
           <Bar dataKey="attention"  fill="#cbd5e1" radius={[3, 3, 0, 0]} name="Attention" />
         </BarChart>

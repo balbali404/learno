@@ -148,12 +148,26 @@ function StatusBadge({ status }: { status: string }) {
 
 // ─── Chart Tooltip ────────────────────────────────────────────────────────────
 
-function ChartTooltip({ active, payload, label }: { active?: boolean; payload?: any[]; label?: string }) {
+interface TooltipEntry {
+  color?: string;
+  name?: string;
+  value?: string | number;
+}
+
+function ChartTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean;
+  payload?: TooltipEntry[];
+  label?: string;
+}) {
   if (!active || !payload?.length) return null;
   return (
     <div className="bg-white border border-slate-200 rounded-lg shadow-md p-2.5 text-xs">
       <p className="font-medium text-slate-500 mb-1">{label}</p>
-      {payload.map((p: any) => (
+      {payload.map((p) => (
         <p key={p.name} style={{ color: p.color }} className="font-semibold">{p.name}: {p.value}%</p>
       ))}
     </div>
@@ -337,7 +351,7 @@ function AISummaryApproval() {
           <div className="flex items-start gap-2 bg-amber-50 border border-amber-100 rounded-lg p-3 mb-4">
             <AlertCircle size={14} className="text-amber-500 mt-0.5 flex-shrink-0" />
             <p className="text-xs text-amber-700 leading-relaxed">
-              <span className="font-semibold">Review required.</span> This draft won't be visible to students until you approve it.
+              <span className="font-semibold">Review required.</span> This draft won&apos;t be visible to students until you approve it.
             </p>
           </div>
         )}
