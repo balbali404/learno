@@ -4,3 +4,6 @@ recording/
 *.zip
 *.tar
 *.mov
+
+models/
+*.bin
