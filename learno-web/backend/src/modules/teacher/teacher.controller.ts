@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import bcrypt from "bcrypt";
 import prisma from "../../config/prisma.js";
+import { generatePassword } from "../../utils/generatePassword.js";
 import { UpdateNotificationPrefsInput, CreateStudentInput, UpdateProfileInput } from "../../core/validators/schemas.js";
 
 const SALT_ROUNDS = parseInt(process.env.SALT_ROUNDS || "12", 10);
@@ -369,12 +370,12 @@ export const updateProfile = async (req: Request, res: Response): Promise<void> 
 // ═══════════════════════════════════════════════════════════
 
 // ── POST Create Student ─────────────────────────────
-// Teacher creates a student account in their class
+// Teacher creates a student account in their class (password auto-generated)
 export const createStudent = async (req: Request, res: Response): Promise<void> => {
   try {
     const teacherId = req.user!.id;
     const schoolId = req.user!.schoolId;
-    const { fullName, email, password, dateOfBirth, classId } = req.body as CreateStudentInput;
+    const { fullName, email, dateOfBirth, classId } = req.body as CreateStudentInput;
 
     // Verify teacher teaches this class
     const teachesClass = await prisma.timetable.findFirst({
@@ -400,7 +401,8 @@ export const createStudent = async (req: Request, res: Response): Promise<void> 
       return;
     }
 
-    const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
+    const generatedPassword = generatePassword(12);
+    const hashedPassword = await bcrypt.hash(generatedPassword, SALT_ROUNDS);
 
     const result = await prisma.$transaction(async (tx) => {
       // 1. Create the student user
@@ -442,6 +444,7 @@ export const createStudent = async (req: Request, res: Response): Promise<void> 
         classId,
         status: "APPROVED",
       },
+      generatedPassword,
     });
   } catch (error) {
     console.error("createStudent error:", error);

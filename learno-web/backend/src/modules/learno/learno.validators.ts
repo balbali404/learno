@@ -17,6 +17,7 @@ const AlertSeverityEnum = z.enum(["info", "warning", "critical"]);
 const AlertTypeEnum = z.enum([
   "teacher_dominating",
   "long_silence",
+  "background_noise",
   "low_engagement",
   "session_started",
   "session_ended",
@@ -34,6 +35,50 @@ export const AlertDataSchema = z.object({
 });
 
 export type AlertData = z.infer<typeof AlertDataSchema>;
+
+// ═══════════════════════════════════════════════════════════
+// LESSON DATA (from FastAPI webhook) - Must be defined before ProcessingCompleteDataSchema
+// ═══════════════════════════════════════════════════════════
+
+export const LessonChapterSchema = z.object({
+  chapterId: z.string(),
+  chapterNumber: z.number().int(),
+  title: z.string(),
+  content: z.string(),
+  summary: z.string().optional().nullable(),
+  durationMin: z.number().int().default(5),
+  readingTimeSec: z.number().int().default(120),
+  xpReward: z.number().int().default(30),
+  keyInsight: z.string().optional().nullable(),
+  keyPoints: z.array(z.string()).optional().nullable(),
+});
+
+export const LessonDataSchema = z.object({
+  lessonId: z.string(),
+  sessionId: z.string().nullable().optional(),
+  teacherId: z.string().nullable().optional(),
+  classId: z.string().nullable().optional(),
+  subjectId: z.string().nullable().optional(),
+  title: z.string(),
+  subject: z.string(),
+  subjectColor: z.string().optional(),
+  description: z.string().optional().nullable(),
+  difficulty: z.enum(["BEGINNER", "INTERMEDIATE", "ADVANCED"]).default("INTERMEDIATE"),
+  gradeLevel: z.number().int().default(10),
+  ageGroup: z.string().optional().nullable(),
+  totalDurationMin: z.number().int().default(25),
+  totalXP: z.number().int().default(100),
+  chapters: z.array(LessonChapterSchema),
+  keyVocabulary: z.array(z.object({
+    term: z.string(),
+    definition: z.string(),
+  })).optional().nullable(),
+  learningObjectives: z.array(z.string()).optional().nullable(),
+  language: z.string().optional().nullable(),
+  pdfPath: z.string().optional().nullable(),
+  jsonPath: z.string().optional().nullable(),
+});
+export type LessonData = z.infer<typeof LessonDataSchema>;
 
 // ── Processing Complete payload ─────────────────────
 
@@ -115,50 +160,6 @@ export const StopSessionSchema = z.object({
 });
 
 export type StopSessionInput = z.infer<typeof StopSessionSchema>;
-
-// ═══════════════════════════════════════════════════════════
-// LESSON DATA (from FastAPI webhook)
-// ═══════════════════════════════════════════════════════════
-
-export const LessonChapterSchema = z.object({
-  chapterId: z.string(),
-  chapterNumber: z.number().int(),
-  title: z.string(),
-  content: z.string(),
-  summary: z.string().optional().nullable(),
-  durationMin: z.number().int().default(5),
-  readingTimeSec: z.number().int().default(120),
-  xpReward: z.number().int().default(30),
-  keyInsight: z.string().optional().nullable(),
-  keyPoints: z.array(z.string()).optional().nullable(),
-});
-
-export const LessonDataSchema = z.object({
-  lessonId: z.string(),
-  sessionId: z.string().nullable().optional(),
-  teacherId: z.string().nullable().optional(),
-  classId: z.string().nullable().optional(),
-  subjectId: z.string().nullable().optional(),
-  title: z.string(),
-  subject: z.string(),
-  subjectColor: z.string().optional(),
-  description: z.string().optional().nullable(),
-  difficulty: z.enum(["BEGINNER", "INTERMEDIATE", "ADVANCED"]).default("INTERMEDIATE"),
-  gradeLevel: z.number().int().default(10),
-  ageGroup: z.string().optional().nullable(),
-  totalDurationMin: z.number().int().default(25),
-  totalXP: z.number().int().default(100),
-  chapters: z.array(LessonChapterSchema),
-  keyVocabulary: z.array(z.object({
-    term: z.string(),
-    definition: z.string(),
-  })).optional().nullable(),
-  learningObjectives: z.array(z.string()).optional().nullable(),
-  language: z.string().optional().nullable(),
-  pdfPath: z.string().optional().nullable(),
-  jsonPath: z.string().optional().nullable(),
-});
-export type LessonData = z.infer<typeof LessonDataSchema>;
 
 // ═══════════════════════════════════════════════════════════
 // STUDENT LESSON ENDPOINTS

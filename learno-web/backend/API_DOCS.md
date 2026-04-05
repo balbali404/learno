@@ -9,6 +9,7 @@
 - [Authentication](#authentication)
 - [School Management](#school-management)
 - [Teacher](#teacher)
+- [Guardian](#guardian)
 - [Student](#student)
 - [Learno AI (Sessions)](#learno-ai-sessions)
 - [Messages](#messages)
@@ -31,7 +32,7 @@ Login to the system with a specific role.
 {
   "email": "user@example.com",
   "password": "password123",
-  "role": "TEACHER" // "SCHOOL_ADMIN" | "TEACHER" | "STUDENT" | "GUARDIAN"
+  "role": "TEACHER" // "SUPER_ADMIN" | "SCHOOL_ADMIN" | "TEACHER" | "STUDENT" | "GUARDIAN"
 }
 ```
 
@@ -234,7 +235,7 @@ Change authenticated user's password.
 
 ### POST `/school/co-admins`
 
-Create a co-admin for the school.
+Create a co-admin for the school. Password is auto-generated.
 
 **Auth Required:** Yes (SCHOOL_ADMIN)
 
@@ -242,8 +243,7 @@ Create a co-admin for the school.
 ```json
 {
   "fullName": "Co Admin Name",
-  "email": "coadmin@school.com",
-  "password": "password123"
+  "email": "coadmin@school.com"
 }
 ```
 
@@ -257,7 +257,8 @@ Create a co-admin for the school.
     "email": "coadmin@school.com",
     "role": "SCHOOL_ADMIN",
     "createdAt": "2024-01-01T00:00:00.000Z"
-  }
+  },
+  "generatedPassword": "Kx9#mP2vLq!n"
 }
 ```
 
@@ -268,7 +269,7 @@ Create a co-admin for the school.
 
 ### POST `/school/teachers`
 
-Create a teacher account.
+Create a teacher account. Password is auto-generated.
 
 **Auth Required:** Yes (SCHOOL_ADMIN)
 
@@ -276,8 +277,7 @@ Create a teacher account.
 ```json
 {
   "fullName": "Teacher Name",
-  "email": "teacher@school.com",
-  "password": "password123"
+  "email": "teacher@school.com"
 }
 ```
 
@@ -291,7 +291,8 @@ Create a teacher account.
     "email": "teacher@school.com",
     "role": "TEACHER",
     "createdAt": "2024-01-01T00:00:00.000Z"
-  }
+  },
+  "generatedPassword": "Kx9#mP2vLq!n"
 }
 ```
 
@@ -868,10 +869,11 @@ Get notification preferences.
 {
   "id": "pref_xxx",
   "userId": "teacher_xxx",
-  "emailNotifications": true,
-  "pushNotifications": true,
-  "sessionAlerts": true,
-  "weeklyReport": true
+  "urgentAlerts": true,
+  "environmentWarnings": true,
+  "sessionSummaries": true,
+  "weeklyReports": false,
+  "soundAlerts": false
 }
 ```
 
@@ -886,10 +888,11 @@ Update notification preferences.
 **Request Body:**
 ```json
 {
-  "emailNotifications": false,
-  "pushNotifications": true,
-  "sessionAlerts": true,
-  "weeklyReport": false
+  "urgentAlerts": true,
+  "environmentWarnings": false,
+  "sessionSummaries": true,
+  "weeklyReports": true,
+  "soundAlerts": true
 }
 ```
 
@@ -898,10 +901,11 @@ Update notification preferences.
 {
   "id": "pref_xxx",
   "userId": "teacher_xxx",
-  "emailNotifications": false,
-  "pushNotifications": true,
-  "sessionAlerts": true,
-  "weeklyReport": false
+  "urgentAlerts": true,
+  "environmentWarnings": false,
+  "sessionSummaries": true,
+  "weeklyReports": true,
+  "soundAlerts": true
 }
 ```
 
@@ -968,7 +972,7 @@ Update teacher's profile.
 
 ### POST `/teacher/students`
 
-Create a student and enroll in a class.
+Create a student and enroll in a class. Password is auto-generated.
 
 **Auth Required:** Yes (TEACHER)
 
@@ -977,7 +981,6 @@ Create a student and enroll in a class.
 {
   "fullName": "New Student",
   "email": "newstudent@example.com",
-  "password": "password123",
   "dateOfBirth": "2010-05-20",
   "classId": "class_xxx"
 }
@@ -999,7 +1002,8 @@ Create a student and enroll in a class.
     "id": "enrollment_xxx",
     "classId": "class_xxx",
     "status": "APPROVED"
-  }
+  },
+  "generatedPassword": "Kx9#mP2vLq!n"
 }
 ```
 
@@ -1007,6 +1011,203 @@ Create a student and enroll in a class.
 - `403`: You do not teach this class
 - `404`: Class not found in your school
 - `409`: Email already in use
+
+---
+
+## Guardian
+
+**Prefix:** `/api/guardian`
+
+**Auth Required:** Yes (GUARDIAN role only)
+
+Guardian can register their children (students) to a school and track their progress.
+
+---
+
+### GET `/guardian/schools`
+
+Get list of available schools (for enrollment form).
+
+**Response (200):**
+```json
+{
+  "schools": [
+    { "id": "school_xxx", "name": "Springfield Elementary" },
+    { "id": "school_yyy", "name": "Shelbyville High" }
+  ],
+  "total": 2
+}
+```
+
+---
+
+### GET `/guardian/schools/:schoolId/classes`
+
+Get classes for a specific school (for enrollment form).
+
+**Response (200):**
+```json
+{
+  "school": { "id": "school_xxx", "name": "Springfield Elementary" },
+  "classes": [
+    { "id": "class_xxx", "name": "Grade 5A" },
+    { "id": "class_yyy", "name": "Grade 5B" }
+  ],
+  "total": 2
+}
+```
+
+**Errors:**
+- `404`: School not found
+
+---
+
+### POST `/guardian/students`
+
+Create a student account and request enrollment to a school/class.
+Password is auto-generated and returned in the response.
+
+**Request Body:**
+```json
+{
+  "fullName": "Ahmed Junior",
+  "email": "ahmed.junior@example.com",
+  "dateOfBirth": "2015-05-20",
+  "schoolId": "school_xxx",
+  "classId": "class_xxx"
+}
+```
+
+**Response (201):**
+```json
+{
+  "message": "Student created successfully. Awaiting school approval.",
+  "student": {
+    "id": "student_xxx",
+    "fullName": "Ahmed Junior",
+    "email": "ahmed.junior@example.com",
+    "dateOfBirth": "2015-05-20T00:00:00.000Z"
+  },
+  "enrollment": {
+    "id": "enrollment_xxx",
+    "classId": "class_xxx",
+    "className": "Grade 5A",
+    "schoolId": "school_xxx",
+    "schoolName": "Springfield Elementary",
+    "status": "PENDING"
+  },
+  "generatedPassword": "Kx9#mP2vLq!n"
+}
+```
+
+**Errors:**
+- `404`: School not found / Class not found in this school
+- `409`: Email already in use
+
+---
+
+### GET `/guardian/students`
+
+Get all students linked to this guardian.
+
+**Response (200):**
+```json
+{
+  "students": [
+    {
+      "id": "student_xxx",
+      "fullName": "Ahmed Junior",
+      "email": "ahmed.junior@example.com",
+      "dateOfBirth": "2015-05-20T00:00:00.000Z",
+      "schoolId": "school_xxx",
+      "school": { "id": "school_xxx", "name": "Springfield Elementary" },
+      "enrollment": {
+        "id": "enrollment_xxx",
+        "status": "APPROVED",
+        "seatNumber": 12,
+        "class": { "id": "class_xxx", "name": "Grade 5A" }
+      }
+    }
+  ],
+  "total": 1
+}
+```
+
+---
+
+### GET `/guardian/students/:studentId`
+
+Get detailed information about a specific student.
+
+**Response (200):**
+```json
+{
+  "student": {
+    "id": "student_xxx",
+    "fullName": "Ahmed Junior",
+    "email": "ahmed.junior@example.com",
+    "dateOfBirth": "2015-05-20T00:00:00.000Z",
+    "createdAt": "2024-01-01T10:00:00.000Z",
+    "school": { "id": "school_xxx", "name": "Springfield Elementary" },
+    "enrollment": {
+      "id": "enrollment_xxx",
+      "status": "APPROVED",
+      "seatNumber": 12,
+      "enrolledAt": "2024-01-01T10:00:00.000Z",
+      "class": { "id": "class_xxx", "name": "Grade 5A" }
+    },
+    "profile": { "avatarUrl": null }
+  }
+}
+```
+
+**Errors:**
+- `403`: You are not linked to this student
+- `404`: Student not found
+
+---
+
+### GET `/guardian/students/:studentId/progress`
+
+Get a student's learning progress, XP, and achievements.
+
+**Response (200):**
+```json
+{
+  "xp": {
+    "totalXP": 1250,
+    "level": 5
+  },
+  "recentLessons": [
+    {
+      "id": "progress_xxx",
+      "status": "COMPLETED",
+      "score": 85,
+      "lesson": {
+        "id": "lesson_xxx",
+        "title": "Introduction to Fractions",
+        "subject": { "name": "Mathematics" }
+      }
+    }
+  ],
+  "recentAchievements": [
+    {
+      "id": "student_achievement_xxx",
+      "unlockedAt": "2024-01-15T14:30:00.000Z",
+      "achievement": {
+        "id": "achievement_xxx",
+        "name": "Quick Learner",
+        "description": "Complete 5 lessons in one day",
+        "icon": "/icons/quick-learner.png",
+        "xpReward": 100
+      }
+    }
+  ]
+}
+```
+
+**Errors:**
+- `403`: You are not linked to this student
 
 ---
 
@@ -1531,6 +1732,41 @@ Authorization: Bearer <WEBHOOK_SECRET>
 
 ---
 
+### GET `/learno/timetable/:teacherId`
+
+Get teacher's timetable for today (used by FastAPI for auto-start).
+
+**Auth Required:** No (uses webhook secret)
+
+**Headers:**
+```
+Authorization: Bearer <WEBHOOK_SECRET>
+```
+
+**Response (200):**
+```json
+{
+  "teacherId": "teacher_xxx",
+  "today": "MONDAY",
+  "timetable": [
+    {
+      "id": "timetable_xxx",
+      "teacherId": "teacher_xxx",
+      "classId": "class_xxx",
+      "subjectId": "subject_xxx",
+      "day": "MONDAY",
+      "startTime": "1970-01-01T09:00:00.000Z",
+      "endTime": "1970-01-01T10:00:00.000Z",
+      "class": { "id": "class_xxx", "name": "Grade 5A" },
+      "subject": { "id": "subject_xxx", "name": "Mathematics" },
+      "durationMinutes": 60
+    }
+  ]
+}
+```
+
+---
+
 ### POST `/learno/sessions/start`
 
 Start a recording session.
@@ -1546,7 +1782,9 @@ Start a recording session.
   "courseName": "Mathematics 101",
   "roomId": "room_a1",
   "scheduledDurationMinutes": 45,
-  "autoStart": true
+  "autoStart": true,
+  "gradeLevel": 10,
+  "studentAge": 15
 }
 ```
 
@@ -1698,6 +1936,66 @@ Get session alerts.
     "createdAt": "2024-01-01T09:30:00.000Z"
   }
 ]
+```
+
+---
+
+### GET `/learno/lessons`
+
+Get all lessons for the current teacher.
+
+**Auth Required:** Yes (TEACHER only)
+
+**Response (200):**
+```json
+[
+  {
+    "id": "lesson_xxx",
+    "title": "Introduction to Algebra",
+    "subject": "Mathematics",
+    "status": "APPROVED",
+    "createdAt": "2024-01-01T10:00:00.000Z"
+  }
+]
+```
+
+---
+
+### POST `/learno/lessons/:lessonId/approve`
+
+Approve an AI-generated lesson.
+
+**Auth Required:** Yes (TEACHER only)
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "message": "Lesson approved successfully",
+  "lesson": {
+    "id": "lesson_xxx",
+    "status": "APPROVED"
+  }
+}
+```
+
+---
+
+### GET `/learno/lessons/:lessonId/pdf`
+
+Download or serve the PDF for a specific lesson.
+
+**Auth Required:** Yes (TEACHER only)
+
+**Response (200):**
+- Returns PDF file with appropriate headers
+- Content-Type: `application/pdf`
+
+**Response (404):**
+```json
+{
+  "error": "Lesson not found"
+}
 ```
 
 ---
@@ -1940,3 +2238,84 @@ Authorization: Bearer <accessToken>
 ```
 
 The refresh token is stored as an httpOnly cookie and used automatically by the `/auth/refresh-token` endpoint.
+
+---
+
+## Learno AI WebSocket (FastAPI)
+
+**Base URL:** `ws://localhost:8000`
+
+### Teacher WebSocket
+
+**Endpoint:** `ws://localhost:8000/ws/teacher/{teacher_id}`
+
+Connect to receive auto-start/stop notifications and session updates.
+
+**On Connect:**
+- Server checks timetable for upcoming sessions
+- If session scheduled within 2 minutes: sends auto-start countdown
+
+**Events Received:**
+
+| Event | Description |
+|-------|-------------|
+| `connected` | Connection confirmed |
+| `upcoming_session` | Session starting soon |
+| `auto_start_alert` | Auto-start countdown begins (5 seconds) |
+| `auto_start_countdown` | Countdown tick (5, 4, 3, 2, 1, 0) |
+| `session_auto_started` | Session started automatically |
+| `auto_start_failed` | Failed to auto-start |
+| `auto_stop_alert` | Session time up, stopping in 5 seconds |
+| `auto_stop_countdown` | Stop countdown tick |
+| `session_auto_stopped` | Session stopped automatically |
+| `session_extended` | Session duration extended |
+| `active_session` | Info about current active session |
+
+**Events to Send:**
+
+| Event | Description |
+|-------|-------------|
+| `ping` | Keep-alive ping |
+| `cancel_auto_start` | Cancel auto-start countdown |
+| `extend_session` | Extend session duration |
+| `check_timetable` | Check for upcoming sessions |
+
+**Example: Extend Session**
+```json
+{
+  "type": "extend_session",
+  "session_id": "session_xxx",
+  "minutes": 15
+}
+```
+
+### Session WebSocket
+
+**Endpoint:** `ws://localhost:8000/ws/{session_id}`
+
+Connect to receive real-time processing progress.
+
+**Events Received:**
+| Event | Description |
+|-------|-------------|
+| `session_state` | Current session state |
+| `progress` | Processing progress (0-100%) |
+| `alert` | Session alert (silence, engagement, etc.) |
+| `status` | Status update |
+| `error` | Processing error |
+
+---
+
+## Recording File Naming
+
+Recordings are saved with descriptive filenames:
+
+**Format:** `{teacherId}_{date}_{subjectId}_{classId}_{time}.wav`
+
+**Example:** `abc12345_20240315_math001_cls001_093045.wav`
+
+This helps identify:
+- Which teacher recorded
+- Date of recording
+- Subject and class
+- Exact time

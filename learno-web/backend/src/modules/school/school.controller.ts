@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import bcrypt from "bcrypt";
 import prisma from "../../config/prisma.js";
+import { generatePassword } from "../../utils/generatePassword.js";
 
 const SALT_ROUNDS = parseInt(process.env.SALT_ROUNDS || "12", 10);
 
@@ -12,7 +13,7 @@ const SALT_ROUNDS = parseInt(process.env.SALT_ROUNDS || "12", 10);
 export const addCoAdmin = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const schoolId = req.user!.schoolId;
-    const { fullName, email, password } = req.body;
+    const { fullName, email } = req.body;
 
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {
@@ -20,7 +21,8 @@ export const addCoAdmin = async (req: Request, res: Response, next: NextFunction
       return;
     }
 
-    const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
+    const generatedPassword = generatePassword(12);
+    const hashedPassword = await bcrypt.hash(generatedPassword, SALT_ROUNDS);
     const admin = await prisma.user.create({
       data: {
         fullName,
@@ -32,7 +34,11 @@ export const addCoAdmin = async (req: Request, res: Response, next: NextFunction
       select: { id: true, fullName: true, email: true, role: true, createdAt: true },
     });
 
-    res.status(201).json({ message: "Co-admin created successfully.", admin });
+    res.status(201).json({
+      message: "Co-admin created successfully.",
+      admin,
+      generatedPassword,
+    });
   } catch (err) {
     next(err);
   }
@@ -46,7 +52,7 @@ export const addCoAdmin = async (req: Request, res: Response, next: NextFunction
 export const addTeacher = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const schoolId = req.user!.schoolId;
-    const { fullName, email, password } = req.body;
+    const { fullName, email } = req.body;
 
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {
@@ -54,7 +60,8 @@ export const addTeacher = async (req: Request, res: Response, next: NextFunction
       return;
     }
 
-    const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
+    const generatedPassword = generatePassword(12);
+    const hashedPassword = await bcrypt.hash(generatedPassword, SALT_ROUNDS);
     const teacher = await prisma.user.create({
       data: {
         fullName,
@@ -66,7 +73,11 @@ export const addTeacher = async (req: Request, res: Response, next: NextFunction
       select: { id: true, fullName: true, email: true, role: true, createdAt: true },
     });
 
-    res.status(201).json({ message: "Teacher created successfully.", teacher });
+    res.status(201).json({
+      message: "Teacher created successfully.",
+      teacher,
+      generatedPassword,
+    });
   } catch (err) {
     next(err);
   }

@@ -5,7 +5,10 @@ import torch
 import soundfile as sf
 from .pipeline import get_embedding_model
 
-MIN_EMB_SAMPLES = 400  # ~25 ms at 16kHz, avoids conv kernel errors on tiny clips
+# Minimum samples for embedding extraction at 16kHz
+# pyannote embedding model needs at least ~0.5s to avoid conv kernel errors
+MIN_EMB_SAMPLES = 8000  # 0.5s at 16kHz (was 400 = 25ms, too short)
+MIN_EMB_DURATION_SEC = 0.5
 
 
 def extract_embedding(wav_file: str, start_sec: float, end_sec: float) -> torch.Tensor:
@@ -22,10 +25,19 @@ def extract_embedding(wav_file: str, start_sec: float, end_sec: float) -> torch.
         segment_np = np.pad(segment_np, (0, MIN_EMB_SAMPLES - len(segment_np)))
 
     segment = torch.tensor(segment_np).float().unsqueeze(0)
-    emb = embedding_model({"waveform": segment, "sample_rate": sr})
-    if isinstance(emb, np.ndarray):
-        emb = torch.from_numpy(emb)
-    return emb
+    
+    try:
+        emb = embedding_model({"waveform": segment, "sample_rate": sr})
+        if isinstance(emb, np.ndarray):
+            emb = torch.from_numpy(emb)
+        return emb
+    except RuntimeError as e:
+        if "max_pool1d" in str(e) or "Invalid computed output size" in str(e):
+            raise ValueError(
+                f"Audio segment too short for embedding extraction "
+                f"({end_sec - start_sec:.2f}s). Minimum required: {MIN_EMB_DURATION_SEC}s"
+            ) from e
+        raise
 
 
 def compute_cluster_embeddings(diarization, wav_file: str) -> dict:
@@ -49,14 +61,22 @@ def compute_cluster_embeddings(diarization, wav_file: str) -> dict:
             end_i = int(end * sr)
             s_np = audio_np[start_i:end_i]
             if len(s_np) < MIN_EMB_SAMPLES:
-                continue
+                # Pad short segments instead of skipping
+                s_np = np.pad(s_np, (0, MIN_EMB_SAMPLES - len(s_np)))
             s_wav = torch.tensor(s_np).float().unsqueeze(0)
 
-            emb = embedding_model({"waveform": s_wav, "sample_rate": sr})
-            if isinstance(emb, np.ndarray):
-                emb = torch.from_numpy(emb)
-            emb = emb / emb.norm(p=2, dim=-1, keepdim=True)
-            embs.append(emb)
+            try:
+                emb = embedding_model({"waveform": s_wav, "sample_rate": sr})
+                if isinstance(emb, np.ndarray):
+                    emb = torch.from_numpy(emb)
+                emb = emb / emb.norm(p=2, dim=-1, keepdim=True)
+                embs.append(emb)
+            except RuntimeError as e:
+                # Skip segments that cause pooling errors
+                if "max_pool1d" in str(e) or "Invalid computed output size" in str(e):
+                    print(f"⚠️ Skipping short segment for {speaker}: {end - start:.2f}s")
+                    continue
+                raise
 
         if not embs:
             continue

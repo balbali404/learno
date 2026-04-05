@@ -1,13 +1,43 @@
 """Core diarization functionality."""
 
+import soundfile as sf
 from pyannote.core import Annotation
 from .pipeline import get_pipeline
 
+# Minimum audio duration required for pyannote (in seconds)
+# pyannote's CNN kernels require at least ~0.5s of audio to avoid pooling errors
+MIN_AUDIO_DURATION_SEC = 1.0
+
 
 def run_diarization(wav_file: str) -> Annotation:
-    """Run speaker diarization on a WAV file."""
-    pipeline = get_pipeline()
-    diar_output = pipeline(wav_file)
+    """Run speaker diarization on a WAV file.
+    
+    Raises:
+        ValueError: If audio is too short for diarization
+        RuntimeError: If diarization fails
+    """
+    # Check minimum audio duration to avoid max_pool1d errors
+    audio_np, sr = sf.read(wav_file)
+    duration = len(audio_np) / sr if sr else 0.0
+    
+    if duration < MIN_AUDIO_DURATION_SEC:
+        raise ValueError(
+            f"Audio too short for diarization: {duration:.2f}s "
+            f"(minimum: {MIN_AUDIO_DURATION_SEC}s). "
+            "Please provide a longer audio recording."
+        )
+    
+    try:
+        pipeline = get_pipeline()
+        diar_output = pipeline(wav_file)
+    except RuntimeError as e:
+        error_msg = str(e)
+        if "max_pool1d" in error_msg or "Invalid computed output size" in error_msg:
+            raise ValueError(
+                f"Audio too short or corrupted for diarization ({duration:.2f}s). "
+                "Please provide a longer audio recording (at least 3 seconds)."
+            ) from e
+        raise
 
     # Handle direct Annotation result
     if isinstance(diar_output, Annotation):

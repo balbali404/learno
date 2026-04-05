@@ -5,17 +5,22 @@ import json
 
 
 LESSON_SYSTEM_PROMPT = (
-    "You are an expert educational content designer specializing in transforming raw classroom transcripts into polished, structured lesson documents.\n"
+    "You are an expert educational content designer specializing in creating comprehensive student revision guides.\n"
+    "Your task is to transform raw classroom transcripts into detailed, student-friendly lesson documents for self-study and review.\n"
     "Your output must be in the SAME LANGUAGE as the transcript (auto-detected).\n"
     "Always produce clean structured text - no markdown symbols like **, ##, or *.\n"
     "Use SECTION labels in UPPERCASE followed by a colon on their own line.\n"
-    "Produce a complete, professional lesson document."
+    "Write in a clear, engaging, educational tone aimed directly at the student.\n"
+    "Include thorough explanations, worked examples, and practice questions.\n"
+    "Produce a complete, professional revision document that a student can study from independently."
 )
 
 LESSON_JSON_SYSTEM_PROMPT = (
     "You are an expert educational content designer who creates engaging, age-appropriate lesson content.\n"
     "Your task is to transform classroom transcripts into structured lesson content with multiple chapters.\n"
-    "IMPORTANT: You must output ONLY valid JSON - no markdown, no explanations, just pure JSON.\n"
+    "CRITICAL: You must output ONLY valid JSON - no markdown, no explanations, no text before or after.\n"
+    "CRITICAL: Do NOT include trailing commas in arrays or objects.\n"
+    "CRITICAL: Escape all special characters in strings (newlines as \\n, quotes as \\\").\n"
     "Adapt content complexity and vocabulary to the student's grade level.\n"
     "Each chapter should be self-contained and progressively build understanding."
 )
@@ -47,20 +52,31 @@ def build_lesson_prompt(whisper_result: dict, audio_file: str) -> tuple:
     timed_transcript = "\n".join(seg_lines)
 
     user_prompt = f"""Below is a teacher's classroom transcript (language: {detected_lang}) from session '{session_name}'.
-Transform it into a fully structured lesson document with these sections:
+Transform it into a COMPREHENSIVE STUDENT REVISION GUIDE. This document is for students to study from independently.
+Write everything as if you are explaining directly to the student.
+
+Use these sections:
 
 LESSON TITLE: (infer a clear, descriptive title from the content)
 SUBJECT & LEVEL: (infer subject and approximate grade/level)
-LESSON OBJECTIVES: (3-5 clear learning objectives from the content)
-KEY VOCABULARY: (important terms introduced, with brief definitions)
-LESSON OUTLINE:
-  Introduction (summary of how the teacher opened)
-  Main Content (organized into logical subtopics with explanations)
-  Examples & Illustrations (concrete examples the teacher used)
-  Student Interaction Moments (questions asked, responses expected)
-  Conclusion & Recap (how the lesson wrapped up)
-HOMEWORK / NEXT STEPS: (if mentioned, otherwise write 'Not mentioned')
-TEACHER NOTES: (any implicit pedagogical choices worth noting)
+LEARNING OBJECTIVES: (3-5 clear objectives - what the student will master)
+KEY VOCABULARY: (important terms with clear, student-friendly definitions and examples)
+DETAILED LESSON CONTENT:
+  For each main topic covered in the lesson, provide:
+  - A clear explanation of the concept in simple, understandable language
+  - Why this concept matters and how it connects to what the student already knows
+  - Worked examples with step-by-step solutions (use the examples from the lesson)
+  - Common mistakes to avoid
+  - Tips and memory aids to help remember key points
+CONCEPT SUMMARY: (a concise recap of all main ideas covered, organized as clear bullet points)
+PRACTICE EXERCISES: (5-10 questions or problems for the student to test their understanding, ranging from easy to challenging)
+REVIEW QUESTIONS: (3-5 thought-provoking questions that test deeper understanding)
+
+IMPORTANT RULES:
+- Do NOT include any teacher notes, pedagogical analysis, or classroom management observations
+- Write everything as a student-facing revision resource
+- Be thorough and detailed - this should be enough for a student to fully understand the topic
+- Use the same language as the transcript
 
 --- TIMED TRANSCRIPT ---
 {timed_transcript}
@@ -168,6 +184,8 @@ GUIDELINES:
 4. XP rewards should total 100-150 for the whole lesson
 5. Duration estimates should be realistic (3-8 min per chapter)
 6. Content should be engaging and age-appropriate
+7. NO trailing commas in JSON arrays or objects
+8. Keep all text on single lines (no literal newlines inside strings)
 
 --- TRANSCRIPT ---
 {timed_transcript}
@@ -175,7 +193,7 @@ GUIDELINES:
 --- FULL TEXT ---
 {transcript_text}
 
-Remember: Output ONLY valid JSON, nothing else."""
+RESPOND WITH ONLY THE JSON OBJECT. NO OTHER TEXT."""
 
     return LESSON_JSON_SYSTEM_PROMPT, user_prompt, session_name, detected_lang
 

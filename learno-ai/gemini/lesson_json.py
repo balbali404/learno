@@ -12,6 +12,149 @@ from .prompts import build_lesson_json_prompt
 from .lesson_pdf import call_gemini_api
 
 
+def _fix_json_string(json_str: str) -> str:
+    """Try to fix common JSON errors from LLM responses."""
+    # Remove trailing commas before } or ]
+    json_str = re.sub(r',(\s*[}\]])', r'\1', json_str)
+    
+    # Remove any control characters except newlines and tabs
+    json_str = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', json_str)
+    
+    # Fix unescaped quotes inside strings (very common LLM error)
+    # This is complex - we need to properly escape quotes that appear inside JSON string values
+    
+    return json_str
+
+
+def _robust_json_parse(json_str: str) -> dict:
+    """
+    Robustly parse JSON that may have formatting issues.
+    Uses multiple strategies to extract valid JSON.
+    """
+    # Strategy 1: Direct parse
+    try:
+        return json.loads(json_str)
+    except json.JSONDecodeError:
+        pass
+    
+    # Strategy 2: Fix common issues
+    fixed = _fix_json_string(json_str)
+    try:
+        return json.loads(fixed)
+    except json.JSONDecodeError:
+        pass
+    
+    # Strategy 3: Try to parse line by line and rebuild
+    # This handles cases where there are issues in the middle
+    try:
+        # Remove all newlines and extra whitespace, then re-parse
+        compact = re.sub(r'\s+', ' ', json_str)
+        return json.loads(compact)
+    except json.JSONDecodeError:
+        pass
+    
+    # Strategy 4: Use ast.literal_eval as fallback (works for some cases)
+    try:
+        import ast
+        # Convert JSON-style to Python-style
+        py_str = json_str.replace('null', 'None').replace('true', 'True').replace('false', 'False')
+        result = ast.literal_eval(py_str)
+        return result
+    except:
+        pass
+    
+    # Strategy 5: Extract and rebuild JSON structure manually
+    # Find all key-value pairs and reconstruct
+    try:
+        result = _extract_json_manually(json_str)
+        if result:
+            return result
+    except:
+        pass
+    
+    raise ValueError(f"Could not parse JSON after all strategies")
+
+
+def _extract_json_manually(json_str: str) -> dict:
+    """
+    Manually extract JSON structure by finding key patterns.
+    This is a last-resort fallback for badly formatted JSON.
+    """
+    result = {}
+    
+    # Extract simple string fields
+    simple_fields = [
+        "title", "subject", "subjectColor", "description", "difficulty", 
+        "ageGroup", "language"
+    ]
+    for field in simple_fields:
+        match = re.search(rf'"{field}"\s*:\s*"([^"]*)"', json_str)
+        if match:
+            result[field] = match.group(1)
+    
+    # Extract number fields
+    number_fields = ["gradeLevel", "totalDurationMin", "totalXP"]
+    for field in number_fields:
+        match = re.search(rf'"{field}"\s*:\s*(\d+)', json_str)
+        if match:
+            result[field] = int(match.group(1))
+    
+    # Extract chapters array - this is the tricky part
+    chapters_match = re.search(r'"chapters"\s*:\s*\[([\s\S]*?)\](?=\s*,?\s*"(?:keyVocabulary|learningObjectives))', json_str)
+    if chapters_match:
+        chapters_str = chapters_match.group(1)
+        chapters = []
+        
+        # Find each chapter object
+        chapter_pattern = r'\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}'
+        for ch_match in re.finditer(chapter_pattern, chapters_str):
+            ch_str = ch_match.group(0)
+            try:
+                ch = json.loads(ch_str)
+                chapters.append(ch)
+            except:
+                # Try to extract chapter fields manually
+                ch = {}
+                for f in ["title", "content", "summary", "keyInsight"]:
+                    m = re.search(rf'"{f}"\s*:\s*"((?:[^"\\]|\\.)*)"', ch_str)
+                    if m:
+                        ch[f] = m.group(1)
+                for f in ["chapterNumber", "durationMin", "readingTimeSec", "xpReward"]:
+                    m = re.search(rf'"{f}"\s*:\s*(\d+)', ch_str)
+                    if m:
+                        ch[f] = int(m.group(1))
+                # Extract keyPoints array
+                kp_match = re.search(r'"keyPoints"\s*:\s*\[(.*?)\]', ch_str)
+                if kp_match:
+                    kp_str = kp_match.group(1)
+                    ch["keyPoints"] = re.findall(r'"([^"]*)"', kp_str)
+                
+                if ch:
+                    chapters.append(ch)
+        
+        result["chapters"] = chapters
+    
+    # Extract learningObjectives array
+    lo_match = re.search(r'"learningObjectives"\s*:\s*\[(.*?)\]', json_str, re.DOTALL)
+    if lo_match:
+        lo_str = lo_match.group(1)
+        result["learningObjectives"] = re.findall(r'"([^"]*)"', lo_str)
+    
+    # Extract keyVocabulary array
+    kv_match = re.search(r'"keyVocabulary"\s*:\s*\[([\s\S]*?)\](?=\s*,?\s*"learningObjectives|\s*\})', json_str)
+    if kv_match:
+        kv_str = kv_match.group(1)
+        vocab = []
+        # Try to find term/definition pairs
+        for v_match in re.finditer(r'\{\s*"term"\s*:\s*"([^"]*)"\s*,\s*"definition"\s*:\s*"([^"]*)"\s*\}', kv_str):
+            vocab.append({"term": v_match.group(1), "definition": v_match.group(2)})
+        result["keyVocabulary"] = vocab
+    
+    if result and "title" in result:
+        return result
+    return None
+
+
 def _extract_json_from_response(text: str) -> dict:
     """Extract JSON object from Gemini response, handling potential markdown wrapping."""
     # Try to find JSON block in markdown code fence
@@ -26,7 +169,13 @@ def _extract_json_from_response(text: str) -> dict:
         else:
             raise ValueError("No JSON found in Gemini response")
     
-    return json.loads(json_str)
+    # Use robust parser
+    try:
+        return _robust_json_parse(json_str)
+    except Exception as e:
+        print(f"⚠️ All JSON parsing strategies failed")
+        print(f"   First 1000 chars: {json_str[:1000]}")
+        raise ValueError(f"Failed to parse JSON: {e}\nFirst 500 chars: {json_str[:500]}")
 
 
 def _generate_chapter_id() -> str:
@@ -76,16 +225,45 @@ def generate_lesson_json(
     )
     
     print(f"Calling Gemini API to generate lesson JSON (grade {grade_level})...")
-    response_text = call_gemini_api(system_prompt, user_prompt)
-    print(f"Received {len(response_text)} characters from Gemini")
     
-    # Parse JSON from response
-    try:
-        lesson_data = _extract_json_from_response(response_text)
-    except (json.JSONDecodeError, ValueError) as e:
-        print(f"Error parsing Gemini JSON response: {e}")
-        print(f"Raw response:\n{response_text[:500]}...")
-        raise ValueError(f"Failed to parse lesson JSON from Gemini: {e}")
+    # Retry up to 3 times if Gemini doesn't return valid JSON
+    max_retries = 3
+    last_error = None
+    lesson_data = None
+    
+    for attempt in range(1, max_retries + 1):
+        try:
+            if attempt == 1:
+                response_text = call_gemini_api(system_prompt, user_prompt, max_tokens=8192)
+            else:
+                # On retry, add stronger JSON instruction
+                retry_prompt = user_prompt + (
+                    "\n\n⚠️ IMPORTANT: Your previous response was NOT valid JSON. "
+                    "You MUST respond with ONLY a raw JSON object starting with { and ending with }. "
+                    "Do NOT wrap it in markdown code fences. Do NOT add any text before or after the JSON."
+                )
+                response_text = call_gemini_api(system_prompt, retry_prompt, max_tokens=8192)
+            
+            print(f"  Attempt {attempt}: Received {len(response_text)} characters from Gemini")
+            
+            # Log first/last chars for debugging
+            if response_text:
+                print(f"  Response starts with: {repr(response_text[:80])}")
+                print(f"  Response ends with: {repr(response_text[-80:])}")
+            
+            lesson_data = _extract_json_from_response(response_text)
+            print(f"  ✅ JSON parsed successfully on attempt {attempt}")
+            break  # Success
+            
+        except (json.JSONDecodeError, ValueError) as e:
+            last_error = e
+            print(f"  ⚠️ Attempt {attempt}/{max_retries} failed: {e}")
+            if attempt < max_retries:
+                print(f"  🔄 Retrying...")
+            else:
+                print(f"  ❌ All {max_retries} attempts failed")
+                print(f"  Raw response (first 1000 chars):\n{response_text[:1000]}")
+                raise ValueError(f"Failed to parse lesson JSON from Gemini after {max_retries} attempts: {last_error}")
     
     # Generate lesson ID
     lesson_id = f"lesson_{uuid.uuid4().hex[:12]}"
@@ -190,14 +368,8 @@ def generate_lesson_pdf_and_json(
     """
     from .lesson_pdf import build_lesson_pdf
     
-    base_name = os.path.splitext(os.path.basename(audio_file))[0]
-    
-    # Generate PDF (existing functionality)
-    pdf_path = os.path.join(output_dir, f"{base_name}_Lesson.pdf")
-    build_lesson_pdf(whisper_result, audio_file, out_path=pdf_path)
-    
-    # Generate JSON
-    json_path = os.path.join(output_dir, f"{base_name}_Lesson.json")
+    # Generate JSON first to get the AI-detected subject/title
+    temp_json_path = os.path.join(output_dir, "temp_lesson.json")
     lesson_data = generate_lesson_json(
         whisper_result=whisper_result,
         audio_file=audio_file,
@@ -206,12 +378,41 @@ def generate_lesson_pdf_and_json(
         class_id=class_id,
         subject_id=subject_id,
         grade_level=grade_level,
-        out_json_path=json_path,
+        out_json_path=None,  # Don't save yet
     )
+    
+    # Build filename from AI-detected subject and title
+    subject_name = lesson_data.get("subject", "Lesson")
+    lesson_title = lesson_data.get("title", "")
+    date_str = datetime.now().strftime("%Y%m%d_%H%M")
+    
+    # Clean names for filename (remove special chars)
+    safe_subject = "".join(c if c.isalnum() or c in " -" else "" for c in subject_name).strip().replace(" ", "_")[:30]
+    safe_title = "".join(c if c.isalnum() or c in " -" else "" for c in lesson_title).strip().replace(" ", "_")[:40]
+    
+    # Build descriptive filename: Subject_Title_Date
+    if safe_title and safe_title != safe_subject:
+        base_name = f"{safe_subject}_{safe_title}_{date_str}"
+    else:
+        base_name = f"{safe_subject}_{date_str}"
+    
+    # Generate PDF with descriptive name
+    pdf_path = os.path.join(output_dir, f"{base_name}_Lesson.pdf")
+    build_lesson_pdf(whisper_result, audio_file, out_path=pdf_path)
+    
+    # Save JSON with descriptive name
+    json_path = os.path.join(output_dir, f"{base_name}_Lesson.json")
+    with open(json_path, "w", encoding="utf-8") as f:
+        json.dump(lesson_data, f, indent=2, ensure_ascii=False)
+    print(f"Lesson JSON saved -> {json_path}")
     
     # Add paths to lesson data
     lesson_data["pdfPath"] = pdf_path
     lesson_data["jsonPath"] = json_path
+    
+    # Mark as draft (needs teacher approval)
+    lesson_data["status"] = "DRAFT"
+    lesson_data["approvedAt"] = None
     
     return {
         "lessonPdfPath": pdf_path,

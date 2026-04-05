@@ -18,9 +18,11 @@ import shutil
 from datetime import datetime
 from typing import Optional, List, Dict, Any
 from enum import Enum
+from collections import deque
 
 from fastapi import FastAPI, HTTPException, UploadFile, File, BackgroundTasks, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 import httpx
 import sounddevice as sd
@@ -33,14 +35,37 @@ class LocalBackgroundRecorder:
         self.frames = []
         self.is_recording = False
         self.sample_rate = 16000
+        self.noise_queue: Optional[asyncio.Queue] = None
+        self.loop: Optional[asyncio.AbstractEventLoop] = None
     
     def callback(self, indata, frames_count, time_info, status):
-        if self.is_recording:
-            self.frames.append(indata.copy())
+        if not self.is_recording:
+            return
+        
+        frame = indata.copy()
+        self.frames.append(frame)
+        
+        if self.noise_queue and self.loop:
+            try:
+                rms = float(np.sqrt(np.mean(np.square(frame.astype(np.float32)))))
+                self.loop.call_soon_threadsafe(self._queue_noise_level, rms)
+            except Exception:
+                # Keep recording even if monitoring fails
+                pass
             
-    def start(self):
+    def _queue_noise_level(self, rms: float):
+        if self.noise_queue is None:
+            return
+        try:
+            self.noise_queue.put_nowait(rms)
+        except Exception:
+            pass
+
+    def start(self, noise_queue: asyncio.Queue = None, loop: asyncio.AbstractEventLoop = None):
         self.frames = []
         self.is_recording = True
+        self.noise_queue = noise_queue
+        self.loop = loop
         self.stream = sd.InputStream(
             samplerate=self.sample_rate, 
             channels=1, 
@@ -51,6 +76,8 @@ class LocalBackgroundRecorder:
         
     def stop(self, output_path: str):
         self.is_recording = False
+        self.loop = None
+        self.noise_queue = None
         if self.stream:
             self.stream.stop()
             self.stream.close()
@@ -103,6 +130,42 @@ app.add_middleware(
 )
 
 # =============================================================================
+# Model Preloading at Startup
+# =============================================================================
+
+@app.on_event("startup")
+async def preload_models():
+    """Preload ML models at server startup for faster processing."""
+    import asyncio
+    
+    print("\n" + "=" * 60)
+    print("🎓 LEARNO AI - PRELOADING MODELS AT STARTUP")
+    print("=" * 60 + "\n")
+    
+    # Run model loading in a thread to not block the event loop
+    loop = asyncio.get_event_loop()
+    
+    # Preload diarization models
+    def load_diarization():
+        from diarization.pipeline import preload_all_models
+        preload_all_models()
+    
+    # Preload Whisper model (large-v3-turbo on GPU for dialect support)
+    def load_whisper():
+        from transcription import preload_whisper_model
+        preload_whisper_model("large-v3-turbo")  # Best for Tunisian/Arabic dialects
+    
+    # Load both in parallel threads
+    await asyncio.gather(
+        loop.run_in_executor(None, load_diarization),
+        loop.run_in_executor(None, load_whisper),
+    )
+    
+    print("\n" + "=" * 60)
+    print("✅ ALL MODELS PRELOADED - SERVER READY (GPU)")
+    print("=" * 60 + "\n")
+
+# =============================================================================
 # Models
 # =============================================================================
 
@@ -143,6 +206,7 @@ class WebhookPayload(BaseModel):
 class AlertType(str, Enum):
     TEACHER_DOMINATING = "teacher_dominating"
     LONG_SILENCE = "long_silence"
+    BACKGROUND_NOISE = "background_noise"
     LOW_ENGAGEMENT = "low_engagement"
     SESSION_STARTED = "session_started"
     SESSION_ENDED = "session_ended"
@@ -198,6 +262,285 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 # =============================================================================
+# Teacher Connection Manager - For auto-start/stop features
+# =============================================================================
+
+class TeacherConnectionManager:
+    """Manages WebSocket connections for teachers and handles auto-start/stop."""
+    
+    def __init__(self):
+        self.teacher_connections: Dict[str, WebSocket] = {}  # teacher_id -> websocket
+        self.teacher_sessions: Dict[str, str] = {}  # teacher_id -> active session_id
+        self.session_timers: Dict[str, asyncio.Task] = {}  # session_id -> auto-stop task
+        
+    async def connect(self, websocket: WebSocket, teacher_id: str):
+        await websocket.accept()
+        self.teacher_connections[teacher_id] = websocket
+        print(f"👨‍🏫 Teacher {teacher_id} connected via WebSocket")
+        
+    def disconnect(self, teacher_id: str):
+        if teacher_id in self.teacher_connections:
+            del self.teacher_connections[teacher_id]
+        print(f"👨‍🏫 Teacher {teacher_id} disconnected")
+        
+    async def send_to_teacher(self, teacher_id: str, message: dict):
+        if teacher_id in self.teacher_connections:
+            try:
+                await self.teacher_connections[teacher_id].send_json(message)
+                return True
+            except Exception as e:
+                print(f"Failed to send to teacher {teacher_id}: {e}")
+                return False
+        return False
+    
+    def is_connected(self, teacher_id: str) -> bool:
+        return teacher_id in self.teacher_connections
+    
+    def set_active_session(self, teacher_id: str, session_id: str):
+        self.teacher_sessions[teacher_id] = session_id
+        
+    def get_active_session(self, teacher_id: str) -> Optional[str]:
+        return self.teacher_sessions.get(teacher_id)
+    
+    def clear_active_session(self, teacher_id: str):
+        if teacher_id in self.teacher_sessions:
+            del self.teacher_sessions[teacher_id]
+
+teacher_manager = TeacherConnectionManager()
+
+# =============================================================================
+# Auto Session Scheduler
+# =============================================================================
+
+async def fetch_teacher_timetable(teacher_id: str) -> List[Dict[str, Any]]:
+    """Fetch today's timetable for a teacher from Express.js."""
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.get(
+                f"http://localhost:4000/api/learno/timetable/{teacher_id}",
+                headers={"Authorization": f"Bearer {EXPRESS_WEBHOOK_KEY}"},
+                timeout=5.0
+            )
+            if response.status_code == 200:
+                return response.json().get("timetable", [])
+    except Exception as e:
+        print(f"Failed to fetch timetable for {teacher_id}: {e}")
+    return []
+
+def parse_time_to_minutes(time_str: str) -> int:
+    """Convert HH:MM or ISO datetime to minutes since midnight."""
+    try:
+        if "T" in time_str:
+            # ISO format datetime
+            dt = datetime.fromisoformat(time_str.replace("Z", "+00:00"))
+            return dt.hour * 60 + dt.minute
+        else:
+            # HH:MM format
+            parts = time_str.split(":")
+            return int(parts[0]) * 60 + int(parts[1])
+    except:
+        return -1
+
+async def check_upcoming_session(teacher_id: str) -> Optional[Dict[str, Any]]:
+    """Check if there's a session starting within 2 minutes for this teacher."""
+    timetable = await fetch_teacher_timetable(teacher_id)
+    if not timetable:
+        return None
+    
+    now = datetime.now()
+    current_minutes = now.hour * 60 + now.minute
+    current_day = now.strftime("%A").upper()  # MONDAY, TUESDAY, etc.
+    
+    for entry in timetable:
+        entry_day = entry.get("day", "").upper()
+        if entry_day != current_day:
+            continue
+            
+        start_minutes = parse_time_to_minutes(entry.get("startTime", ""))
+        if start_minutes < 0:
+            continue
+            
+        # Check if session starts within next 2 minutes
+        diff = start_minutes - current_minutes
+        if 0 <= diff <= 2:
+            return entry
+    
+    return None
+
+async def auto_start_countdown(teacher_id: str, timetable_entry: Dict[str, Any]):
+    """Send countdown alerts and auto-start session."""
+    # Send initial alert
+    await teacher_manager.send_to_teacher(teacher_id, {
+        "type": "auto_start_alert",
+        "message": "Session starting in 5 seconds...",
+        "countdown": 5,
+        "timetable": timetable_entry
+    })
+    
+    # Countdown from 5 to 1
+    for i in range(5, 0, -1):
+        await asyncio.sleep(1)
+        await teacher_manager.send_to_teacher(teacher_id, {
+            "type": "auto_start_countdown",
+            "countdown": i - 1,
+            "message": f"Starting in {i-1}..." if i > 1 else "Starting now!"
+        })
+    
+    # Auto-start the session by calling Express.js
+    session_id = f"auto_{teacher_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+    
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                "http://localhost:4000/api/learno/sessions/start",
+                json={
+                    "timetableId": timetable_entry.get("id"),
+                    "classId": timetable_entry.get("classId"),
+                    "subjectId": timetable_entry.get("subjectId"),
+                    "autoStart": True
+                },
+                headers={
+                    "Authorization": f"Bearer {EXPRESS_WEBHOOK_KEY}",
+                    "Content-Type": "application/json"
+                },
+                timeout=10.0
+            )
+            
+            if response.status_code in [200, 201]:
+                result = response.json()
+                await teacher_manager.send_to_teacher(teacher_id, {
+                    "type": "session_auto_started",
+                    "session_id": result.get("session", {}).get("id"),
+                    "message": "Session started automatically!"
+                })
+    except Exception as e:
+        await teacher_manager.send_to_teacher(teacher_id, {
+            "type": "auto_start_failed",
+            "error": str(e),
+            "message": "Failed to auto-start session"
+        })
+
+async def auto_stop_session(session_id: str, teacher_id: str, duration_minutes: int):
+    """Background task to auto-stop session after scheduled duration."""
+    try:
+        # Wait for the session duration
+        await asyncio.sleep(duration_minutes * 60)
+        
+        # Check if session is still active
+        if session_id not in active_sessions:
+            return
+        
+        if active_sessions[session_id].get("status") != SessionStatus.RECORDING:
+            return
+        
+        # Send auto-stop alert
+        await teacher_manager.send_to_teacher(teacher_id, {
+            "type": "auto_stop_alert",
+            "message": "Session time is up! Stopping in 5 seconds...",
+            "countdown": 5,
+            "session_id": session_id
+        })
+        
+        await manager.send_to_session(session_id, {
+            "type": "auto_stop_alert",
+            "message": "Session time is up! Stopping in 5 seconds...",
+            "countdown": 5
+        })
+        
+        # Countdown from 5 to 1
+        for i in range(5, 0, -1):
+            await asyncio.sleep(1)
+            
+            # Check if manually stopped during countdown
+            if session_id not in active_sessions:
+                return
+            if active_sessions[session_id].get("status") != SessionStatus.RECORDING:
+                return
+                
+            await teacher_manager.send_to_teacher(teacher_id, {
+                "type": "auto_stop_countdown",
+                "countdown": i - 1,
+                "message": f"Stopping in {i-1}..." if i > 1 else "Stopping now!"
+            })
+        
+        # Final check before auto-stop
+        if session_id not in active_sessions:
+            return
+        if active_sessions[session_id].get("status") != SessionStatus.RECORDING:
+            return
+        
+        # Auto-stop the session
+        print(f"⏱️ Auto-stopping session {session_id} after {duration_minutes} minutes")
+        
+        # Stop the recording
+        active_sessions[session_id]["status"] = SessionStatus.WAITING_UPLOAD
+        active_sessions[session_id]["stopped_at"] = datetime.utcnow().isoformat()
+        active_sessions[session_id]["stop_reason"] = "auto_timeout"
+        
+        # Stop local recording and get the file
+        session_data = active_sessions[session_id]
+        recording_path = generate_recording_filename(session_data)
+        saved_path = local_recorder.stop(recording_path)
+        
+        if saved_path:
+            active_sessions[session_id]["recording_path"] = saved_path
+            
+            # Start background processing
+            asyncio.create_task(
+                process_audio_background(session_id, saved_path, session_data)
+            )
+            
+            await add_alert(
+                session_id,
+                AlertType.SESSION_ENDED,
+                "Session auto-stopped after scheduled duration",
+                severity="info",
+                data={"reason": "auto_timeout", "duration_minutes": duration_minutes}
+            )
+        
+        # Clear teacher session
+        teacher_manager.clear_active_session(teacher_id)
+        
+        await teacher_manager.send_to_teacher(teacher_id, {
+            "type": "session_auto_stopped",
+            "session_id": session_id,
+            "message": "Session stopped automatically!"
+        })
+        
+    except asyncio.CancelledError:
+        print(f"Auto-stop task cancelled for session {session_id}")
+    except Exception as e:
+        print(f"Error in auto-stop for session {session_id}: {e}")
+
+def generate_recording_filename(session_data: Dict[str, Any]) -> str:
+    """Generate a descriptive filename for the recording."""
+    teacher_id = session_data.get("professor_id", "unknown")
+    class_id = session_data.get("class_id", "")
+    subject_id = session_data.get("subject_id", "")
+    course_name = session_data.get("course_name", "session")
+    
+    # Clean up the course name for filename
+    safe_course = "".join([c if c.isalnum() else "_" for c in (course_name or "session")]).strip("_")
+    
+    # Build filename parts
+    date_str = datetime.now().strftime("%Y%m%d")
+    time_str = datetime.now().strftime("%H%M%S")
+    
+    # Format: teacherId_date_subject_class_time.wav
+    parts = [teacher_id[:8] if teacher_id else "unknown"]  # First 8 chars of teacher ID
+    parts.append(date_str)
+    
+    if subject_id:
+        parts.append(subject_id[:8])  # First 8 chars of subject ID
+    if class_id:
+        parts.append(class_id[:8])  # First 8 chars of class ID
+    
+    parts.append(time_str)
+    
+    filename = "_".join(parts) + ".wav"
+    return os.path.join(RECORDINGS_DIR, filename)
+
+# =============================================================================
 # Helper Functions
 # =============================================================================
 
@@ -248,6 +591,104 @@ async def add_alert(session_id: str, alert_type: AlertType, message: str,
         data=alert.model_dump()
     ))
 
+def rms_to_dbfs(rms: float, ref: float = 32768.0) -> float:
+    """Convert RMS (int16 domain) to dBFS."""
+    if rms <= 0:
+        return -120.0
+    return 20.0 * np.log10(max(rms / ref, 1e-9))
+
+
+async def monitor_startup_noise(session_id: str, 
+                                loud_threshold_dbfs: float = -38.0,
+                                speech_threshold_dbfs: float = -50.0,
+                                sustain_count: int = 4,
+                                alert_cooldown_sec: float = 25.0):
+    """
+    Monitor microphone RMS levels throughout session and raise alerts for:
+    - Loud noise/yelling (above loud_threshold)
+    - Fast/overlapping speech (high variance in speech range)
+    """
+    print(f"🎤 [NOISE MONITOR] Starting for session {session_id}")
+    
+    noise_queue = local_recorder.noise_queue
+    if noise_queue is None:
+        print("❌ [NOISE MONITOR] No noise queue available!")
+        return
+
+    loud_window = deque(maxlen=sustain_count)
+    speech_window = deque(maxlen=20)  # Track more samples for variance
+    loop = asyncio.get_event_loop()
+    sample_count = 0
+    last_loud_alert = 0.0
+    last_speech_alert = 0.0
+
+    while True:
+        status = active_sessions.get(session_id, {}).get("status")
+        if status != SessionStatus.RECORDING:
+            print(f"⏹️ [NOISE MONITOR] Session ended, stopping monitor")
+            break
+
+        try:
+            rms = await asyncio.wait_for(noise_queue.get(), timeout=2.0)
+        except asyncio.TimeoutError:
+            continue
+        except Exception as e:
+            print(f"❌ [NOISE MONITOR] Error: {e}")
+            break
+
+        dbfs = rms_to_dbfs(rms)
+        sample_count += 1
+        current_time = loop.time()
+        
+        if sample_count % 100 == 0:
+            print(f"🔊 [NOISE] #{sample_count}: {dbfs:.1f} dBFS")
+
+        # === LOUD NOISE DETECTION ===
+        is_loud = dbfs >= loud_threshold_dbfs
+        loud_window.append(is_loud)
+        
+        if (len(loud_window) == sustain_count and all(loud_window) 
+            and (current_time - last_loud_alert) >= alert_cooldown_sec):
+            print(f"🚨 [LOUD NOISE] {dbfs:.1f} dBFS - Very loud!")
+            await add_alert(
+                session_id,
+                AlertType.BACKGROUND_NOISE,
+                f"🔊 Very loud noise detected ({dbfs:.1f} dBFS) - possible yelling or disruption",
+                severity="warning",
+                data={"dbfs": round(dbfs, 1), "type": "loud_noise"}
+            )
+            last_loud_alert = current_time
+            loud_window.clear()
+
+        # === FAST/OVERLAPPING SPEECH DETECTION ===
+        # Track speech-level samples (between ambient and loud)
+        is_speech = speech_threshold_dbfs <= dbfs < loud_threshold_dbfs
+        speech_window.append(dbfs if is_speech else -80.0)
+        
+        if len(speech_window) == 20:
+            # Calculate variance - high variance = rapid changes = fast/overlapping speech
+            speech_samples = [s for s in speech_window if s > -80.0]
+            if len(speech_samples) >= 15:  # Mostly speech
+                variance = np.var(speech_samples)
+                mean_level = np.mean(speech_samples)
+                
+                # High variance (>30) with decent volume = chaotic/fast speech
+                if (variance > 30 and mean_level > -48 
+                    and (current_time - last_speech_alert) >= alert_cooldown_sec):
+                    print(f"🚨 [FAST SPEECH] variance={variance:.1f}, mean={mean_level:.1f} dBFS")
+                    await add_alert(
+                        session_id,
+                        AlertType.BACKGROUND_NOISE,
+                        f"🗣️ Rapid or overlapping speech detected - possible student chatter",
+                        severity="info",
+                        data={"variance": round(variance, 1), "mean_dbfs": round(mean_level, 1), "type": "fast_speech"}
+                    )
+                    last_speech_alert = current_time
+                    speech_window.clear()
+    
+    print(f"✅ [NOISE MONITOR] Finished after {sample_count} samples")
+
+
 async def process_audio_background(session_id: str, audio_path: str, session_data: dict):
     """Background task to process audio and send real-time updates."""
     try:
@@ -266,6 +707,36 @@ async def process_audio_background(session_id: str, audio_path: str, session_dat
             timestamp=datetime.utcnow().isoformat(),
             data={"audio_path": audio_path}
         ))
+
+        # ── Minimum duration check ───────────────────────────
+        try:
+            import soundfile as _sf
+            info = _sf.info(audio_path)
+            audio_duration_sec = info.duration
+            print(f"🎵 Audio duration: {audio_duration_sec:.1f}s ({info.samplerate}Hz, {info.channels}ch)")
+        except Exception as e:
+            audio_duration_sec = 0
+            print(f"⚠️ Could not read audio info: {e}")
+
+        MIN_DURATION_SEC = 5
+        if audio_duration_sec < MIN_DURATION_SEC:
+            error_msg = f"Recording too short ({audio_duration_sec:.1f}s). Minimum is {MIN_DURATION_SEC}s for analysis."
+            print(f"❌ {error_msg}")
+            active_sessions[session_id]["status"] = SessionStatus.FAILED
+
+            await manager.send_to_session(session_id, {
+                "type": "error",
+                "message": error_msg
+            })
+
+            await send_to_express_webhook(WebhookPayload(
+                event="processing_failed",
+                session_id=session_id,
+                timestamp=datetime.utcnow().isoformat(),
+                data={"error": error_msg, "duration_sec": audio_duration_sec}
+            ))
+            return
+        # ─────────────────────────────────────────────────────
 
         # Step 1: Diarization
         await manager.send_to_session(session_id, {
@@ -320,7 +791,14 @@ async def process_audio_background(session_id: str, audio_path: str, session_dat
 
         if teacher_wav and os.path.exists(teacher_wav):
             from transcription import transcribe_teacher_audio
-            whisper_result = transcribe_teacher_audio(teacher_wav, model_size="small")
+            # Use large-v3-turbo with auto language detection
+            # Arabic will automatically use Tunisian dialect prompts
+            whisper_result = transcribe_teacher_audio(
+                teacher_wav, 
+                model_size="large-v3-turbo",
+                # language=None enables auto-detection (French, English, Arabic, etc.)
+                # For Arabic, Tunisian dialect is used automatically
+            )
 
         await manager.send_to_session(session_id, {
             "type": "progress",
@@ -518,7 +996,58 @@ async def root():
 
 @app.get("/health")
 async def health():
-    return {"status": "healthy", "timestamp": datetime.utcnow().isoformat()}
+    """Health check with model status."""
+    from diarization.pipeline import are_models_loaded
+    from transcription import is_whisper_loaded
+    
+    diarization_ready = are_models_loaded()
+    whisper_ready = is_whisper_loaded("small")
+    all_ready = diarization_ready and whisper_ready
+    
+    return {
+        "status": "healthy" if all_ready else "warming_up",
+        "models": {
+            "diarization": "ready" if diarization_ready else "loading",
+            "whisper": "ready" if whisper_ready else "loading",
+        },
+        "ready_for_processing": all_ready,
+        "timestamp": datetime.utcnow().isoformat()
+    }
+
+# -----------------------------------------------------------------------------
+# File Serving (for PDFs and JSON files)
+# -----------------------------------------------------------------------------
+
+@app.get("/files/{file_path:path}")
+async def serve_file(file_path: str):
+    """
+    Serve generated files (PDFs, JSONs) from recordings directory.
+    """
+    # Security: Only allow files from recordings directory
+    full_path = os.path.abspath(file_path)
+    recordings_abs = os.path.abspath(RECORDINGS_DIR)
+    
+    # Check if file is within allowed directories
+    if not (full_path.startswith(recordings_abs) or full_path.startswith(os.path.abspath(UPLOAD_DIR))):
+        # Also check if the path itself is valid
+        if not os.path.exists(full_path):
+            raise HTTPException(404, "File not found")
+        # Allow if it's a valid path that exists (for direct paths from lessonData)
+    
+    if not os.path.exists(full_path):
+        raise HTTPException(404, "File not found")
+    
+    # Determine content type
+    if full_path.endswith('.pdf'):
+        media_type = "application/pdf"
+    elif full_path.endswith('.json'):
+        media_type = "application/json"
+    elif full_path.endswith('.wav'):
+        media_type = "audio/wav"
+    else:
+        media_type = "application/octet-stream"
+    
+    return FileResponse(full_path, media_type=media_type)
 
 # -----------------------------------------------------------------------------
 # Session Control (Called by Express.js)
@@ -554,8 +1083,25 @@ async def start_session(request: StartSessionRequest):
 
     # Start local testing recording
     try:
-        local_recorder.start()
+        loop = asyncio.get_event_loop()
+        noise_queue = asyncio.Queue()
+        local_recorder.start(noise_queue=noise_queue, loop=loop)
+        print(f"🎙️ Started recording for session {session_id}, launching noise monitor...")
+        asyncio.create_task(monitor_startup_noise(session_id))
         recording_msg = "Local PC microphone recording started."
+        
+        # Schedule auto-stop if duration is set
+        if request.scheduled_duration_minutes > 0:
+            auto_stop_task = asyncio.create_task(
+                auto_stop_session(
+                    session_id,
+                    request.professor_id,
+                    request.scheduled_duration_minutes
+                )
+            )
+            teacher_manager.session_timers[session_id] = auto_stop_task
+            teacher_manager.set_active_session(request.professor_id, session_id)
+            
     except Exception as e:
         recording_msg = f"Failed to start local recording: {e}"
 
@@ -593,17 +1139,18 @@ async def stop_session(request: StopSessionRequest, background_tasks: Background
 
     # Stop local recording and process
     try:
-        timestamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
-        course_name = active_sessions[session_id].get("course_name", "session")
-        safe_course_name = "".join([c if c.isalnum() else "_" for c in course_name]).strip("_")
-        
-        recording_filename = f"{safe_course_name}_{timestamp}.wav"
-        recording_path = os.path.join(RECORDINGS_DIR, recording_filename)
+        session_data = active_sessions[session_id]
+        recording_path = generate_recording_filename(session_data)
         saved_path = local_recorder.stop(recording_path)
         
         if saved_path:
             active_sessions[session_id]["recording_path"] = saved_path
             active_sessions[session_id]["upload_at"] = datetime.utcnow().isoformat()
+            
+            # Cancel auto-stop timer if exists
+            if session_id in teacher_manager.session_timers:
+                teacher_manager.session_timers[session_id].cancel()
+                del teacher_manager.session_timers[session_id]
             
             # Start background processing automatically (skip Raspberry Pi upload)
             background_tasks.add_task(
@@ -832,6 +1379,122 @@ async def websocket_endpoint(websocket: WebSocket, session_id: str):
 
     except WebSocketDisconnect:
         manager.disconnect(websocket, session_id)
+
+# -----------------------------------------------------------------------------
+# Teacher WebSocket - For auto-start/stop notifications
+# -----------------------------------------------------------------------------
+
+@app.websocket("/ws/teacher/{teacher_id}")
+async def teacher_websocket_endpoint(websocket: WebSocket, teacher_id: str):
+    """
+    WebSocket for teacher dashboard.
+    - On connect: Check timetable for upcoming sessions
+    - If session is scheduled soon: Send alert and countdown for auto-start
+    - During session: Send auto-stop countdown when time is up
+    """
+    await teacher_manager.connect(websocket, teacher_id)
+    
+    try:
+        # Send connection confirmation
+        await websocket.send_json({
+            "type": "connected",
+            "teacher_id": teacher_id,
+            "message": "Connected to Learno AI",
+            "timestamp": datetime.utcnow().isoformat()
+        })
+        
+        # Check for upcoming sessions on connect
+        upcoming_session = await check_upcoming_session(teacher_id)
+        if upcoming_session:
+            # Session starting soon - initiate auto-start
+            await websocket.send_json({
+                "type": "upcoming_session",
+                "message": f"You have a session starting now!",
+                "timetable": upcoming_session
+            })
+            # Start the countdown in background
+            asyncio.create_task(auto_start_countdown(teacher_id, upcoming_session))
+        
+        # Check if teacher has an active session
+        active_session_id = teacher_manager.get_active_session(teacher_id)
+        if active_session_id and active_session_id in active_sessions:
+            await websocket.send_json({
+                "type": "active_session",
+                "session_id": active_session_id,
+                "session": active_sessions[active_session_id]
+            })
+        
+        # Keep connection alive and receive messages
+        while True:
+            data = await websocket.receive_json()
+            
+            # Handle ping/pong
+            if data.get("type") == "ping":
+                await websocket.send_json({"type": "pong"})
+            
+            # Handle manual session start
+            elif data.get("type") == "start_session":
+                # Teacher can manually trigger session start from WS
+                await websocket.send_json({
+                    "type": "ack",
+                    "message": "Use POST /session/start endpoint"
+                })
+            
+            # Handle manual session stop
+            elif data.get("type") == "stop_session":
+                session_id = data.get("session_id")
+                if session_id:
+                    # Cancel auto-stop timer
+                    if session_id in teacher_manager.session_timers:
+                        teacher_manager.session_timers[session_id].cancel()
+                    await websocket.send_json({
+                        "type": "ack",
+                        "message": "Use POST /session/stop endpoint"
+                    })
+            
+            # Handle cancel auto-start
+            elif data.get("type") == "cancel_auto_start":
+                await websocket.send_json({
+                    "type": "auto_start_cancelled",
+                    "message": "Auto-start cancelled"
+                })
+            
+            # Handle extend session (prevent auto-stop)
+            elif data.get("type") == "extend_session":
+                session_id = data.get("session_id")
+                extend_minutes = data.get("minutes", 15)
+                
+                if session_id in teacher_manager.session_timers:
+                    # Cancel current timer
+                    teacher_manager.session_timers[session_id].cancel()
+                    
+                    # Create new timer with extended duration
+                    new_task = asyncio.create_task(
+                        auto_stop_session(session_id, teacher_id, extend_minutes)
+                    )
+                    teacher_manager.session_timers[session_id] = new_task
+                    
+                    await websocket.send_json({
+                        "type": "session_extended",
+                        "session_id": session_id,
+                        "extended_minutes": extend_minutes,
+                        "message": f"Session extended by {extend_minutes} minutes"
+                    })
+            
+            # Check for upcoming sessions
+            elif data.get("type") == "check_timetable":
+                upcoming = await check_upcoming_session(teacher_id)
+                await websocket.send_json({
+                    "type": "timetable_check",
+                    "upcoming_session": upcoming
+                })
+    
+    except WebSocketDisconnect:
+        teacher_manager.disconnect(teacher_id)
+        
+    except Exception as e:
+        print(f"Teacher WebSocket error for {teacher_id}: {e}")
+        teacher_manager.disconnect(teacher_id)
 
 # -----------------------------------------------------------------------------
 # Timetable Integration

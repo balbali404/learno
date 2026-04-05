@@ -1,4 +1,6 @@
 import { Request, Response } from "express";
+import path from "path";
+import fs from "fs";
 import prisma from "../../config/prisma.js";
 import { io } from "../../core/socket.js";
 import {
@@ -596,6 +598,11 @@ export const getSessions = async (req: Request, res: Response): Promise<void> =>
       include: {
         class: { select: { id: true, name: true } },
         subject: { select: { id: true, name: true } },
+        lesson: {
+          include: {
+            chapters: { orderBy: { chapterNumber: "asc" } },
+          },
+        },
         _count: { select: { alerts: true } },
       },
       orderBy: { createdAt: "desc" },
@@ -666,5 +673,185 @@ export const getSessionAlerts = async (req: Request, res: Response): Promise<voi
   } catch (error) {
     console.error("getSessionAlerts error:", error);
     res.status(500).json({ message: "Failed to fetch session alerts" });
+  }
+};
+
+// ═════════════════════════════════════════════════════
+// TEACHER LESSONS — list, approve, serve PDF
+// ═════════════════════════════════════════════════════
+
+export const getTeacherLessons = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const teacherId = req.user!.id;
+    const statusFilter = (req.query.status as string)?.toUpperCase();
+
+    const where: any = { teacherId };
+    if (statusFilter && statusFilter !== "ALL") {
+      where.status = statusFilter; // DRAFT, APPROVED, REJECTED, ARCHIVED
+    }
+
+    const lessons = await prisma.lesson.findMany({
+      where,
+      include: {
+        chapters: { orderBy: { chapterNumber: "asc" } },
+        session: {
+          select: {
+            id: true,
+            createdAt: true,
+            class: { select: { id: true, name: true } },
+            subject: { select: { id: true, name: true } },
+          },
+        },
+        subject: { select: { id: true, name: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    res.json(lessons);
+  } catch (error) {
+    console.error("getTeacherLessons error:", error);
+    res.status(500).json({ message: "Failed to fetch lessons" });
+  }
+};
+
+export const approveLesson = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const teacherId = req.user!.id;
+    const lessonId = req.params.lessonId as string;
+
+    // Verify ownership
+    const lesson = await prisma.lesson.findUnique({ where: { id: lessonId } });
+
+    if (!lesson || lesson.teacherId !== teacherId) {
+      res.status(404).json({ message: "Lesson not found" });
+      return;
+    }
+
+    if (lesson.status === "APPROVED") {
+      res.json({ message: "Lesson is already approved", lesson });
+      return;
+    }
+
+    const updated = await prisma.lesson.update({
+      where: { id: lessonId },
+      data: {
+        status: "APPROVED",
+        isPublished: true,
+        approvedBy: teacherId,
+        approvedAt: new Date(),
+      },
+    });
+
+    // Create notification
+    await prisma.notification.create({
+      data: {
+        userId: teacherId,
+        type: "GENERAL",
+        title: "Lesson Published",
+        message: `Your lesson "${updated.title}" has been approved and is now available to students.`,
+      },
+    });
+
+    res.json({ message: "Lesson approved and published", lesson: updated });
+  } catch (error) {
+    console.error("approveLesson error:", error);
+    res.status(500).json({ message: "Failed to approve lesson" });
+  }
+};
+
+export const serveLessonPdf = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const teacherId = req.user!.id;
+    const lessonId = req.params.lessonId as string;
+
+    const lesson = await prisma.lesson.findUnique({ where: { id: lessonId } });
+
+    if (!lesson || lesson.teacherId !== teacherId) {
+      res.status(404).json({ message: "Lesson not found" });
+      return;
+    }
+
+    if (!lesson.pdfPath) {
+      res.status(404).json({ message: "PDF not available for this lesson" });
+      return;
+    }
+
+    // Resolve the absolute path — pdfPath may be absolute already or relative
+    let pdfAbsPath = lesson.pdfPath;
+    if (!path.isAbsolute(pdfAbsPath)) {
+      pdfAbsPath = path.resolve(pdfAbsPath);
+    }
+
+    if (!fs.existsSync(pdfAbsPath)) {
+      res.status(404).json({ message: "PDF file not found on disk" });
+      return;
+    }
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `inline; filename="${path.basename(pdfAbsPath)}"`);
+    const stream = fs.createReadStream(pdfAbsPath);
+    stream.pipe(res);
+  } catch (error) {
+    console.error("serveLessonPdf error:", error);
+    res.status(500).json({ message: "Failed to serve PDF" });
+  }
+};
+
+// ═════════════════════════════════════════════════════
+// TIMETABLE FOR FASTAPI AUTO-START
+// ═════════════════════════════════════════════════════
+
+export const getTeacherTimetableForToday = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const teacherId = req.params.teacherId as string;
+
+    // Verify the webhook secret for FastAPI calls
+    const authHeader = req.headers.authorization;
+    const token = authHeader?.replace("Bearer ", "");
+
+    if (token !== WEBHOOK_SECRET) {
+      res.status(401).json({ message: "Invalid webhook secret" });
+      return;
+    }
+
+    // Get current day of the week
+    const days = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
+    const today = days[new Date().getDay()];
+
+    // Fetch today's timetable for this teacher
+    const timetable = await prisma.timetable.findMany({
+      where: {
+        teacherId,
+        day: today as any,
+      },
+      include: {
+        class: { select: { id: true, name: true } },
+        subject: { select: { id: true, name: true } },
+      },
+      orderBy: { startTime: "asc" },
+    });
+
+    res.json({
+      teacherId,
+      today,
+      timetable: timetable.map((entry) => ({
+        id: entry.id,
+        teacherId: entry.teacherId,
+        classId: entry.classId,
+        subjectId: entry.subjectId,
+        day: entry.day,
+        startTime: entry.startTime.toISOString(),
+        endTime: entry.endTime.toISOString(),
+        class: entry.class,
+        subject: entry.subject,
+        // Calculate duration in minutes
+        durationMinutes: Math.round(
+          (entry.endTime.getTime() - entry.startTime.getTime()) / 60000
+        ),
+      })),
+    });
+  } catch (error) {
+    console.error("getTeacherTimetableForToday error:", error);
+    res.status(500).json({ message: "Failed to fetch timetable" });
   }
 };
