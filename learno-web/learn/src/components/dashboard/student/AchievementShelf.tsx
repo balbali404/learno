@@ -1,17 +1,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Trophy } from "lucide-react";
-
-const badges = [
-  { id: 1, emoji: "🔥", name: "On Fire",      desc: "Maintained a 5-day streak",          rarity: "Rare",      color: "bg-orange-100 text-orange-500", unlocked: true  },
-  { id: 2, emoji: "⚡", name: "Speed Demon",  desc: "Finished a lesson in record time",    rarity: "Uncommon",  color: "bg-amber-100 text-amber-500",   unlocked: true  },
-  { id: 3, emoji: "🧠", name: "Big Brain",    desc: "Scored 100% on a quiz",               rarity: "Epic",      color: "bg-violet-100 text-violet-500", unlocked: true  },
-  { id: 4, emoji: "📚", name: "Bookworm",     desc: "Read 10 lesson summaries",            rarity: "Common",    color: "bg-teal-100 text-teal-500",     unlocked: true  },
-  { id: 5, emoji: "🎯", name: "Bullseye",     desc: "Answered 10 challenges correctly",    rarity: "Rare",      color: "bg-blue-100 text-blue-500",     unlocked: true  },
-  { id: 6, emoji: "🌙", name: "Night Owl",    desc: "Study after 9 PM three times",        rarity: "Uncommon",  color: "bg-indigo-100 text-indigo-500", unlocked: false },
-  { id: 7, emoji: "🌟", name: "Star Student", desc: "Top of leaderboard for a week",       rarity: "Legendary", color: "bg-amber-100 text-amber-500",   unlocked: false },
-  { id: 8, emoji: "🚀", name: "Rocket",       desc: "Level up 3 times in one day",         rarity: "Epic",      color: "bg-rose-100 text-rose-500",     unlocked: false },
-];
+import { useStudentDashboardContext } from "./StudentContext";
 
 const rarityBadge: Record<string, string> = {
   Common:    "bg-gray-100 text-gray-500",
@@ -22,8 +12,35 @@ const rarityBadge: Record<string, string> = {
 };
 
 export function AchievementShelf() {
-  const [hovered, setHovered] = useState<number | null>(null);
-  const unlocked = badges.filter((b) => b.unlocked).length;
+  const { achievements, markAchievementSeen } = useStudentDashboardContext();
+  const [hovered, setHovered] = useState<string | null>(null);
+
+  const badges = achievements.map((achievement) => {
+    const rarity = achievement.category || "Common";
+    const color =
+      rarity === "Rare"
+        ? "bg-blue-100 text-blue-500"
+        : rarity === "Epic"
+          ? "bg-violet-100 text-violet-500"
+          : rarity === "Legendary"
+            ? "bg-amber-100 text-amber-500"
+            : rarity === "Uncommon"
+              ? "bg-teal-100 text-teal-500"
+              : "bg-slate-100 text-slate-500";
+
+    return {
+      id: achievement.id,
+      emoji: achievement.icon || "🏅",
+      name: achievement.name,
+      desc: achievement.description,
+      rarity,
+      color,
+      unlocked: achievement.unlocked,
+      isNew: achievement.isNew ?? false,
+    };
+  });
+
+  const unlocked = badges.filter((badge) => badge.unlocked).length;
 
   return (
     <section className="bg-white border border-gray-200 rounded-xl p-5 md:p-6">
@@ -57,7 +74,12 @@ export function AchievementShelf() {
           <div
             key={badge.id}
             className="relative flex flex-col items-center gap-1.5"
-            onMouseEnter={() => setHovered(badge.id)}
+            onMouseEnter={() => {
+              setHovered(badge.id);
+              if (badge.isNew && badge.unlocked) {
+                markAchievementSeen(badge.id).catch(() => null);
+              }
+            }}
             onMouseLeave={() => setHovered(null)}
           >
             <div

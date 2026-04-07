@@ -1,16 +1,15 @@
 import { Plus, MoreHorizontal, ChevronRight } from "lucide-react";
 
-const teachers = [
-  { name: "Dr. Amina Laroussi", subject: "Mathematics", status: "active", lastActivity: "2 min ago", avatar: "AL" },
-  { name: "Mr. Khalil Mansour", subject: "Science & Biology", status: "active", lastActivity: "18 min ago", avatar: "KM" },
-  { name: "Ms. Fatma Ben Salah", subject: "English Language", status: "active", lastActivity: "35 min ago", avatar: "FB" },
-  { name: "Mr. Youssef Trabelsi", subject: "History & Geography", status: "away", lastActivity: "2 hrs ago", avatar: "YT" },
-  { name: "Ms. Rania Hamdi", subject: "Art & Design", status: "inactive", lastActivity: "Yesterday", avatar: "RH" },
-  { name: "Mr. Sami Oueslati", subject: "Physical Education", status: "active", lastActivity: "Just now", avatar: "SO" },
-];
-
-const avatarBgs = ["#EEF0FD", "#F5F3FF", "#FFFBEB", "#F0FDF9", "#FFF1F2", "#EFF6FF"];
-const avatarColors = ["#6366F1", "#8B5CF6", "#F59E0B", "#14B8A6", "#F43F5E", "#3B82F6"];
+interface TeacherItem {
+  id: string;
+  name: string;
+  subject: string;
+  status: "active" | "away" | "inactive";
+  lastActivity: string;
+  avatar: string;
+  avatarBg: string;
+  avatarColor: string;
+}
 
 const statusConfig = {
   active: { dot: "#22C55E", text: "#16A34A", bg: "#F0FDF4", label: "Active" },
@@ -18,7 +17,11 @@ const statusConfig = {
   inactive: { dot: "#CBD5E1", text: "#64748B", bg: "#F8FAFC", label: "Offline" },
 };
 
-export function TeachersTable() {
+interface TeachersTableProps {
+  teachers: TeacherItem[];
+}
+
+export function TeachersTable({ teachers }: TeachersTableProps) {
   return (
     <div className="bg-white rounded-2xl overflow-hidden" style={{ border: "1px solid #ECEEF4" }}>
       {/* Header */}
@@ -74,11 +77,11 @@ export function TeachersTable() {
             </tr>
           </thead>
           <tbody>
-            {teachers.map((teacher, i) => {
+            {teachers.map((teacher) => {
               const status = statusConfig[teacher.status as keyof typeof statusConfig];
               return (
                 <tr
-                  key={teacher.name}
+                  key={teacher.id}
                   className="hover:bg-slate-50/50 transition-colors"
                   style={{ borderTop: "1px solid #F4F5F8" }}
                 >
@@ -86,9 +89,9 @@ export function TeachersTable() {
                     <div className="flex items-center gap-3">
                       <div
                         className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0"
-                        style={{ background: avatarBgs[i % avatarBgs.length] }}
+                        style={{ background: teacher.avatarBg }}
                       >
-                        <span style={{ fontSize: "11px", fontWeight: 700, color: avatarColors[i % avatarColors.length] }}>
+                        <span style={{ fontSize: "11px", fontWeight: 700, color: teacher.avatarColor }}>
                           {teacher.avatar}
                         </span>
                       </div>

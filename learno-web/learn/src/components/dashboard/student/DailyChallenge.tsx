@@ -1,7 +1,11 @@
+"use client";
+
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Zap, RefreshCw, Trophy, Clock } from "lucide-react";
 import confetti from "canvas-confetti";
+import { toast } from "sonner";
+import { useStudentDashboardContext } from "./StudentContext";
 
 const questions = [
   {
@@ -37,12 +41,14 @@ const questions = [
 const TIMER_START = 30;
 
 export function DailyChallenge() {
+  const { completeBrainChallenge, xp, refresh } = useStudentDashboardContext();
   const [qIdx, setQIdx] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [streak, setStreak] = useState(0);
-  const [totalXP, setTotalXP] = useState(0);
+  const [sessionXP, setSessionXP] = useState(0);
   const [timer, setTimer] = useState(TIMER_START);
   const [timeUp, setTimeUp] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const q = questions[qIdx % questions.length];
 
@@ -61,13 +67,14 @@ export function DailyChallenge() {
     return () => clearInterval(intervalRef.current!);
   }, [selected, timeUp, qIdx]);
 
-  const handleSelect = (i: number) => {
+  const handleSelect = async (i: number) => {
     if (selected !== null || timeUp) return;
     clearInterval(intervalRef.current!);
     setSelected(i);
-    if (i === q.answer) {
+    const isCorrect = i === q.answer;
+    if (isCorrect) {
       setStreak((s) => s + 1);
-      setTotalXP((x) => x + q.xp);
+      setSessionXP((x) => x + q.xp);
       confetti({
         particleCount: 80,
         spread: 70,
@@ -77,6 +84,28 @@ export function DailyChallenge() {
       });
     } else {
       setStreak(0);
+    }
+
+    setIsSaving(true);
+    try {
+      const result = await completeBrainChallenge({
+        challengeKey: `dashboard-${qIdx}`,
+        subject: q.subject,
+        isCorrect,
+        xpEarned: q.xp,
+        durationSec: TIMER_START - timer,
+      });
+
+      if (result.newAchievements.length > 0) {
+        toast.success(
+          `New achievement unlocked: ${result.newAchievements[0]?.name ?? "Achievement"}`,
+        );
+      }
+    } catch {
+      toast.error("We could not save this challenge result.");
+    } finally {
+      setIsSaving(false);
+      refresh().catch(() => null);
     }
   };
 
@@ -119,7 +148,10 @@ export function DailyChallenge() {
             )}
             <span className="text-[11px] font-medium bg-blue-50 text-blue-600 px-2 py-1 rounded-md border border-blue-100 flex items-center gap-1">
               <Trophy size={10} />
-              {totalXP} XP
+              +{sessionXP} session XP
+            </span>
+            <span className="text-[11px] font-medium bg-slate-50 text-slate-600 px-2 py-1 rounded-md border border-slate-100">
+              Total {xp.totalXP} XP
             </span>
           </div>
         </div>
@@ -170,12 +202,12 @@ export function DailyChallenge() {
                 }
 
                 return (
-                  <button
-                    key={i}
-                    onClick={() => handleSelect(i)}
-                    disabled={revealed}
-                    className={`relative text-left p-3 rounded-lg border-2 text-xs font-medium transition-all ${cls}`}
-                  >
+                    <button
+                      key={i}
+                      onClick={() => void handleSelect(i)}
+                      disabled={revealed || isSaving}
+                      className={`relative text-left p-3 rounded-lg border-2 text-xs font-medium transition-all ${cls}`}
+                    >
                     <span className="text-[10px] opacity-50 mr-1">{["A", "B", "C", "D"][i]}.</span>
                     {opt}
                     {revealed && isCorrect && (
@@ -199,8 +231,8 @@ export function DailyChallenge() {
               animate={{ opacity: 1, y: 0 }}
               className="flex items-center justify-between mt-auto"
             >
-              <div
-                className={`text-xs font-medium px-3 py-2 rounded-lg ${
+                <div
+                  className={`text-xs font-medium px-3 py-2 rounded-lg ${
                   selected === q.answer
                     ? "bg-green-50 text-green-700 border border-green-100"
                     : timeUp
@@ -213,13 +245,14 @@ export function DailyChallenge() {
                   : selected === q.answer
                   ? `🎉 Correct! +${q.xp} XP`
                   : `😅 Not quite! Correct: ${q.options[q.answer]}`}
-              </div>
-              <button
-                onClick={handleNext}
-                className="flex items-center gap-1.5 bg-blue-500 hover:bg-blue-600 text-white text-xs font-medium px-3.5 py-2 rounded-lg transition-colors"
-              >
-                Next <RefreshCw size={12} strokeWidth={2.5} />
-              </button>
+                </div>
+                <button
+                  onClick={handleNext}
+                  disabled={isSaving}
+                  className="flex items-center gap-1.5 bg-blue-500 hover:bg-blue-600 text-white text-xs font-medium px-3.5 py-2 rounded-lg transition-colors"
+                >
+                  Next <RefreshCw size={12} strokeWidth={2.5} />
+                </button>
             </motion.div>
           )}
         </AnimatePresence>

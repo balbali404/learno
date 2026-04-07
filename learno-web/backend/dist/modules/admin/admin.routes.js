@@ -1,22 +1,22 @@
 import express from "express";
-import { getAllSchools, getSchoolById, createSchool, updateSchool, deleteSchool, getAllUsers, getUserById, deleteUser, getStats, } from "./admin.controller.js";
+import { getAlerts, getAnalytics, getDashboard, getReports, resolveAlert, getStudents, getStudentDetail, getTeachers, getTeacherDetail, getSessionHistory, getSessionDetail, startSessionAsAdmin, stopSessionAsAdmin, } from "./admin.controller.js";
 import { authenticate } from "../../core/middleware/auth.middleware.js";
 import { checkRole } from "../../core/middleware/rbac.js";
 import { validate } from "../../core/middleware/validateRequest.js";
-import { CreateSchoolSchema, UpdateSchoolSchema } from "../../core/validators/schemas.js";
+import { AdminStartSessionSchema, AdminStopSessionSchema } from "./admin.validators.js";
 const route = express.Router();
-// All admin routes require SUPER_ADMIN
-route.use(authenticate, checkRole("SUPER_ADMIN"));
-// Schools
-route.get("/schools", getAllSchools);
-route.get("/schools/:id", getSchoolById);
-route.post("/schools", validate(CreateSchoolSchema), createSchool);
-route.put("/schools/:id", validate(UpdateSchoolSchema), updateSchool);
-route.delete("/schools/:id", deleteSchool);
-// Users
-route.get("/users", getAllUsers);
-route.get("/users/:id", getUserById);
-route.delete("/users/:id", deleteUser);
-// Stats
-route.get("/stats", getStats);
+route.use(authenticate, checkRole("SCHOOL_ADMIN", "SUPER_ADMIN"));
+route.get("/dashboard", getDashboard);
+route.get("/students", getStudents);
+route.get("/students/:studentId", getStudentDetail);
+route.get("/teachers", getTeachers);
+route.get("/teachers/:teacherId", getTeacherDetail);
+route.get("/analytics", getAnalytics);
+route.get("/alerts", getAlerts);
+route.patch("/alerts/:alertId/resolve", resolveAlert);
+route.get("/reports", getReports);
+route.get("/sessions", getSessionHistory);
+route.get("/sessions/:sessionId", getSessionDetail);
+route.post("/sessions/start", validate(AdminStartSessionSchema), startSessionAsAdmin);
+route.post("/sessions/stop", validate(AdminStopSessionSchema), stopSessionAsAdmin);
 export default route;

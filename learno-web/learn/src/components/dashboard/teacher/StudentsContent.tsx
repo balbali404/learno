@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Loader2, Search } from 'lucide-react';
 import { ApiError, teacherApi } from '@/lib/api';
 import type { TeacherStudentEnrollment } from '@/lib/api/types';
-import { getStoredToken } from '@/lib/auth/storage';
+import { useStoredAuth } from '@/hooks/useStoredAuth';
 
 const statusClassMap: Record<string, string> = {
   APPROVED: 'bg-green-50 text-green-700 border-green-100',
@@ -21,7 +21,7 @@ const initials = (name: string) => {
 };
 
 export function StudentsContent() {
-  const token = useMemo(() => getStoredToken(), []);
+  const { token } = useStoredAuth();
   const [students, setStudents] = useState<TeacherStudentEnrollment[]>([]);
   const [search, setSearch] = useState('');
   const [isLoading, setIsLoading] = useState(true);

@@ -1,4 +1,5 @@
 import { DashboardLayout } from '@/components/dashboard/student/DashboardLayout';
+import { RoleProtected } from '@/components/auth/RoleProtected';
 
 export const metadata = {
   title: 'Student Dashboard - Learno',
@@ -11,5 +12,9 @@ export default function StudentLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <DashboardLayout>{children}</DashboardLayout>;
+  return (
+    <RoleProtected allowedRoles={['STUDENT']}>
+      <DashboardLayout>{children}</DashboardLayout>
+    </RoleProtected>
+  );
 }

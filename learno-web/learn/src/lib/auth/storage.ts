@@ -1,6 +1,8 @@
 import { STORAGE_KEYS } from "@/lib/config";
 import type { Role } from "@/lib/api/types";
 
+export const AUTH_STORAGE_EVENT = "learno:auth-storage";
+
 export interface StoredUser {
   id: string;
   fullName: string;
@@ -10,6 +12,24 @@ export interface StoredUser {
 }
 
 const canUseStorage = () => typeof window !== "undefined";
+
+let authStorageNotificationPending = false;
+
+const notifyAuthStorageChange = () => {
+  if (!canUseStorage()) {
+    return;
+  }
+
+  if (authStorageNotificationPending) {
+    return;
+  }
+
+  authStorageNotificationPending = true;
+  queueMicrotask(() => {
+    authStorageNotificationPending = false;
+    window.dispatchEvent(new Event(AUTH_STORAGE_EVENT));
+  });
+};
 
 export const getStoredToken = (): string | null => {
   if (!canUseStorage()) {
@@ -26,10 +46,12 @@ export const setStoredToken = (token: string | null): void => {
 
   if (token) {
     window.localStorage.setItem(STORAGE_KEYS.token, token);
+    notifyAuthStorageChange();
     return;
   }
 
   window.localStorage.removeItem(STORAGE_KEYS.token);
+  notifyAuthStorageChange();
 };
 
 export const getStoredUser = (): StoredUser | null => {
@@ -56,10 +78,12 @@ export const setStoredUser = (user: StoredUser | null): void => {
 
   if (user) {
     window.localStorage.setItem(STORAGE_KEYS.user, JSON.stringify(user));
+    notifyAuthStorageChange();
     return;
   }
 
   window.localStorage.removeItem(STORAGE_KEYS.user);
+  notifyAuthStorageChange();
 };
 
 export const clearStoredAuth = (): void => {
@@ -69,4 +93,5 @@ export const clearStoredAuth = (): void => {
 
   window.localStorage.removeItem(STORAGE_KEYS.token);
   window.localStorage.removeItem(STORAGE_KEYS.user);
+  notifyAuthStorageChange();
 };

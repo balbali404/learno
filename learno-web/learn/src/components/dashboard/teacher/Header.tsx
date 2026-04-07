@@ -1,14 +1,19 @@
 'use client';
 
-import { Bell, Search, ChevronDown, Menu } from 'lucide-react';
-import { getStoredUser } from '@/lib/auth/storage';
+import { Search, Menu } from 'lucide-react';
+import { useStoredAuth } from '@/hooks/useStoredAuth';
+import { useRealtimeDashboard } from '@/components/dashboard/shared/RealtimeDashboardProvider';
+import { NotificationBell } from '@/components/dashboard/shared/NotificationBell';
+import { formatBadgeCount } from '@/lib/dashboard/format';
 
 interface HeaderProps {
   onMenuClick: () => void;
 }
 
 export function Header({ onMenuClick }: HeaderProps) {
-  const user = getStoredUser();
+  const { user } = useStoredAuth();
+  const { teacherStats } = useRealtimeDashboard();
+
   const initials = (() => {
     const fullName = user?.fullName ?? 'Teacher';
     const parts = fullName.split(/\s+/).filter(Boolean);
@@ -38,12 +43,18 @@ export function Header({ onMenuClick }: HeaderProps) {
       </div>
 
       <div className="flex items-center gap-2 ml-auto">
-        <button className="relative p-2 rounded-xl hover:bg-slate-100 transition-colors">
-          <Bell size={19} className="text-slate-600" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-orange-400 rounded-full border-2 border-white" />
-        </button>
+        <div className="hidden lg:flex items-center gap-2 mr-1">
+          <span className="inline-flex items-center gap-1 rounded-full border border-red-100 bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-700">
+            Alerts {formatBadgeCount(teacherStats.alertsCount)}
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full border border-sky-100 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700">
+            Students {formatBadgeCount(teacherStats.studentCount, 999)}
+          </span>
+        </div>
 
-        <div className="flex items-center gap-2.5 pl-3 border-l border-slate-200 cursor-pointer hover:opacity-80 transition-opacity">
+        <NotificationBell />
+
+        <div className="flex items-center gap-2.5 pl-3 border-l border-slate-200">
           <div className="w-9 h-9 rounded-full bg-[#54C3EF] flex items-center justify-center text-white text-sm font-bold">
             {initials}
           </div>
@@ -51,7 +62,6 @@ export function Header({ onMenuClick }: HeaderProps) {
             <p className="text-sm font-medium text-slate-800 leading-none">{user?.fullName ?? 'Teacher'}</p>
             <p className="text-xs text-slate-500 mt-0.5">{user?.role ?? 'TEACHER'}</p>
           </div>
-          <ChevronDown size={14} className="text-slate-400 hidden sm:block" />
         </div>
       </div>
     </header>

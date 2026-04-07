@@ -1,62 +1,15 @@
+import { useMemo, useState } from "react";
 import { AlertTriangle, Wind, Sun, Thermometer, Clock, ChevronRight } from "lucide-react";
 
-const alerts = [
-  {
-    id: 1,
-    icon: Thermometer,
-    iconBg: "#FEF3C7",
-    iconColor: "#F59E0B",
-    badge: { bg: "#FEF3C7", color: "#D97706", label: "Temperature" },
-    title: "High temperature detected",
-    desc: "Room 3B — Temperature at 26°C. Above comfort range.",
-    time: "3 min ago",
-    priority: "medium",
-  },
-  {
-    id: 2,
-    icon: Wind,
-    iconBg: "#EFF6FF",
-    iconColor: "#3B82F6",
-    badge: { bg: "#EFF6FF", color: "#2563EB", label: "CO₂ Alert" },
-    title: "High CO₂ levels",
-    desc: "Room 12 — CO₂ at 620ppm. Consider ventilation.",
-    time: "9 min ago",
-    priority: "medium",
-  },
-  {
-    id: 3,
-    icon: Thermometer,
-    iconBg: "#DBEAFE",
-    iconColor: "#3B82F6",
-    badge: { bg: "#DBEAFE", color: "#1D4ED8", label: "Temperature" },
-    title: "Low temperature detected",
-    desc: "Hallway B — Temperature at 17°C. Below comfort range.",
-    time: "15 min ago",
-    priority: "low",
-  },
-  {
-    id: 4,
-    icon: Sun,
-    iconBg: "#FEFCE8",
-    iconColor: "#EAB308",
-    badge: { bg: "#FEFCE8", color: "#CA8A04", label: "Lighting" },
-    title: "Insufficient lighting",
-    desc: "Room 7A — Light below 60%. May affect student reading.",
-    time: "22 min ago",
-    priority: "low",
-  },
-  {
-    id: 5,
-    icon: AlertTriangle,
-    iconBg: "#FFF1F2",
-    iconColor: "#F43F5E",
-    badge: { bg: "#FFF1F2", color: "#E11D48", label: "Urgent" },
-    title: "Sustained disengagement",
-    desc: "Class 5A — Engagement dropped below 50% for 20 min.",
-    time: "28 min ago",
-    priority: "high",
-  },
-];
+interface AlertItem {
+  id: string;
+  title: string;
+  desc: string;
+  type: string;
+  room: string;
+  time: string;
+  priority: "high" | "medium" | "low";
+}
 
 const borderColors: Record<string, string> = {
   high: "#FCA5A5",
@@ -64,7 +17,64 @@ const borderColors: Record<string, string> = {
   low: "#E2E8F0",
 };
 
-export function AlertsPanel() {
+const iconForType = (type: string) => {
+  const normalized = type.toLowerCase();
+  if (normalized.includes("co2")) {
+    return {
+      icon: Wind,
+      iconBg: "#EFF6FF",
+      iconColor: "#3B82F6",
+      badgeBg: "#EFF6FF",
+      badgeColor: "#2563EB",
+    };
+  }
+
+  if (normalized.includes("light")) {
+    return {
+      icon: Sun,
+      iconBg: "#FEFCE8",
+      iconColor: "#EAB308",
+      badgeBg: "#FEFCE8",
+      badgeColor: "#CA8A04",
+    };
+  }
+
+  if (normalized.includes("temperature") || normalized.includes("silence")) {
+    return {
+      icon: Thermometer,
+      iconBg: "#FEF3C7",
+      iconColor: "#F59E0B",
+      badgeBg: "#FEF3C7",
+      badgeColor: "#D97706",
+    };
+  }
+
+  return {
+    icon: AlertTriangle,
+    iconBg: "#FFF1F2",
+    iconColor: "#F43F5E",
+    badgeBg: "#FFF1F2",
+    badgeColor: "#E11D48",
+  };
+};
+
+interface AlertsPanelProps {
+  alerts: AlertItem[];
+}
+
+export function AlertsPanel({ alerts }: AlertsPanelProps) {
+  const [showAll, setShowAll] = useState(false);
+
+  const visibleAlerts = useMemo(() => {
+    if (showAll) {
+      return alerts;
+    }
+
+    return alerts.slice(0, 3);
+  }, [alerts, showAll]);
+
+  const hasMore = alerts.length > 3;
+
   return (
     <div className="bg-white rounded-2xl overflow-hidden" style={{ border: "1px solid #ECEEF4" }}>
       {/* Header */}
@@ -78,28 +88,37 @@ export function AlertsPanel() {
         <div className="flex items-center gap-2">
           <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse" />
           <span className="text-emerald-600" style={{ fontSize: "12px", fontWeight: 500 }}>Live</span>
-          <button
-            className="ml-1 flex items-center gap-0.5 cursor-pointer px-2 py-1 rounded-lg transition-colors"
-            style={{ fontSize: "12px", color: "#0277BD" }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.color = "#01579B";
-              e.currentTarget.style.background = "#E1F5FE";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.color = "#0277BD";
-              e.currentTarget.style.background = "transparent";
-            }}
-          >
-            View all
-            <ChevronRight style={{ width: "13px", height: "13px" }} />
-          </button>
+          {hasMore ? (
+            <button
+              type="button"
+              onClick={() => setShowAll((current) => !current)}
+              className="ml-1 flex items-center gap-0.5 cursor-pointer px-2 py-1 rounded-lg transition-colors"
+              style={{ fontSize: "12px", color: "#0277BD" }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.color = "#01579B";
+                e.currentTarget.style.background = "#E1F5FE";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.color = "#0277BD";
+                e.currentTarget.style.background = "transparent";
+              }}
+            >
+              {showAll ? "Show less" : `Show all (${alerts.length})`}
+              <ChevronRight style={{ width: "13px", height: "13px" }} />
+            </button>
+          ) : null}
         </div>
       </div>
 
       {/* Alert list */}
       <div>
-        {alerts.map((alert) => {
-          const Icon = alert.icon;
+        {visibleAlerts.length === 0 ? (
+          <p className="px-5 py-4 text-sm text-slate-500">No alerts right now.</p>
+        ) : null}
+
+        {visibleAlerts.map((alert) => {
+          const iconMeta = iconForType(alert.type);
+          const Icon = iconMeta.icon;
           return (
             <div
               key={alert.id}
@@ -109,9 +128,9 @@ export function AlertsPanel() {
               <div className="flex items-start gap-3">
                 <div
                   className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5"
-                  style={{ background: alert.iconBg }}
+                  style={{ background: iconMeta.iconBg }}
                 >
-                  <Icon style={{ width: "15px", height: "15px", color: alert.iconColor }} />
+                  <Icon style={{ width: "15px", height: "15px", color: iconMeta.iconColor }} />
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-0.5">
@@ -120,12 +139,14 @@ export function AlertsPanel() {
                       style={{
                         fontSize: "11px",
                         fontWeight: 600,
-                        background: alert.badge.bg,
-                        color: alert.badge.color,
+                        background: iconMeta.badgeBg,
+                        color: iconMeta.badgeColor,
                       }}
                     >
-                      {alert.badge.label}
+                      {alert.type}
                     </span>
+                    <span className="text-slate-300" style={{ fontSize: "11px" }}>·</span>
+                    <span className="text-slate-400" style={{ fontSize: "11px" }}>{alert.room}</span>
                     <span className="text-slate-400 flex items-center gap-1" style={{ fontSize: "11px" }}>
                       <Clock style={{ width: "10px", height: "10px" }} />
                       {alert.time}

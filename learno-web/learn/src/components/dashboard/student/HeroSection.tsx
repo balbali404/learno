@@ -1,6 +1,11 @@
+import Link from 'next/link';
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { PlayCircle, ArrowRight } from "lucide-react";
+import { useRealtimeDashboard } from "@/components/dashboard/shared/RealtimeDashboardProvider";
+import { formatBadgeCount } from "@/lib/dashboard/format";
+import { useStoredAuth } from '@/hooks/useStoredAuth';
+import { useStudentDashboardContext } from './StudentContext';
 
 const typewriterLines = [
   { text: "crush Biology today!", emoji: "🌿" },
@@ -51,18 +56,26 @@ function TypewriterText() {
 }
 
 export function HeroSection() {
+  const { studentStats } = useRealtimeDashboard();
+  const { user } = useStoredAuth();
+  const { recentProgress } = useStudentDashboardContext();
+
+  const firstName = user?.fullName?.split(' ')[0] ?? 'Student';
+  const continueLesson = recentProgress[0]?.lesson;
+  const continueHref = continueLesson ? '/student/lessons' : '/student/lessons';
+
   return (
     <div className="w-full bg-white border border-gray-200 rounded-xl p-6 md:p-8">
       <div className="max-w-xl">
         {/* Status pill */}
         <div className="inline-flex items-center gap-1.5 bg-green-50 border border-green-200 text-green-700 text-xs font-medium px-3 py-1 rounded-full mb-4">
           <span className="w-1.5 h-1.5 bg-green-500 rounded-full" />
-          Ready to learn something great?
+          {formatBadgeCount(studentStats.inProgressLessons, 999)} lessons ready to continue
         </div>
 
         {/* Heading */}
         <h1 className="text-gray-900 mb-1" style={{ fontSize: "1.75rem", fontWeight: 700, lineHeight: 1.25 }}>
-          Welcome back, Alex 👋
+          Welcome back, {firstName} 👋
         </h1>
 
         {/* Typewriter */}
@@ -71,7 +84,7 @@ export function HeroSection() {
         </p>
 
         <p className="text-sm text-gray-500 mb-5">
-          You're 75% through your Biology lesson. Let's finish strong!
+          You have {formatBadgeCount(studentStats.lessonCount, 999)} total lessons and {formatBadgeCount(studentStats.inProgressLessons, 999)} currently in progress.
         </p>
 
         {/* Achievement */}
@@ -79,20 +92,23 @@ export function HeroSection() {
           <span className="text-base">🏆</span>
           <div>
             <p className="text-[10px] font-semibold text-amber-600 uppercase tracking-wider">New achievement!</p>
-            <p className="text-xs font-medium text-gray-700">Completed 5 lessons this week</p>
+            <p className="text-xs font-medium text-gray-700">{formatBadgeCount(studentStats.achievementsCount, 999)} achievements unlocked</p>
           </div>
         </div>
 
         {/* CTAs */}
         <div className="flex flex-wrap items-center gap-3">
-          <button className="flex items-center gap-2 bg-blue-500 hover:bg-blue-600 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-colors">
+          <Link
+            href={continueHref}
+            className="flex items-center gap-2 bg-blue-500 hover:bg-blue-600 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-colors"
+          >
             <PlayCircle size={16} fill="currentColor" className="opacity-80" />
-            Continue Lesson
-          </button>
-          <button className="flex items-center gap-2 bg-white border border-gray-200 hover:border-gray-300 text-gray-700 px-5 py-2.5 rounded-lg text-sm font-medium transition-colors">
+            {continueLesson ? `Continue ${continueLesson.title}` : 'Continue Lesson'}
+          </Link>
+          <Link href="/student/lessons" className="flex items-center gap-2 bg-white border border-gray-200 hover:border-gray-300 text-gray-700 px-5 py-2.5 rounded-lg text-sm font-medium transition-colors">
             View Summaries
             <ArrowRight size={15} className="text-gray-400" />
-          </button>
+          </Link>
         </div>
       </div>
     </div>

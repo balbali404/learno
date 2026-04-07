@@ -1,34 +1,41 @@
 import Link from "next/link";
 import { Trophy, Target, ChevronRight, Zap } from "lucide-react";
+import { useRealtimeDashboard } from "@/components/dashboard/shared/RealtimeDashboardProvider";
+import { formatBadgeCount } from "@/lib/dashboard/format";
+import { useStudentDashboardContext } from "./StudentContext";
 
 export function QuickQuizCard() {
+  const { studentStats } = useRealtimeDashboard();
+  const { recentQuizResults } = useStudentDashboardContext();
 
-  const featuredQuizzes = [
-    {
-      emoji: "🧬",
-      subject: "Biology",
-      title: "Cell Biology",
-      questions: 5,
-      xp: 50,
-      color: "bg-teal-500"
-    },
-    {
-      emoji: "📐",
-      subject: "Mathematics",
-      title: "Algebra Basics",
-      questions: 4,
-      xp: 75,
-      color: "bg-blue-500"
-    },
-    {
-      emoji: "📚",
-      subject: "English",
-      title: "Literary Devices",
-      questions: 3,
-      xp: 50,
-      color: "bg-rose-500"
-    }
-  ];
+  const featuredQuizzes = recentQuizResults.slice(0, 3).map((result) => {
+    const subject = result.subject ?? "General";
+    const normalized = subject.toLowerCase();
+    const emoji =
+      normalized.includes("bio") ? "🧬" :
+      normalized.includes("math") ? "📐" :
+      normalized.includes("history") ? "📜" :
+      normalized.includes("physics") ? "⚡" :
+      normalized.includes("english") ? "📚" : "📝";
+
+    const color =
+      normalized.includes("bio") ? "bg-teal-500" :
+      normalized.includes("math") ? "bg-blue-500" :
+      normalized.includes("history") ? "bg-amber-500" :
+      normalized.includes("physics") ? "bg-violet-500" :
+      normalized.includes("english") ? "bg-rose-500" : "bg-slate-500";
+
+    return {
+      id: result.id,
+      emoji,
+      subject,
+      title: result.title,
+      questions: Math.max(1, result.attempts),
+      xp: Math.max(10, Math.round(result.score * 0.5)),
+      color,
+      score: result.score,
+    };
+  });
 
   return (
     <div className="bg-white border border-gray-200 rounded-xl p-5">
@@ -47,16 +54,16 @@ export function QuickQuizCard() {
           href="/student/quizzes"
           className="text-xs font-medium text-blue-600 hover:text-blue-700 flex items-center gap-1"
         >
-          View all
+          View all ({formatBadgeCount(studentStats.quizzesCount, 999)})
           <ChevronRight className="w-3.5 h-3.5" strokeWidth={2} />
         </Link>
       </div>
 
       {/* Featured Quizzes */}
       <div className="space-y-2">
-        {featuredQuizzes.map((quiz, index) => (
+        {featuredQuizzes.length > 0 ? featuredQuizzes.map((quiz) => (
           <Link
-            key={index}
+            key={quiz.id}
             href="/student/quizzes"
             className="w-full flex items-center gap-3 p-3 bg-gray-50 border border-gray-100 rounded-lg hover:border-gray-200 hover:bg-white transition-all group"
           >
@@ -71,7 +78,7 @@ export function QuickQuizCard() {
                 <span className="text-[10px] text-gray-300">•</span>
                 <span className="text-[10px] text-gray-500 flex items-center gap-0.5">
                   <Target className="w-2.5 h-2.5" strokeWidth={2} />
-                  {quiz.questions}q
+                  {quiz.score}%
                 </span>
               </div>
             </div>
@@ -79,12 +86,16 @@ export function QuickQuizCard() {
             <div className="flex items-center gap-1.5 shrink-0">
               <div className="flex items-center gap-0.5 bg-amber-50 border border-amber-100 px-1.5 py-0.5 rounded">
                 <Zap className="w-2.5 h-2.5 text-amber-500" strokeWidth={2} />
-                <span className="text-[10px] font-semibold text-amber-600">+{quiz.xp}</span>
+                <span className="text-[10px] font-semibold text-amber-600">~{quiz.xp} XP</span>
               </div>
               <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-gray-600 transition-colors" strokeWidth={2} />
             </div>
           </Link>
-        ))}
+        )) : (
+          <div className="rounded-lg border border-dashed border-gray-200 bg-gray-50 px-3 py-4 text-xs text-gray-500">
+            No quiz history yet. Start your first quiz to build momentum.
+          </div>
+        )}
       </div>
 
       {/* CTA */}

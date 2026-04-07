@@ -11,10 +11,10 @@ const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET as string;
 const SALT_ROUNDS = parseInt(process.env.SALT_ROUNDS || "12", 10);
 
 // ── POST /auth/login ───────────────────────────────
-// Login as a specific role (e.g. "login as teacher")
+// Login with email/password and infer role from user record
 export const login = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { email, password, role } = req.body as LoginInput;
+    const { email, password } = req.body as LoginInput;
 
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user) {
@@ -25,12 +25,6 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
       res.status(401).json({ message: "Invalid email or password." });
-      return;
-    }
-
-    // Verify the user actually has the requested role
-    if (user.role !== role) {
-      res.status(403).json({ message: `This account is not registered as ${role}.` });
       return;
     }
 
@@ -205,6 +199,62 @@ export const me = async (req: Request, res: Response, next: NextFunction) => {
     const age = calculateAge(user.dateOfBirth);
 
     res.json({ user: { ...user, age } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── GET /auth/notifications ─────────────────────────
+export const getMyNotifications = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const unreadOnly = req.query.unreadOnly === "true";
+    const limitRaw = Number(req.query.limit);
+    const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(100, Math.floor(limitRaw))) : 25;
+
+    const [notifications, unreadCount] = await Promise.all([
+      prisma.notification.findMany({
+        where: {
+          userId: req.user!.id,
+          ...(unreadOnly ? { read: false } : {}),
+        },
+        orderBy: { createdAt: "desc" },
+        take: limit,
+      }),
+      prisma.notification.count({
+        where: {
+          userId: req.user!.id,
+          read: false,
+        },
+      }),
+    ]);
+
+    res.json({ notifications, unreadCount });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── PATCH /auth/notifications/:id/read ──────────────
+export const markMyNotificationRead = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const notificationId = req.params.id as string;
+
+    const updated = await prisma.notification.updateMany({
+      where: {
+        id: notificationId,
+        userId: req.user!.id,
+      },
+      data: {
+        read: true,
+      },
+    });
+
+    if (updated.count === 0) {
+      res.status(404).json({ message: "Notification not found." });
+      return;
+    }
+
+    res.json({ success: true, notificationId });
   } catch (err) {
     next(err);
   }

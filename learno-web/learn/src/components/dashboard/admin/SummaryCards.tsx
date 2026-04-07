@@ -1,53 +1,66 @@
 import { Users, BookOpen, AlertTriangle, GraduationCap, TrendingUp, TrendingDown } from "lucide-react";
 
-const cards = [
-  {
-    label: "Total Students",
-    value: "1,248",
-    trend: "+3.2%",
-    trendUp: true,
-    trendText: "from last month",
-    icon: Users,
-    iconBg: "#EEF0FD",
-    iconColor: "#6366F1",
-    accentColor: "#6366F1",
-  },
-  {
-    label: "Active Classes",
-    value: "42",
-    trend: "+2",
-    trendUp: true,
-    trendText: "new this week",
-    icon: BookOpen,
-    iconBg: "#F0FDF9",
-    iconColor: "#14B8A6",
-    accentColor: "#14B8A6",
-  },
-  {
-    label: "Alerts Today",
-    value: "18",
-    trend: "-5",
-    trendUp: false,
-    trendText: "from yesterday",
-    icon: AlertTriangle,
-    iconBg: "#FFFBEB",
-    iconColor: "#F59E0B",
-    accentColor: "#F59E0B",
-  },
-  {
-    label: "Teachers Active",
-    value: "67",
-    trend: "+1",
-    trendUp: true,
-    trendText: "from last week",
-    icon: GraduationCap,
-    iconBg: "#F5F3FF",
-    iconColor: "#8B5CF6",
-    accentColor: "#8B5CF6",
-  },
-];
+interface SummaryCardsProps {
+  summary: {
+    totalStudents: number;
+    activeClasses: number;
+    alertsToday: number;
+    teachersActive: number;
+    totalStudentsTrend: number;
+    activeClassesTrend: number;
+    alertsTrend: number;
+    teachersTrend: number;
+  };
+}
 
-export function SummaryCards() {
+export function SummaryCards({ summary }: SummaryCardsProps) {
+  const cards = [
+    {
+      label: "Total Students",
+      value: summary.totalStudents.toLocaleString(),
+      trend: `${summary.totalStudentsTrend >= 0 ? "+" : ""}${summary.totalStudentsTrend}%`,
+      trendUp: summary.totalStudentsTrend >= 0,
+      trendText: "from baseline",
+      icon: Users,
+      iconBg: "#EEF0FD",
+      iconColor: "#6366F1",
+      accentColor: "#6366F1",
+    },
+    {
+      label: "Active Classes",
+      value: String(summary.activeClasses),
+      trend: `+${summary.activeClassesTrend}`,
+      trendUp: true,
+      trendText: "in timetable",
+      icon: BookOpen,
+      iconBg: "#F0FDF9",
+      iconColor: "#14B8A6",
+      accentColor: "#14B8A6",
+    },
+    {
+      label: "Alerts Today",
+      value: String(summary.alertsToday),
+      trend: `${summary.alertsTrend >= 0 ? "+" : ""}${summary.alertsTrend}`,
+      trendUp: summary.alertsTrend <= 0,
+      trendText: "currently open",
+      icon: AlertTriangle,
+      iconBg: "#FFFBEB",
+      iconColor: "#F59E0B",
+      accentColor: "#F59E0B",
+    },
+    {
+      label: "Teachers Active",
+      value: String(summary.teachersActive),
+      trend: `${summary.teachersTrend >= 0 ? "+" : ""}${summary.teachersTrend}%`,
+      trendUp: summary.teachersTrend >= 0,
+      trendText: "from baseline",
+      icon: GraduationCap,
+      iconBg: "#F5F3FF",
+      iconColor: "#8B5CF6",
+      accentColor: "#8B5CF6",
+    },
+  ];
+
   return (
     <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
       {cards.map((card) => {

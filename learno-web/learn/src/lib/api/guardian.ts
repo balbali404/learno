@@ -91,6 +91,13 @@ export const guardianApi = {
           xpReward: number;
         };
       }>;
+      classConcentration?: {
+        concentrationScore: number;
+        attentionScore: number;
+        classEngagementScore: number;
+        sessionCount: number;
+        trend: "UP" | "DOWN" | "STABLE";
+      } | null;
     }>(`/guardian/students/${studentId}/progress`);
   },
 };

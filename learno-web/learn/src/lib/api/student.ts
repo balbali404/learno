@@ -2,6 +2,7 @@ import { apiRequest } from "@/lib/api/http";
 import type {
   LessonItem,
   Pagination,
+  Role,
   StudentLessonProgress,
   StudentXP,
 } from "@/lib/api/types";
@@ -35,6 +36,60 @@ export interface CompleteChapterInput {
 export interface RateLessonInput {
   lessonId: string;
   rating: number;
+}
+
+export interface CompleteBrainChallengeInput {
+  challengeKey: string;
+  subject?: string;
+  isCorrect: boolean;
+  xpEarned: number;
+  durationSec?: number;
+  engagementScore?: number;
+  concentrationScore?: number;
+  source?: "BRAIN_CHALLENGE" | "FOCUS_MODE" | "QUIZ";
+}
+
+export interface StudentNotificationSettings {
+  id: string;
+  userId: string;
+  urgentAlerts: boolean;
+  environmentWarnings: boolean;
+  sessionSummaries: boolean;
+  weeklyReports: boolean;
+  soundAlerts: boolean;
+}
+
+export interface StudentProfile {
+  id: string;
+  fullName: string;
+  email: string;
+  role: Role;
+  schoolId?: string | null;
+  dateOfBirth?: string | null;
+  createdAt?: string;
+  age?: number | null;
+  school?: { id: string; name: string } | null;
+  profile?: {
+    avatarUrl: string | null;
+    phone?: string | null;
+    bio?: string | null;
+  } | null;
+}
+
+export interface UpdateStudentProfileInput {
+  fullName?: string;
+  dateOfBirth?: string | null;
+  avatarUrl?: string | null;
+  phone?: string | null;
+  bio?: string | null;
+}
+
+export interface UpdateStudentSettingsInput {
+  urgentAlerts?: boolean;
+  environmentWarnings?: boolean;
+  sessionSummaries?: boolean;
+  weeklyReports?: boolean;
+  soundAlerts?: boolean;
 }
 
 export const studentApi = {
@@ -97,6 +152,30 @@ export const studentApi = {
     return apiRequest<StudentLessonProgress[]>("/student/progress");
   },
 
+  getQuizStats() {
+    return apiRequest<{
+      summary: {
+        attempts: number;
+        completedAttempts: number;
+        avgScore: number;
+        bestScore: number;
+        passRate: number;
+        engagement: number;
+        concentration?: number;
+      };
+      recentResults: Array<{
+        id: string;
+        title: string;
+        subject: string;
+        score: number;
+        isCompleted: boolean;
+        attempts: number;
+        updatedAt: string;
+        rank: number;
+      }>;
+    }>("/student/quiz-stats");
+  },
+
   startLesson(input: StartLessonInput) {
     return apiRequest<{
       success: boolean;
@@ -115,9 +194,86 @@ export const studentApi = {
       totalXP: number;
       progressPercent: number;
       lessonCompleted: boolean;
+      engagementScore?: number;
+      concentrationScore?: number;
       newAchievements: Array<{ id: string; name: string; xpReward: number }>;
     }>("/student/chapters/complete", {
       method: "POST",
+      body: input,
+    });
+  },
+
+  getEngagement(windowDays?: number) {
+    return apiRequest<{
+      overview: {
+        averageEngagement: number;
+        averageConcentration: number;
+        focusConsistency: number;
+        chaptersCompleted: number;
+        studyMinutes: number;
+      };
+      dailyTrend: Array<{
+        date: string;
+        engagement: number;
+        concentration: number;
+        chaptersCompleted: number;
+        studyMinutes: number;
+      }>;
+      lessons: Array<{
+        lessonId: string;
+        lessonTitle: string;
+        subject: string;
+        engagement: number;
+        concentration: number;
+        chaptersCompleted: number;
+        studyMinutes: number;
+        xpEarned: number;
+      }>;
+    }>("/student/engagement", {
+      query: {
+        windowDays,
+      },
+    });
+  },
+
+  completeBrainChallenge(input: CompleteBrainChallengeInput) {
+    return apiRequest<{
+      success: boolean;
+      xpEarned: number;
+      totalXP: number;
+      currentLevel: number;
+      xpToNextLevel: number;
+      currentStreak: number;
+      engagementScore?: number;
+      concentrationScore?: number;
+      averageEngagement?: number;
+      averageConcentration?: number;
+      challengeProgressId?: string;
+      newAchievements: Array<{ id: string; name: string; xpReward: number }>;
+    }>("/student/brain-challenge/complete", {
+      method: "POST",
+      body: input,
+    });
+  },
+
+  getProfile() {
+    return apiRequest<StudentProfile>("/student/profile");
+  },
+
+  updateProfile(input: UpdateStudentProfileInput) {
+    return apiRequest<{ message: string; user: StudentProfile }>("/auth/profile", {
+      method: "PUT",
+      body: input,
+    });
+  },
+
+  getSettings() {
+    return apiRequest<StudentNotificationSettings>("/student/settings");
+  },
+
+  updateSettings(input: UpdateStudentSettingsInput) {
+    return apiRequest<StudentNotificationSettings>("/student/settings", {
+      method: "PATCH",
       body: input,
     });
   },

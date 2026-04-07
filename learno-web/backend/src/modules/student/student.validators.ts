@@ -39,6 +39,17 @@ export const RateLessonSchema = z.object({
   rating: z.number().min(1).max(5),
 });
 
+export const CompleteBrainChallengeSchema = z.object({
+  challengeKey: z.string().min(1, "Challenge key is required"),
+  subject: z.string().min(1).max(80).optional(),
+  isCorrect: z.boolean(),
+  xpEarned: z.number().int().min(0).max(150),
+  durationSec: z.number().int().min(0).max(600).optional(),
+  engagementScore: z.number().int().min(0).max(100).optional(),
+  concentrationScore: z.number().int().min(0).max(100).optional(),
+  source: z.enum(["BRAIN_CHALLENGE", "FOCUS_MODE", "QUIZ"]).optional(),
+});
+
 // ═════════════════════════════════════════════════════
 // ACHIEVEMENT VALIDATORS
 // ═════════════════════════════════════════════════════
@@ -57,4 +68,5 @@ export type RejectLessonInput = z.infer<typeof RejectLessonSchema>;
 export type StartLessonInput = z.infer<typeof StartLessonSchema>;
 export type CompleteChapterInput = z.infer<typeof CompleteChapterSchema>;
 export type RateLessonInput = z.infer<typeof RateLessonSchema>;
+export type CompleteBrainChallengeInput = z.infer<typeof CompleteBrainChallengeSchema>;
 export type MarkAchievementSeenInput = z.infer<typeof MarkAchievementSeenSchema>;

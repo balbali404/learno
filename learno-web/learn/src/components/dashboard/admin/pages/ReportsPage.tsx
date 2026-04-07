@@ -1,83 +1,48 @@
 'use client';
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, FileText, Calendar, BarChart2, Users, GraduationCap, Clock, ChevronRight, Plus } from "lucide-react";
+import { adminApi } from "@/lib/api/admin";
+import { ApiError } from "@/lib/api/http";
 
-const reportCategories = [
-  {
-    id: 1,
-    icon: Users,
-    iconBg: "#EEF0FD",
-    iconColor: "#6366F1",
-    title: "Student Progress Report",
-    desc: "Comprehensive overview of student engagement, attendance, and learning outcomes.",
-    lastGenerated: "Mar 31, 2026",
-    size: "2.4 MB",
-    type: "PDF",
-  },
-  {
-    id: 2,
-    icon: GraduationCap,
-    iconBg: "#F5F3FF",
-    iconColor: "#8B5CF6",
-    title: "Teacher Performance Summary",
-    desc: "Individual teacher metrics, class ratings, and professional development notes.",
-    lastGenerated: "Mar 29, 2026",
-    size: "1.8 MB",
-    type: "PDF",
-  },
-  {
-    id: 3,
-    icon: BarChart2,
-    iconBg: "#F0FDF9",
-    iconColor: "#14B8A6",
-    title: "Monthly Analytics Report",
-    desc: "Trends in engagement, attention scores, and environment data for March 2026.",
-    lastGenerated: "Mar 28, 2026",
-    size: "3.1 MB",
-    type: "PDF",
-  },
-  {
-    id: 4,
-    icon: FileText,
-    iconBg: "#FFFBEB",
-    iconColor: "#F59E0B",
-    title: "Alert & Incident Log",
-    desc: "Complete log of classroom alerts, response times, and resolution records.",
-    lastGenerated: "Mar 31, 2026",
-    size: "0.9 MB",
-    type: "CSV",
-  },
-  {
-    id: 5,
-    icon: Users,
-    iconBg: "#FFF1F2",
-    iconColor: "#F43F5E",
-    title: "At-Risk Students Report",
-    desc: "Flagged students, behavioral patterns, and current intervention statuses.",
-    lastGenerated: "Mar 30, 2026",
-    size: "1.2 MB",
-    type: "PDF",
-  },
-  {
-    id: 6,
-    icon: Calendar,
-    iconBg: "#EFF6FF",
-    iconColor: "#3B82F6",
-    title: "Attendance Summary",
-    desc: "Weekly and monthly attendance rates by class, grade, and school-wide.",
-    lastGenerated: "Mar 31, 2026",
-    size: "1.5 MB",
-    type: "XLSX",
-  },
-];
+const iconMap = {
+  Users,
+  GraduationCap,
+  BarChart2,
+  FileText,
+  Calendar,
+};
 
-const scheduledReports = [
-  { title: "Weekly School Summary", schedule: "Every Monday · 7:00 AM", nextRun: "Apr 7, 2026", status: "active" },
-  { title: "Monthly Analytics Digest", schedule: "1st of each month · 8:00 AM", nextRun: "Apr 1, 2026", status: "active" },
-  { title: "At-Risk Student Alerts", schedule: "Daily · 4:00 PM", nextRun: "Apr 1, 2026", status: "active" },
-  { title: "Quarterly Board Report", schedule: "Every 3 months · 9:00 AM", nextRun: "Jun 1, 2026", status: "paused" },
-];
+const iconStyleMap: Record<string, { iconBg: string; iconColor: string }> = {
+  "Student Progress Report": { iconBg: "#EEF0FD", iconColor: "#6366F1" },
+  "Teacher Performance Summary": { iconBg: "#F5F3FF", iconColor: "#8B5CF6" },
+  "Monthly Analytics Report": { iconBg: "#F0FDF9", iconColor: "#14B8A6" },
+  "Alert & Incident Log": { iconBg: "#FFFBEB", iconColor: "#F59E0B" },
+  "Attendance Summary": { iconBg: "#EFF6FF", iconColor: "#3B82F6" },
+};
+
+const emptyStats = {
+  reportsGenerated: 0,
+  scheduledReports: 0,
+  totalDownloads: 0,
+  lastExportLabel: "—",
+};
+
+type ReportCard = {
+  id: string;
+  title: string;
+  desc: string;
+  lastGenerated: string;
+  size: string;
+  type: "PDF" | "CSV" | "XLSX";
+};
+
+type ScheduledReport = {
+  title: string;
+  schedule: string;
+  nextRun: string;
+  status: "active" | "paused";
+};
 
 const typeColors: Record<string, { bg: string; color: string }> = {
   PDF: { bg: "#FFF1F2", color: "#E11D48" },
@@ -86,9 +51,32 @@ const typeColors: Record<string, { bg: string; color: string }> = {
 };
 
 export function ReportsPage() {
-  const [downloading, setDownloading] = useState<number | null>(null);
+  const [downloading, setDownloading] = useState<string | null>(null);
+  const [stats, setStats] = useState(emptyStats);
+  const [reportCategories, setReportCategories] = useState<ReportCard[]>([]);
+  const [scheduledReports, setScheduledReports] = useState<ScheduledReport[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleDownload = (id: number) => {
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const response = await adminApi.getReports();
+        setStats(response.stats);
+        setReportCategories(response.availableReports);
+        setScheduledReports(response.scheduledReports);
+      } catch (err) {
+        if (err instanceof ApiError) {
+          setError(err.message);
+        } else {
+          setError("Failed to load reports.");
+        }
+      }
+    };
+
+    load().catch(() => null);
+  }, []);
+
+  const handleDownload = (id: string) => {
     setDownloading(id);
     setTimeout(() => setDownloading(null), 1500);
   };
@@ -98,10 +86,10 @@ export function ReportsPage() {
       {/* Quick stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { label: "Reports Generated", value: "128", sub: "This month", color: "#6366F1", bg: "#EEF0FD" },
-          { label: "Scheduled Reports", value: "4", sub: "Auto-delivery active", color: "#14B8A6", bg: "#F0FDF9" },
-          { label: "Total Downloads", value: "342", sub: "By all admins", color: "#8B5CF6", bg: "#F5F3FF" },
-          { label: "Last Export", value: "Today", sub: "Student Progress PDF", color: "#F59E0B", bg: "#FFFBEB" },
+          { label: "Reports Generated", value: String(stats.reportsGenerated), sub: "This month", color: "#6366F1", bg: "#EEF0FD" },
+          { label: "Scheduled Reports", value: String(stats.scheduledReports), sub: "Auto-delivery active", color: "#14B8A6", bg: "#F0FDF9" },
+          { label: "Total Downloads", value: String(stats.totalDownloads), sub: "By all admins", color: "#8B5CF6", bg: "#F5F3FF" },
+          { label: "Last Export", value: stats.lastExportLabel, sub: "Latest export", color: "#F59E0B", bg: "#FFFBEB" },
         ].map((s) => (
           <div key={s.label} className="bg-white rounded-2xl p-5" style={{ border: "1px solid #ECEEF4" }}>
             <div className="w-9 h-9 rounded-xl flex items-center justify-center mb-3" style={{ background: s.bg }}>
@@ -113,6 +101,12 @@ export function ReportsPage() {
           </div>
         ))}
       </div>
+
+      {error ? (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </div>
+      ) : null}
 
       {/* Report cards */}
       <div>
@@ -131,7 +125,18 @@ export function ReportsPage() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {reportCategories.map((report) => {
-            const Icon = report.icon;
+            const lowerTitle = report.title.toLowerCase();
+            const Icon =
+              lowerTitle.includes("student")
+                ? iconMap.Users
+                : lowerTitle.includes("teacher")
+                  ? iconMap.GraduationCap
+                  : lowerTitle.includes("analytics")
+                    ? iconMap.BarChart2
+                    : lowerTitle.includes("attendance")
+                      ? iconMap.Calendar
+                      : iconMap.FileText;
+            const iconStyle = iconStyleMap[report.title] ?? { iconBg: "#EEF2FF", iconColor: "#4F46E5" };
             const typeColor = typeColors[report.type];
             const isDownloading = downloading === report.id;
             return (
@@ -141,8 +146,8 @@ export function ReportsPage() {
                 style={{ border: "1px solid #ECEEF4" }}
               >
                 <div className="flex items-start gap-3 mb-4">
-                  <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: report.iconBg }}>
-                    <Icon style={{ width: "18px", height: "18px", color: report.iconColor }} />
+                  <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: iconStyle.iconBg }}>
+                    <Icon style={{ width: "18px", height: "18px", color: iconStyle.iconColor }} />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-slate-700" style={{ fontSize: "13.5px", fontWeight: 600 }}>{report.title}</p>

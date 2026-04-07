@@ -5,7 +5,6 @@ import { z } from "zod";
 export const LoginSchema = z.object({
   email: z.string().email("Invalid email address"),
   password: z.string().min(1, "Password is required"),
-  role: z.enum(["SUPER_ADMIN", "SCHOOL_ADMIN", "TEACHER", "STUDENT", "GUARDIAN"]),
 });
 
 export const RegisterGuardianSchema = z.object({

@@ -1,32 +1,44 @@
 import "dotenv/config";
 import express from "express";
 import { createServer } from "http";
+import path from "path";
+import { fileURLToPath } from "url";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import { errorHandler } from "./core/middleware/errorHandler.js";
 import authRoutes from "./modules/auth/auth.routes.js";
-import adminRoutes from "./modules/admin/admin.routes.js";
 import schoolRoutes from "./modules/school/school.routes.js";
 import teacherRoutes from "./modules/teacher/teacher.routes.js";
+import guardianRoutes from "./modules/guardian/guardian.routes.js";
 import messageRoutes from "./modules/message/message.routes.js";
+import learnoRoutes from "./modules/learno/learno.routes.js";
+import studentRoutes from "./modules/student/student.routes.js";
+import adminRoutes from "./modules/admin/admin.routes.js";
 import { initSocket } from "./core/socket.js";
 const app = express();
 const httpServer = createServer(app);
 const io = initSocket(httpServer);
 // ── Middleware ───────────────────────────────────────
 app.use(cors({
-    origin: "*",
+    origin: ["http://localhost:3000", "http://localhost:3001", "http://127.0.0.1:3000"],
     credentials: true,
     optionsSuccessStatus: 200,
 }));
 app.use(express.json({ limit: "5mb" }));
 app.use(cookieParser());
+// ── Serve test frontend ────────────────────────────
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+app.use("/app", express.static(path.resolve(__dirname, "../../frontend")));
 // ── Routes ──────────────────────────────────────────
 app.use("/api/auth", authRoutes);
-app.use("/api/admin", adminRoutes);
 app.use("/api/school", schoolRoutes);
 app.use("/api/teacher", teacherRoutes);
+app.use("/api/guardian", guardianRoutes);
 app.use("/api/messages", messageRoutes);
+app.use("/api/learno", learnoRoutes);
+app.use("/api/student", studentRoutes);
+app.use("/api/admin", adminRoutes);
 // ── Health check ────────────────────────────────────
 app.get("/api/health", (_req, res) => {
     res.json({

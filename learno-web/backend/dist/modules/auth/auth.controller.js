@@ -2,13 +2,14 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import prisma from "../../config/prisma.js";
 import { generateAccessToken, generateRefreshToken } from "../../utils/generateToken.js";
+import { calculateAge } from "../../utils/calculateAge.js";
 const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET;
 const SALT_ROUNDS = parseInt(process.env.SALT_ROUNDS || "12", 10);
 // ── POST /auth/login ───────────────────────────────
-// Login as a specific role (e.g. "login as teacher")
+// Login with email/password and infer role from user record
 export const login = async (req, res, next) => {
     try {
-        const { email, password, role } = req.body;
+        const { email, password } = req.body;
         const user = await prisma.user.findUnique({ where: { email } });
         if (!user) {
             res.status(401).json({ message: "Invalid email or password." });
@@ -17,11 +18,6 @@ export const login = async (req, res, next) => {
         const isMatch = await bcrypt.compare(password, user.password);
         if (!isMatch) {
             res.status(401).json({ message: "Invalid email or password." });
-            return;
-        }
-        // Verify the user actually has the requested role
-        if (user.role !== role) {
-            res.status(403).json({ message: `This account is not registered as ${role}.` });
             return;
         }
         const payload = { id: user.id, role: user.role, schoolId: user.schoolId || "" };
@@ -162,6 +158,7 @@ export const me = async (req, res, next) => {
                 fullName: true,
                 email: true,
                 role: true,
+                dateOfBirth: true,
                 schoolId: true,
                 createdAt: true,
                 school: { select: { id: true, name: true } },
@@ -172,72 +169,152 @@ export const me = async (req, res, next) => {
             res.status(404).json({ message: "User not found." });
             return;
         }
-        res.json({ user });
+        // Calculate age from dateOfBirth
+        const age = calculateAge(user.dateOfBirth);
+        res.json({ user: { ...user, age } });
     }
     catch (err) {
         next(err);
     }
 };
-// ── POST /auth/create-student (Guardian only) ──────
-// Guardian creates a student account and requests enrollment
-export const createStudent = async (req, res, next) => {
+// ── GET /auth/notifications ─────────────────────────
+export const getMyNotifications = async (req, res, next) => {
     try {
-        const { fullName, email, password, age, schoolId, classId } = req.body;
-        const guardianId = req.user.id;
-        const existing = await prisma.user.findUnique({ where: { email } });
-        if (existing) {
-            res.status(409).json({ message: "Email already in use." });
-            return;
-        }
-        // Verify the class belongs to the school
-        const cls = await prisma.class.findFirst({ where: { id: classId, schoolId } });
-        if (!cls) {
-            res.status(404).json({ message: "Class not found in the specified school." });
-            return;
-        }
-        const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
-        const result = await prisma.$transaction(async (tx) => {
-            // 1. Create the student user
-            const student = await tx.user.create({
-                data: {
-                    fullName,
-                    email,
-                    password: hashedPassword,
-                    role: "STUDENT",
-                    age,
-                    schoolId,
+        const unreadOnly = req.query.unreadOnly === "true";
+        const limitRaw = Number(req.query.limit);
+        const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(100, Math.floor(limitRaw))) : 25;
+        const [notifications, unreadCount] = await Promise.all([
+            prisma.notification.findMany({
+                where: {
+                    userId: req.user.id,
+                    ...(unreadOnly ? { read: false } : {}),
                 },
-            });
-            // 2. Link guardian ↔ student
-            await tx.guardianStudent.create({
-                data: { guardianId, studentId: student.id },
-            });
-            // 3. Create pending enrollment
-            const enrollment = await tx.studentClass.create({
-                data: {
-                    studentId: student.id,
-                    classId,
-                    status: "PENDING",
+                orderBy: { createdAt: "desc" },
+                take: limit,
+            }),
+            prisma.notification.count({
+                where: {
+                    userId: req.user.id,
+                    read: false,
                 },
-            });
-            return { student, enrollment };
-        });
-        res.status(201).json({
-            message: "Student created. Enrollment is pending school approval.",
-            student: {
-                id: result.student.id,
-                fullName: result.student.fullName,
-                email: result.student.email,
-                role: result.student.role,
-                age: result.student.age,
-                schoolId: result.student.schoolId,
+            }),
+        ]);
+        res.json({ notifications, unreadCount });
+    }
+    catch (err) {
+        next(err);
+    }
+};
+// ── PATCH /auth/notifications/:id/read ──────────────
+export const markMyNotificationRead = async (req, res, next) => {
+    try {
+        const notificationId = req.params.id;
+        const updated = await prisma.notification.updateMany({
+            where: {
+                id: notificationId,
+                userId: req.user.id,
             },
-            enrollment: {
-                id: result.enrollment.id,
-                classId,
-                status: "PENDING",
+            data: {
+                read: true,
             },
         });
+        if (updated.count === 0) {
+            res.status(404).json({ message: "Notification not found." });
+            return;
+        }
+        res.json({ success: true, notificationId });
+    }
+    catch (err) {
+        next(err);
+    }
+};
+// ── PUT /auth/profile ─────────────────────────────
+// Update the authenticated user's profile
+export const updateProfile = async (req, res, next) => {
+    try {
+        const { fullName, dateOfBirth, avatarUrl, phone, bio } = req.body;
+        const userId = req.user.id;
+        // Update user's fullName and dateOfBirth if provided
+        const userData = {};
+        if (fullName)
+            userData.fullName = fullName;
+        if (dateOfBirth !== undefined) {
+            userData.dateOfBirth = dateOfBirth ? new Date(dateOfBirth) : null;
+        }
+        if (Object.keys(userData).length > 0) {
+            await prisma.user.update({
+                where: { id: userId },
+                data: userData,
+            });
+        }
+        // Update or create profile data (avatarUrl, phone, bio)
+        const profileData = {};
+        if (avatarUrl !== undefined)
+            profileData.avatarUrl = avatarUrl;
+        if (phone !== undefined)
+            profileData.phone = phone;
+        if (bio !== undefined)
+            profileData.bio = bio;
+        if (Object.keys(profileData).length > 0) {
+            await prisma.userProfile.upsert({
+                where: { userId },
+                update: profileData,
+                create: { userId, ...profileData },
+            });
+        }
+        // Fetch updated user with profile
+        const updatedUser = await prisma.user.findUnique({
+            where: { id: userId },
+            select: {
+                id: true,
+                fullName: true,
+                email: true,
+                role: true,
+                dateOfBirth: true,
+                schoolId: true,
+                createdAt: true,
+                school: { select: { id: true, name: true } },
+                profile: true,
+            },
+        });
+        // Calculate age from dateOfBirth
+        const age = updatedUser ? calculateAge(updatedUser.dateOfBirth) : null;
+        res.json({ message: "Profile updated successfully.", user: updatedUser ? { ...updatedUser, age } : null });
+    }
+    catch (err) {
+        next(err);
+    }
+};
+// ── PUT /auth/password ────────────────────────────
+// Change the authenticated user's password
+export const changePassword = async (req, res, next) => {
+    try {
+        const { currentPassword, newPassword } = req.body;
+        const userId = req.user.id;
+        const user = await prisma.user.findUnique({ where: { id: userId } });
+        if (!user) {
+            res.status(404).json({ message: "User not found." });
+            return;
+        }
+        // Verify current password
+        const isMatch = await bcrypt.compare(currentPassword, user.password);
+        if (!isMatch) {
+            res.status(401).json({ message: "Current password is incorrect." });
+            return;
+        }
+        // Hash new password and update
+        const hashedPassword = await bcrypt.hash(newPassword, SALT_ROUNDS);
+        await prisma.user.update({
+            where: { id: userId },
+            data: { password: hashedPassword, refreshToken: null },
+        });
+        // Clear refresh token cookie to force re-login
+        res.clearCookie("refreshToken", {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "strict",
+        });
+        res.json({ message: "Password changed successfully. Please log in again." });
     }
     catch (err) {
         next(err);

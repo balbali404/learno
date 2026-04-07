@@ -5,6 +5,56 @@ import { generatePassword } from "../../utils/generatePassword.js";
 
 const SALT_ROUNDS = parseInt(process.env.SALT_ROUNDS || "12", 10);
 
+const clamp = (value: number, min: number, max: number): number => {
+  return Math.max(min, Math.min(max, value));
+};
+
+const average = (values: number[]): number => {
+  if (values.length === 0) {
+    return 0;
+  }
+
+  return Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
+};
+
+const toPercentRatio = (value: number | null | undefined): number | null => {
+  if (value === null || value === undefined || Number.isNaN(value)) {
+    return null;
+  }
+
+  if (value <= 1) {
+    return clamp(Math.round(value * 100), 0, 100);
+  }
+
+  return clamp(Math.round(value), 0, 100);
+};
+
+type ConcentrationTrend = "UP" | "DOWN" | "STABLE";
+
+const inferConcentrationTrend = (scores: number[]): ConcentrationTrend => {
+  if (scores.length < 6) {
+    return "STABLE";
+  }
+
+  const currentWindow = scores.slice(0, 4);
+  const previousWindow = scores.slice(4, 8);
+
+  if (previousWindow.length === 0) {
+    return "STABLE";
+  }
+
+  const delta = average(currentWindow) - average(previousWindow);
+  if (delta >= 6) {
+    return "UP";
+  }
+
+  if (delta <= -6) {
+    return "DOWN";
+  }
+
+  return "STABLE";
+};
+
 // ═══════════════════════════════════════════════════════════
 // STUDENT MANAGEMENT
 // ═══════════════════════════════════════════════════════════
@@ -203,49 +253,121 @@ export const getStudentProgress = async (req: Request, res: Response, next: Next
       return;
     }
 
-    // Get student XP and level
-    const studentXP = await prisma.studentXP.findUnique({
-      where: { studentId },
-    });
-
-    // Get lesson progress
-    const lessonProgress = await prisma.studentLessonProgress.findMany({
-      where: { studentId },
-      include: {
-        lesson: {
-          select: {
-            id: true,
-            title: true,
-            subject: { select: { name: true } },
+    const [studentXP, lessonProgress, achievements, enrollment] = await Promise.all([
+      prisma.studentXP.findUnique({
+        where: { studentId },
+      }),
+      prisma.studentLessonProgress.findMany({
+        where: { studentId },
+        include: {
+          lesson: {
+            select: {
+              id: true,
+              title: true,
+              subject: { select: { name: true } },
+            },
           },
         },
-      },
-      orderBy: { lastAccessedAt: "desc" },
-      take: 20,
-    });
-
-    // Get achievements
-    const achievements = await prisma.studentAchievement.findMany({
-      where: { studentId },
-      include: {
-        achievement: {
-          select: {
-            id: true,
-            name: true,
-            description: true,
-            icon: true,
-            xpReward: true,
+        orderBy: { lastAccessedAt: "desc" },
+        take: 20,
+      }),
+      prisma.studentAchievement.findMany({
+        where: { studentId },
+        include: {
+          achievement: {
+            select: {
+              id: true,
+              name: true,
+              description: true,
+              icon: true,
+              xpReward: true,
+            },
           },
         },
-      },
-      orderBy: { unlockedAt: "desc" },
-      take: 10,
+        orderBy: { unlockedAt: "desc" },
+        take: 10,
+      }),
+      prisma.studentClass.findUnique({
+        where: { studentId },
+        select: { classId: true },
+      }),
+    ]);
+
+    const classSessions = enrollment?.classId
+      ? await prisma.session.findMany({
+          where: {
+            classId: enrollment.classId,
+            status: "COMPLETED",
+          },
+          select: {
+            engagementScore: true,
+            studentRatio: true,
+            teacherRatio: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: "desc" },
+          take: 24,
+        })
+      : [];
+
+    const concentrationSeries: number[] = [];
+    const attentionSeries: number[] = [];
+    const engagementSeries: number[] = [];
+
+    classSessions.forEach((session) => {
+      const engagement =
+        typeof session.engagementScore === "number"
+          ? clamp(Math.round(session.engagementScore), 0, 100)
+          : null;
+
+      const studentRatio = toPercentRatio(session.studentRatio);
+      const teacherRatio = toPercentRatio(session.teacherRatio);
+
+      let attention: number | null = null;
+      if (studentRatio !== null) {
+        attention = studentRatio;
+      } else if (teacherRatio !== null) {
+        attention = clamp(100 - teacherRatio, 0, 100);
+      }
+
+      if (attention !== null) {
+        attentionSeries.push(attention);
+      }
+
+      if (engagement !== null) {
+        engagementSeries.push(engagement);
+      }
+
+      const concentration =
+        engagement !== null && attention !== null
+          ? clamp(Math.round(engagement * 0.65 + attention * 0.35), 0, 100)
+          : engagement ?? attention;
+
+      if (concentration !== null) {
+        concentrationSeries.push(concentration);
+      }
     });
+
+    const classConcentration =
+      concentrationSeries.length > 0
+        ? {
+            concentrationScore: average(concentrationSeries),
+            attentionScore: average(
+              attentionSeries.length > 0 ? attentionSeries : concentrationSeries,
+            ),
+            classEngagementScore: average(
+              engagementSeries.length > 0 ? engagementSeries : concentrationSeries,
+            ),
+            sessionCount: concentrationSeries.length,
+            trend: inferConcentrationTrend(concentrationSeries),
+          }
+        : null;
 
     res.json({
       xp: studentXP || { totalXP: 0, level: 1 },
       recentLessons: lessonProgress,
       recentAchievements: achievements,
+      classConcentration,
     });
   } catch (err) {
     next(err);

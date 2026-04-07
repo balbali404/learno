@@ -4,6 +4,7 @@ export { schoolApi } from "@/lib/api/school";
 export { teacherApi } from "@/lib/api/teacher";
 export { guardianApi } from "@/lib/api/guardian";
 export { studentApi } from "@/lib/api/student";
+export { adminApi } from "@/lib/api/admin";
 export { learnoApi } from "@/lib/api/learno";
 export { messagesApi } from "@/lib/api/messages";
 export type * from "@/lib/api/types";

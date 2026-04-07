@@ -1,41 +1,12 @@
 'use client';
 
+import { type AdminDashboardResponse } from "@/lib/api/admin";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, AreaChart, Area,
 } from "recharts";
 import { RefreshCw } from "lucide-react";
 import { useId } from "react";
-
-const engagementData = [
-  { day: "Mon", engagement: 72, attention: 65 },
-  { day: "Tue", engagement: 78, attention: 71 },
-  { day: "Wed", engagement: 65, attention: 58 },
-  { day: "Thu", engagement: 82, attention: 77 },
-  { day: "Fri", engagement: 88, attention: 84 },
-  { day: "Sat", engagement: 60, attention: 55 },
-  { day: "Sun", engagement: 70, attention: 68 },
-];
-
-const environmentData = [
-  { time: "8:00", noise: 45, co2: 420, light: 80 },
-  { time: "9:00", noise: 60, co2: 480, light: 78 },
-  { time: "10:00", noise: 55, co2: 510, light: 82 },
-  { time: "11:00", noise: 70, co2: 560, light: 75 },
-  { time: "12:00", noise: 75, co2: 590, light: 70 },
-  { time: "13:00", noise: 50, co2: 480, light: 85 },
-  { time: "14:00", noise: 65, co2: 530, light: 80 },
-  { time: "15:00", noise: 58, co2: 505, light: 78 },
-];
-
-const attentionData = [
-  { class: "Math A", score: 82 },
-  { class: "Science B", score: 67 },
-  { class: "English C", score: 91 },
-  { class: "History A", score: 74 },
-  { class: "Art B", score: 88 },
-  { class: "PE C", score: 95 },
-];
 
 interface TooltipEntry {
   color?: string;
@@ -70,10 +41,18 @@ const CustomTooltip = ({ active, payload, label }: TooltipRenderProps) => {
   return null;
 };
 
-export function AnalyticsSection() {
+interface AnalyticsSectionProps {
+  analytics: AdminDashboardResponse["analytics"];
+}
+
+export function AnalyticsSection({ analytics }: AnalyticsSectionProps) {
   const uid = useId().replace(/:/g, "");
   const engGradId = `engGrad-${uid}`;
   const attGradId = `attGrad-${uid}`;
+
+  const engagementData = analytics.engagementTrend;
+  const environmentData = analytics.environmentTrend;
+  const attentionData = analytics.attentionByClass;
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">

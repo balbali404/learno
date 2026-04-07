@@ -16,8 +16,22 @@ import { LeaderboardWidget } from "./LeaderboardWidget";
 import { AchievementShelf } from "./AchievementShelf";
 import { FloatingActionButton } from "./FloatingActionButton";
 import { QuickQuizCard } from "./QuickQuizCard";
+import { useRealtimeDashboard } from "@/components/dashboard/shared/RealtimeDashboardProvider";
+import { formatBadgeCount } from "@/lib/dashboard/format";
+import { useStoredAuth } from "@/hooks/useStoredAuth";
 
 export function DashboardMain() {
+  const { studentStats } = useRealtimeDashboard();
+  const { user } = useStoredAuth();
+
+  const initials = (() => {
+    const fullName = user?.fullName ?? "Student";
+    const parts = fullName.split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return "ST";
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0] ?? ""}${parts[1][0] ?? ""}`.toUpperCase();
+  })();
+
   return (
     <>
       <div className="flex flex-col gap-6 pb-24">
@@ -38,20 +52,29 @@ export function DashboardMain() {
           <div className="flex items-center gap-2">
             <div className="hidden lg:flex items-center gap-1.5 bg-blue-50 border border-blue-100 text-blue-600 text-xs font-medium px-3 py-1.5 rounded-lg">
               <Sparkles size={13} />
-              3 new AI insights
+              {formatBadgeCount(studentStats.completedLessons)} completed lessons
+            </div>
+
+            <div className="hidden lg:flex items-center gap-1.5 bg-amber-50 border border-amber-100 text-amber-700 text-xs font-medium px-3 py-1.5 rounded-lg">
+              <Bell size={13} />
+              {formatBadgeCount(studentStats.unreadMessages)} unread messages
             </div>
 
             <button className="relative p-2 rounded-lg bg-white border border-gray-200 text-gray-400 hover:text-gray-600 hover:border-gray-300 transition-all">
               <Bell className="w-4 h-4" strokeWidth={2} />
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-red-400 rounded-full" />
+              {studentStats.unreadMessages > 0 ? (
+                <span className="absolute -top-1 -right-1 min-w-4 h-4 rounded-full bg-red-400 px-1 text-[10px] font-bold leading-4 text-white text-center border border-white">
+                  {formatBadgeCount(studentStats.unreadMessages)}
+                </span>
+              ) : null}
             </button>
 
             <div className="flex items-center gap-2 bg-white border border-gray-200 pl-1.5 pr-3 py-1 rounded-lg cursor-pointer hover:border-gray-300 transition-all">
               <div className="w-7 h-7 rounded-md bg-blue-500 flex items-center justify-center">
-                <span className="text-white font-semibold text-xs">A</span>
+                <span className="text-white font-semibold text-xs">{initials}</span>
               </div>
               <div className="hidden sm:block">
-                <p className="text-xs font-semibold text-gray-800 leading-none">Alex M.</p>
+                <p className="text-xs font-semibold text-gray-800 leading-none">{user?.fullName ?? "Student"}</p>
                 <p className="text-[10px] text-gray-400 mt-0.5">Grade 10</p>
               </div>
             </div>

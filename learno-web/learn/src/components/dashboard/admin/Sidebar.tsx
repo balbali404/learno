@@ -1,8 +1,8 @@
 'use client';
 
-import Image from 'next/image';
+import { useMemo } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard,
   Users,
@@ -10,17 +10,34 @@ import {
   BarChart3,
   Bell,
   FileText,
+  BookOpen,
   Settings,
   Brain,
+  Activity,
+  LogOut,
 } from 'lucide-react';
+import { authApi } from '@/lib/api';
+import { useStoredAuth } from '@/hooks/useStoredAuth';
+import { useRealtimeDashboard } from '@/components/dashboard/shared/RealtimeDashboardProvider';
+import { formatBadgeCount } from '@/lib/dashboard/format';
 
-const navItems = [
+interface AdminNavItem {
+  icon: typeof LayoutDashboard;
+  label: string;
+  to: string;
+  exact?: boolean;
+  badge?: string;
+}
+
+const baseNavItems: AdminNavItem[] = [
   { icon: LayoutDashboard, label: 'Dashboard', to: '/admin', exact: true },
-  { icon: Users, label: 'Students', to: '/admin/students', badge: '248' },
+  { icon: Users, label: 'Students', to: '/admin/students' },
+  { icon: BookOpen, label: 'Classes', to: '/admin/classes' },
   { icon: GraduationCap, label: 'Teachers', to: '/admin/teachers' },
   { icon: BarChart3, label: 'Analytics', to: '/admin/analytics' },
-  { icon: Bell, label: 'Alerts', to: '/admin/alerts', badge: '5' },
+  { icon: Bell, label: 'Alerts', to: '/admin/alerts' },
   { icon: FileText, label: 'Reports', to: '/admin/reports' },
+  { icon: Activity, label: 'Sessions', to: '/admin/sessions' },
 ];
 
 function isRouteActive(pathname: string, to: string, exact?: boolean) {
@@ -33,10 +50,92 @@ function isRouteActive(pathname: string, to: string, exact?: boolean) {
 
 export function Sidebar() {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user } = useStoredAuth();
+  const { adminStats } = useRealtimeDashboard();
+
+  const handleLogout = async () => {
+    try {
+      await authApi.logout();
+    } catch {
+      // ignore logout API errors and clear local auth anyway
+    }
+
+    router.push('/login');
+  };
+
+  const userInitials = (() => {
+    const fullName = user?.fullName ?? 'Admin';
+    const parts = fullName.split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'AD';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+  })();
+
+  const navItems = useMemo<AdminNavItem[]>(
+    () =>
+      baseNavItems.map((item) => {
+        if (item.to === '/admin/students') {
+          return {
+            ...item,
+            badge: formatBadgeCount(adminStats.studentCount, 999),
+          };
+        }
+
+        if (item.to === '/admin/teachers') {
+          return {
+            ...item,
+            badge:
+              adminStats.teacherCount > 0
+                ? formatBadgeCount(adminStats.teacherCount, 999)
+                : undefined,
+          };
+        }
+
+        if (item.to === '/admin/classes') {
+          return {
+            ...item,
+            badge:
+              adminStats.activeClasses > 0
+                ? formatBadgeCount(adminStats.activeClasses, 999)
+                : undefined,
+          };
+        }
+
+        if (item.to === '/admin/alerts') {
+          return {
+            ...item,
+            badge:
+              adminStats.alertsCount > 0
+                ? formatBadgeCount(adminStats.alertsCount)
+                : undefined,
+          };
+        }
+
+        if (item.to === '/admin/sessions') {
+          return {
+            ...item,
+            badge:
+              adminStats.liveSessions > 0
+                ? formatBadgeCount(adminStats.liveSessions)
+                : undefined,
+          };
+        }
+
+        return item;
+      }),
+    [
+      adminStats.alertsCount,
+      adminStats.activeClasses,
+      adminStats.liveSessions,
+      adminStats.studentCount,
+      adminStats.teacherCount,
+    ],
+  );
 
   return (
     <aside
-      className="w-60 min-h-screen bg-white flex flex-col flex-shrink-0"
+      className="w-60 h-screen sticky top-0 bg-white flex flex-col flex-shrink-0 overflow-hidden"
       style={{ borderRight: '1px solid #ECEEF4' }}
     >
       <div
@@ -62,7 +161,7 @@ export function Sidebar() {
         </div>
       </div>
 
-      <nav className="flex-1 px-3 py-4 space-y-0.5">
+      <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
         <p
           className="text-slate-400 uppercase px-3 mb-3"
           style={{ fontSize: '10px', fontWeight: 600, letterSpacing: '0.09em' }}
@@ -113,7 +212,10 @@ export function Sidebar() {
         })}
       </nav>
 
-      <div className="px-3 pb-5 space-y-0.5" style={{ borderTop: '1px solid #ECEEF4', paddingTop: '12px' }}>
+      <div
+        className="px-3 pb-4 pt-3 space-y-1.5 shrink-0 bg-white"
+        style={{ borderTop: '1px solid #ECEEF4' }}
+      >
         <Link
           href="/admin/settings"
           className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-150 no-underline ${
@@ -136,22 +238,25 @@ export function Sidebar() {
           </span>
         </Link>
 
-        <div className="mt-3 mx-1 p-3 rounded-xl bg-slate-50 flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 overflow-hidden">
-            <Image
-              src="/admin/sarah-admin.svg"
-              alt="Sarah Admin"
-              width={32}
-              height={32}
-              className="w-full h-full"
-            />
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-500 hover:bg-slate-50 hover:text-slate-700 transition-all duration-150"
+        >
+          <LogOut className="w-[18px] h-[18px]" />
+          <span style={{ fontSize: '13.5px', fontWeight: 500 }}>Logout</span>
+        </button>
+
+        <div className="mt-1 mx-1 p-3 rounded-xl bg-slate-50 flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-full bg-[#54C3EF] flex items-center justify-center flex-shrink-0 text-xs font-bold text-white">
+            {userInitials}
           </div>
           <div className="min-w-0">
             <p className="text-slate-700 truncate" style={{ fontSize: '13px', fontWeight: 600 }}>
-              Sarah Admin
+              {user?.fullName ?? 'Administrator'}
             </p>
             <p className="text-slate-400 truncate" style={{ fontSize: '11px' }}>
-              School Admin
+              {user?.email ?? 'admin@learno.local'}
             </p>
           </div>
         </div>

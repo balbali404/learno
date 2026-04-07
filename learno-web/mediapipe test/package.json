@@ -1,0 +1,15 @@
+{
+  "name": "focus-tracker",
+  "version": "1.0.0",
+  "source": "index.html",
+  "scripts": {
+    "dev": "parcel",
+    "build": "parcel build"
+  },
+  "dependencies": {
+    "gaze-detection": "^1.1.2"
+  },
+  "devDependencies": {
+    "parcel": "latest"
+  }
+}

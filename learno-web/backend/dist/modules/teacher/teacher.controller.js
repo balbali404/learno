@@ -1,23 +1,56 @@
+import bcrypt from "bcrypt";
 import prisma from "../../config/prisma.js";
+import { generatePassword } from "../../utils/generatePassword.js";
+const SALT_ROUNDS = parseInt(process.env.SALT_ROUNDS || "12", 10);
 // ── GET Dashboard Data ──────────────────────────────
 export const getDashboard = async (req, res) => {
     try {
         const teacherId = req.user.id;
-        // Get basic stats and info
+        // Get teacher profile
+        const teacher = await prisma.user.findUnique({
+            where: { id: teacherId },
+            select: {
+                id: true,
+                fullName: true,
+                email: true,
+                role: true,
+                schoolId: true,
+                profile: { select: { avatarUrl: true, phone: true, bio: true } },
+                school: { select: { id: true, name: true } },
+            },
+        });
+        // Unread notifications count
         const unreadNotifications = await prisma.notification.count({
             where: { userId: teacherId, read: false },
         });
-        // In a real app we'd find the NEXT session from timetable based on current day/time
-        // For MVP, just get the very first one as "next session" example
+        // Unread messages count
+        const unreadMessages = await prisma.message.count({
+            where: {
+                conversation: {
+                    OR: [{ participantA: teacherId }, { participantB: teacherId }],
+                },
+                senderId: { not: teacherId },
+                status: { in: ["SENT", "DELIVERED"] },
+            },
+        });
+        // Next timetable session
         const nextSession = await prisma.timetable.findFirst({
             where: { teacherId },
             include: { class: true, subject: true },
-            orderBy: { day: 'desc' }, // Dummy logic
+            orderBy: { day: "asc" },
+        });
+        // Total classes taught
+        const classCount = await prisma.timetable.findMany({
+            where: { teacherId },
+            select: { classId: true },
+            distinct: ["classId"],
         });
         res.json({
-            teacher: { id: teacherId, name: req.user.role }, // Simplistic
+            teacher,
             unreadNotifications,
+            unreadMessages,
             nextSession,
+            totalClasses: classCount.length,
         });
     }
     catch (error) {
@@ -144,8 +177,44 @@ export const getTimetable = async (req, res) => {
     }
 };
 // ── GET Notifications ───────────────────────────────
-export const getNotifications = async (req, res) => { res.json([]); };
-export const readNotification = async (req, res) => { res.json({ message: "read" }); };
+export const getNotifications = async (req, res) => {
+    try {
+        const teacherId = req.user.id;
+        const notifications = await prisma.notification.findMany({
+            where: { userId: teacherId },
+            orderBy: { createdAt: "desc" },
+            take: 50,
+        });
+        res.json(notifications);
+    }
+    catch (error) {
+        console.error("getNotifications error:", error);
+        res.status(500).json({ message: "Failed to fetch notifications" });
+    }
+};
+// ── PATCH Read Notification ─────────────────────────
+export const readNotification = async (req, res) => {
+    try {
+        const teacherId = req.user.id;
+        const notificationId = req.params.id;
+        const notification = await prisma.notification.findUnique({
+            where: { id: notificationId },
+        });
+        if (!notification || notification.userId !== teacherId) {
+            res.status(404).json({ message: "Notification not found" });
+            return;
+        }
+        const updated = await prisma.notification.update({
+            where: { id: notificationId },
+            data: { read: true },
+        });
+        res.json(updated);
+    }
+    catch (error) {
+        console.error("readNotification error:", error);
+        res.status(500).json({ message: "Failed to mark notification as read" });
+    }
+};
 export const getSettings = async (req, res) => {
     try {
         const teacherId = req.user.id;
@@ -178,5 +247,158 @@ export const updateSettings = async (req, res) => {
     catch (error) {
         console.error("updateSettings error:", error);
         res.status(500).json({ message: "Failed to update settings" });
+    }
+};
+// ═══════════════════════════════════════════════════════════
+// PROFILE MANAGEMENT
+// ═══════════════════════════════════════════════════════════
+// ── GET Profile ─────────────────────────────────────
+export const getProfile = async (req, res) => {
+    try {
+        const teacherId = req.user.id;
+        const user = await prisma.user.findUnique({
+            where: { id: teacherId },
+            select: {
+                id: true,
+                fullName: true,
+                email: true,
+                role: true,
+                schoolId: true,
+                createdAt: true,
+                school: { select: { id: true, name: true } },
+                profile: true,
+            },
+        });
+        if (!user) {
+            res.status(404).json({ message: "User not found" });
+            return;
+        }
+        res.json(user);
+    }
+    catch (error) {
+        console.error("getProfile error:", error);
+        res.status(500).json({ message: "Failed to fetch profile" });
+    }
+};
+// ── PATCH Update Profile ────────────────────────────
+export const updateProfile = async (req, res) => {
+    try {
+        const teacherId = req.user.id;
+        const { fullName, avatarUrl, phone, bio } = req.body;
+        // Update user fullName if provided
+        if (fullName) {
+            await prisma.user.update({
+                where: { id: teacherId },
+                data: { fullName },
+            });
+        }
+        // Upsert profile data
+        const profile = await prisma.userProfile.upsert({
+            where: { userId: teacherId },
+            create: {
+                userId: teacherId,
+                avatarUrl,
+                phone,
+                bio,
+            },
+            update: {
+                avatarUrl,
+                phone,
+                bio,
+            },
+        });
+        // Fetch updated user with profile
+        const user = await prisma.user.findUnique({
+            where: { id: teacherId },
+            select: {
+                id: true,
+                fullName: true,
+                email: true,
+                role: true,
+                profile: true,
+            },
+        });
+        res.json(user);
+    }
+    catch (error) {
+        console.error("updateProfile error:", error);
+        res.status(500).json({ message: "Failed to update profile" });
+    }
+};
+// ═══════════════════════════════════════════════════════════
+// STUDENT MANAGEMENT
+// ═══════════════════════════════════════════════════════════
+// ── POST Create Student ─────────────────────────────
+// Teacher creates a student account in their class (password auto-generated)
+export const createStudent = async (req, res) => {
+    try {
+        const teacherId = req.user.id;
+        const schoolId = req.user.schoolId;
+        const { fullName, email, dateOfBirth, classId } = req.body;
+        // Verify teacher teaches this class
+        const teachesClass = await prisma.timetable.findFirst({
+            where: { teacherId, classId },
+        });
+        if (!teachesClass) {
+            res.status(403).json({ message: "You do not teach this class." });
+            return;
+        }
+        // Verify the class belongs to the teacher's school
+        const cls = await prisma.class.findFirst({ where: { id: classId, schoolId } });
+        if (!cls) {
+            res.status(404).json({ message: "Class not found in your school." });
+            return;
+        }
+        // Check if email already exists
+        const existing = await prisma.user.findUnique({ where: { email } });
+        if (existing) {
+            res.status(409).json({ message: "Email already in use." });
+            return;
+        }
+        const generatedPassword = generatePassword(12);
+        const hashedPassword = await bcrypt.hash(generatedPassword, SALT_ROUNDS);
+        const result = await prisma.$transaction(async (tx) => {
+            // 1. Create the student user
+            const student = await tx.user.create({
+                data: {
+                    fullName,
+                    email,
+                    password: hashedPassword,
+                    role: "STUDENT",
+                    dateOfBirth: new Date(dateOfBirth),
+                    schoolId,
+                },
+            });
+            // 2. Create approved enrollment (teacher creates = auto-approved)
+            const enrollment = await tx.studentClass.create({
+                data: {
+                    studentId: student.id,
+                    classId,
+                    status: "APPROVED",
+                },
+            });
+            return { student, enrollment };
+        });
+        res.status(201).json({
+            message: "Student created and enrolled successfully.",
+            student: {
+                id: result.student.id,
+                fullName: result.student.fullName,
+                email: result.student.email,
+                role: result.student.role,
+                dateOfBirth: result.student.dateOfBirth,
+                schoolId: result.student.schoolId,
+            },
+            enrollment: {
+                id: result.enrollment.id,
+                classId,
+                status: "APPROVED",
+            },
+            generatedPassword,
+        });
+    }
+    catch (error) {
+        console.error("createStudent error:", error);
+        res.status(500).json({ message: "Failed to create student" });
     }
 };

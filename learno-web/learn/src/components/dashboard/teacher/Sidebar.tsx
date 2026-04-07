@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -7,7 +8,9 @@ import {
   FileText, Settings, LogOut, ChevronRight, X, History, MessageSquare
 } from 'lucide-react';
 import { authApi } from '@/lib/api';
-import { getStoredUser } from '@/lib/auth/storage';
+import { useStoredAuth } from '@/hooks/useStoredAuth';
+import { useRealtimeDashboard } from '@/components/dashboard/shared/RealtimeDashboardProvider';
+import { formatBadgeCount } from '@/lib/dashboard/format';
 
 interface NavItem {
   path: string;
@@ -17,7 +20,7 @@ interface NavItem {
   badge?: string | number;
 }
 
-const navItems: NavItem[] = [
+const baseNavItems: NavItem[] = [
   { path: '/teacher',           label: 'Dashboard',        icon: LayoutDashboard, exact: true },
   { path: '/teacher/classes',   label: 'My Classes',       icon: BookOpen },
   { path: '/teacher/students',  label: 'Students',         icon: Users },
@@ -37,7 +40,31 @@ interface SidebarProps {
 export function Sidebar({ sidebarOpen, setSidebarOpen }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const user = getStoredUser();
+  const { user } = useStoredAuth();
+  const { teacherStats } = useRealtimeDashboard();
+
+  const navItems = useMemo<NavItem[]>(() => {
+    const badgeByPath: Record<string, string | number | undefined> = {
+      '/teacher/students': formatBadgeCount(teacherStats.studentCount),
+      '/teacher/messages':
+        teacherStats.unreadMessages > 0
+          ? formatBadgeCount(teacherStats.unreadMessages)
+          : undefined,
+      '/teacher/alerts':
+        teacherStats.alertsCount > 0
+          ? formatBadgeCount(teacherStats.alertsCount)
+          : undefined,
+      '/teacher/reports':
+        teacherStats.pendingApprovals > 0
+          ? formatBadgeCount(teacherStats.pendingApprovals)
+          : undefined,
+    };
+
+    return baseNavItems.map((item) => ({
+      ...item,
+      badge: badgeByPath[item.path],
+    }));
+  }, [teacherStats.alertsCount, teacherStats.pendingApprovals, teacherStats.studentCount, teacherStats.unreadMessages]);
 
   const isActive = (path: string, exact?: boolean) => {
     if (exact) return pathname === path;

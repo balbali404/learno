@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Award,
@@ -13,7 +13,9 @@ import {
 } from 'lucide-react';
 import { ApiError, guardianApi } from '@/lib/api';
 import type { GuardianStudent } from '@/lib/api/types';
-import { getStoredToken } from '@/lib/auth/storage';
+import { useStoredAuth } from '@/hooks/useStoredAuth';
+import { useRealtimeDashboard } from '@/components/dashboard/shared/RealtimeDashboardProvider';
+import { formatBadgeCount } from '@/lib/dashboard/format';
 
 type StudentProgressResponse = Awaited<ReturnType<typeof guardianApi.getStudentProgress>>;
 
@@ -32,7 +34,8 @@ const toStatusBadge = (status: string | undefined) => {
 };
 
 export function Progress() {
-  const token = useMemo(() => getStoredToken(), []);
+  const { token } = useStoredAuth();
+  const { guardianStats } = useRealtimeDashboard();
 
   const [students, setStudents] = useState<GuardianStudent[]>([]);
   const [selectedStudentId, setSelectedStudentId] = useState('');
@@ -146,6 +149,14 @@ export function Progress() {
         <div>
           <h2 className="text-3xl font-semibold text-[#2C3E50]">Progress Report</h2>
           <p className="text-gray-600 mt-1">Live data from `/guardian/students/:studentId/progress`.</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-2 rounded-lg border border-[#DCFCE7] bg-[#F0FDF4] px-3 py-1.5 text-xs font-semibold text-[#15803D]">
+              Messages {formatBadgeCount(guardianStats.unreadMessages)}
+            </span>
+            <span className="inline-flex items-center gap-2 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-3 py-1.5 text-xs font-semibold text-[#BE123C]">
+              Alerts {formatBadgeCount(guardianStats.alertsCount)}
+            </span>
+          </div>
         </div>
         <div className="flex flex-col gap-3 sm:flex-row">
           <label className="relative">

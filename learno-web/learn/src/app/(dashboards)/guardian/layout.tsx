@@ -1,4 +1,5 @@
 import { GuardianShell } from '@/components/dashboard/guardian/GuardianShell';
+import { RoleProtected } from '@/components/auth/RoleProtected';
 
 export const metadata = {
   title: 'Guardian Dashboard - Learno',
@@ -11,5 +12,9 @@ export default function GuardianLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <GuardianShell>{children}</GuardianShell>;
+  return (
+    <RoleProtected allowedRoles={['GUARDIAN']}>
+      <GuardianShell>{children}</GuardianShell>
+    </RoleProtected>
+  );
 }

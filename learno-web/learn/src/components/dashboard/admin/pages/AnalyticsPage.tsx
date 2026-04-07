@@ -4,44 +4,17 @@ import {
   AreaChart, Area, BarChart, Bar, Line,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell,
 } from "recharts";
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { Download, Calendar } from "lucide-react";
+import { adminApi } from "@/lib/api/admin";
+import { ApiError } from "@/lib/api/http";
 
-const weeklyData = [
-  { day: "Mon", engagement: 72, attendance: 89, attention: 65 },
-  { day: "Tue", engagement: 78, attendance: 91, attention: 71 },
-  { day: "Wed", engagement: 65, attendance: 85, attention: 58 },
-  { day: "Thu", engagement: 82, attendance: 93, attention: 77 },
-  { day: "Fri", engagement: 88, attendance: 95, attention: 84 },
-  { day: "Sat", engagement: 60, attendance: 72, attention: 55 },
-  { day: "Sun", engagement: 70, attendance: 80, attention: 68 },
-];
-
-const monthlyAttendance = [
-  { month: "Sep", rate: 91 },
-  { month: "Oct", rate: 88 },
-  { month: "Nov", rate: 84 },
-  { month: "Dec", rate: 78 },
-  { month: "Jan", rate: 85 },
-  { month: "Feb", rate: 90 },
-  { month: "Mar", rate: 93 },
-];
-
-const subjectEngagement = [
-  { subject: "Math", score: 82 },
-  { subject: "Science", score: 76 },
-  { subject: "English", score: 91 },
-  { subject: "History", score: 68 },
-  { subject: "Art", score: 88 },
-  { subject: "PE", score: 95 },
-  { subject: "French", score: 73 },
-];
-
-const riskDistribution = [
-  { name: "Active", value: 1174, color: "#6366F1" },
-  { name: "At Risk", value: 54, color: "#F59E0B" },
-  { name: "Flagged", value: 20, color: "#F43F5E" },
-];
+const emptyKpis = {
+  avgEngagement: 0,
+  avgAttendance: 0,
+  avgAttention: 0,
+  interventions: 0,
+};
 
 interface TooltipEntry {
   color?: string;
@@ -75,16 +48,43 @@ const CustomTooltip = ({ active, payload, label }: TooltipRenderProps) => {
 
 export function AnalyticsPage() {
   const uid = useId().replace(/:/g, "");
+  const [kpis, setKpis] = useState(emptyKpis);
+  const [weeklyData, setWeeklyData] = useState<Array<{ day: string; engagement: number; attendance: number; attention: number }>>([]);
+  const [monthlyAttendance, setMonthlyAttendance] = useState<Array<{ month: string; rate: number }>>([]);
+  const [subjectEngagement, setSubjectEngagement] = useState<Array<{ subject: string; score: number }>>([]);
+  const [riskDistribution, setRiskDistribution] = useState<Array<{ name: string; value: number; color: string }>>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const response = await adminApi.getAnalytics();
+        setKpis(response.kpis);
+        setWeeklyData(response.weeklyData);
+        setMonthlyAttendance(response.monthlyAttendance);
+        setSubjectEngagement(response.subjectEngagement);
+        setRiskDistribution(response.riskDistribution);
+      } catch (err) {
+        if (err instanceof ApiError) {
+          setError(err.message);
+        } else {
+          setError("Failed to load analytics.");
+        }
+      }
+    };
+
+    load().catch(() => null);
+  }, []);
 
   return (
     <div className="space-y-5">
       {/* KPI row */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { label: "Avg. Engagement", value: "76%", change: "+4%", up: true, color: "#6366F1", bg: "#EEF0FD" },
-          { label: "Avg. Attendance", value: "91%", change: "+2%", up: true, color: "#14B8A6", bg: "#F0FDF9" },
-          { label: "Avg. Attention", value: "68%", change: "-3%", up: false, color: "#F59E0B", bg: "#FFFBEB" },
-          { label: "Interventions", value: "12", change: "+2", up: false, color: "#F43F5E", bg: "#FFF1F2" },
+          { label: "Avg. Engagement", value: `${kpis.avgEngagement}%`, change: "Live", up: true, color: "#6366F1", bg: "#EEF0FD" },
+          { label: "Avg. Attendance", value: `${kpis.avgAttendance}%`, change: "Live", up: true, color: "#14B8A6", bg: "#F0FDF9" },
+          { label: "Avg. Attention", value: `${kpis.avgAttention}%`, change: "Live", up: true, color: "#F59E0B", bg: "#FFFBEB" },
+          { label: "Interventions", value: String(kpis.interventions), change: "Live", up: false, color: "#F43F5E", bg: "#FFF1F2" },
         ].map((k) => (
           <div key={k.label} className="bg-white rounded-2xl p-5" style={{ border: "1px solid #ECEEF4" }}>
             <p className="text-slate-400 mb-2" style={{ fontSize: "12px" }}>{k.label}</p>
@@ -103,6 +103,12 @@ export function AnalyticsPage() {
           </div>
         ))}
       </div>
+
+      {error ? (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </div>
+      ) : null}
 
       {/* Main charts grid */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">

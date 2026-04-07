@@ -1,5 +1,5 @@
 import { apiRequest } from "@/lib/api/http";
-import type { BasicUser, Role } from "@/lib/api/types";
+import type { BasicUser, NotificationItem } from "@/lib/api/types";
 import {
   clearStoredAuth,
   setStoredToken,
@@ -10,7 +10,6 @@ import {
 export interface LoginInput {
   email: string;
   password: string;
-  role: Role;
 }
 
 export interface RegisterInput {
@@ -50,6 +49,16 @@ export interface ChangePasswordInput {
   currentPassword: string;
   newPassword: string;
 }
+
+export interface GetMyNotificationsQuery {
+  unreadOnly?: boolean;
+  limit?: number;
+}
+
+type NotificationQueryParams = {
+  unreadOnly?: boolean;
+  limit?: number;
+};
 
 const persistAuth = (auth: AuthResponse) => {
   const normalizedUser: StoredUser = {
@@ -110,6 +119,18 @@ export const authApi = {
 
   me() {
     return apiRequest<MeResponse>("/auth/me");
+  },
+
+  getMyNotifications(query?: GetMyNotificationsQuery) {
+    return apiRequest<{ notifications: NotificationItem[]; unreadCount: number }>("/auth/notifications", {
+      query: query as NotificationQueryParams | undefined,
+    });
+  },
+
+  markMyNotificationRead(notificationId: string) {
+    return apiRequest<{ success: boolean; notificationId: string }>(`/auth/notifications/${notificationId}/read`, {
+      method: "PATCH",
+    });
   },
 
   updateProfile(input: UpdateAuthProfileInput) {

@@ -14,7 +14,7 @@ import {
 import { Loader2 } from 'lucide-react';
 import { ApiError, learnoApi } from '@/lib/api';
 import type { LearnoSession } from '@/lib/api/types';
-import { getStoredToken } from '@/lib/auth/storage';
+import { useStoredAuth } from '@/hooks/useStoredAuth';
 
 interface DayAnalytics {
   day: string;
@@ -47,7 +47,7 @@ const roundedAverage = (values: number[]): number => {
 };
 
 export function SessionAnalyticsContent() {
-  const token = useMemo(() => getStoredToken(), []);
+  const { token } = useStoredAuth();
   const [sessions, setSessions] = useState<LearnoSession[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

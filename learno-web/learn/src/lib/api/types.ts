@@ -89,6 +89,11 @@ export interface NotificationItem {
   createdAt: string;
 }
 
+export interface NotificationFeedResponse {
+  notifications: NotificationItem[];
+  unreadCount: number;
+}
+
 export interface TeacherSettings {
   id: string;
   userId: string;
@@ -127,6 +132,49 @@ export interface LearnoSession {
   _count?: { alerts: number };
 }
 
+export interface SessionHistoryItem {
+  id: string;
+  status: SessionStatus;
+  startType: string;
+  createdAt: string;
+  actualStart?: string | null;
+  actualEnd?: string | null;
+  durationMinutes?: number | null;
+  engagementScore?: number | null;
+  engagementBand?: string | null;
+  teacherRatio?: number | null;
+  studentRatio?: number | null;
+  lessonPdfPath?: string | null;
+  advicePdfPath?: string | null;
+  sessionJsonPath?: string | null;
+  transcriptText?: string | null;
+  errorMessage?: string | null;
+  class?: ClassRef | null;
+  subject?: SubjectRef | null;
+  teacher: {
+    id: string;
+    fullName: string;
+    email: string;
+  };
+  _count?: {
+    alerts: number;
+  };
+}
+
+export interface SessionHistoryResponse {
+  summary: {
+    total: number;
+    recording: number;
+    processing: number;
+    waitingUpload: number;
+    completed: number;
+    failed: number;
+    withPdf: number;
+    averageEngagement: number;
+  };
+  sessions: SessionHistoryItem[];
+}
+
 export interface LessonChapter {
   id: string;
   chapterNumber: number;
@@ -137,6 +185,9 @@ export interface LessonChapter {
   durationMin?: number;
   readingTimeSec?: number;
   keyInsight?: string | null;
+  keyPoints?: unknown;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface LessonItem {
@@ -147,6 +198,11 @@ export interface LessonItem {
   difficulty?: string;
   totalXP?: number;
   totalDurationMin?: number;
+  rating?: number;
+  ratingCount?: number;
+  studentsEnrolled?: number;
+  completionRate?: number;
+  subjectColor?: string | null;
   createdAt?: string;
   approvedAt?: string | null;
   subject?: SubjectRef | null;
@@ -156,6 +212,12 @@ export interface LessonItem {
     subject?: SubjectRef | null;
   } | null;
   chapters?: LessonChapter[];
+  studentProgress?: {
+    progressPercent?: number;
+    chaptersCompleted?: number;
+    isCompleted?: boolean;
+    completedChapterIds?: string[];
+  };
   learningObjectives?: string[];
   keyVocabulary?: Array<string | { term: string; definition?: string }>;
   pdfPath?: string | null;
@@ -168,9 +230,11 @@ export interface StudentXP {
   totalXP: number;
   currentLevel?: number;
   level?: number;
+  xpToNextLevel?: number;
   currentStreak?: number;
   longestStreak?: number;
   dailyXPEarned?: number;
+  dailyLessonsDone?: number;
   lastActivityDate?: string | null;
 }
 
@@ -181,9 +245,12 @@ export interface StudentLessonProgress {
   progressPercent: number;
   xpEarned: number;
   timeSpentMin?: number;
+  lastAccessedAt?: string | null;
   isCompleted: boolean;
   completedAt?: string | null;
   rating?: number | null;
+  createdAt?: string;
+  updatedAt?: string;
   lesson?: LessonItem;
 }
 

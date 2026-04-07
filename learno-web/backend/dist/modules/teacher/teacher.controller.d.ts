@@ -8,3 +8,6 @@ export declare const getNotifications: (req: Request, res: Response) => Promise<
 export declare const readNotification: (req: Request, res: Response) => Promise<void>;
 export declare const getSettings: (req: Request, res: Response) => Promise<void>;
 export declare const updateSettings: (req: Request, res: Response) => Promise<void>;
+export declare const getProfile: (req: Request, res: Response) => Promise<void>;
+export declare const updateProfile: (req: Request, res: Response) => Promise<void>;
+export declare const createStudent: (req: Request, res: Response) => Promise<void>;

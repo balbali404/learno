@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
 import { ApiError, teacherApi } from '@/lib/api';
 import type { NotificationItem } from '@/lib/api/types';
-import { getStoredToken } from '@/lib/auth/storage';
+import { useStoredAuth } from '@/hooks/useStoredAuth';
 
 const severityMap = (notification: NotificationItem): 'urgent' | 'warning' | 'info' => {
   const title = `${notification.title} ${notification.message}`.toLowerCase();
@@ -41,7 +41,7 @@ const formatTime = (isoDate: string): string => {
 };
 
 export function AlertsContent() {
-  const token = useMemo(() => getStoredToken(), []);
+  const { token } = useStoredAuth();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isMarking, setIsMarking] = useState(false);

@@ -1,29 +1,146 @@
 'use client';
 
-import {
-  Bell,
-  ChevronRight,
-  CreditCard,
-  Globe,
-  HelpCircle,
-  Shield,
-  User,
-} from 'lucide-react';
+import { Bell, CheckCircle2, ChevronRight, Globe, HelpCircle, Loader2, Shield, User } from 'lucide-react';
 import { useState } from 'react';
+import { ApiError, authApi } from '@/lib/api';
+import { useRealtimeDashboard } from '@/components/dashboard/shared/RealtimeDashboardProvider';
+import { formatBadgeCount } from '@/lib/dashboard/format';
+
+interface ToggleItem {
+  key: string;
+  title: string;
+  description: string;
+}
+
+const notificationToggles: ToggleItem[] = [
+  {
+    key: 'emailNotifications',
+    title: 'Email Notifications',
+    description: 'Receive key updates by email.',
+  },
+  {
+    key: 'pushNotifications',
+    title: 'Push Notifications',
+    description: 'Get instant alerts on your phone.',
+  },
+  {
+    key: 'weeklyReports',
+    title: 'Weekly Reports',
+    description: 'A simple weekly family learning summary.',
+  },
+  {
+    key: 'teacherMessages',
+    title: 'Teacher Messages',
+    description: 'Immediate alerts when a teacher sends a message.',
+  },
+  {
+    key: 'quietHours',
+    title: 'Quiet Hours',
+    description: 'Mute non-urgent notifications during family time.',
+  },
+  {
+    key: 'muteAllNonCritical',
+    title: 'Mute Non-Critical Alerts',
+    description: 'Only critical notifications will still appear.',
+  },
+];
+
+type NotificationState = {
+  emailNotifications: boolean;
+  pushNotifications: boolean;
+  weeklyReports: boolean;
+  teacherMessages: boolean;
+  quietHours: boolean;
+  muteAllNonCritical: boolean;
+};
+
+const initialNotificationState: NotificationState = {
+  emailNotifications: true,
+  pushNotifications: true,
+  weeklyReports: true,
+  teacherMessages: true,
+  quietHours: false,
+  muteAllNonCritical: false,
+};
 
 export function SettingsPage() {
-  const [emailNotifications, setEmailNotifications] = useState(true);
-  const [pushNotifications, setPushNotifications] = useState(true);
-  const [weeklyReports, setWeeklyReports] = useState(true);
-  const [teacherMessages, setTeacherMessages] = useState(true);
+  const [notifications, setNotifications] = useState<NotificationState>(
+    initialNotificationState,
+  );
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const { guardianStats } = useRealtimeDashboard();
+
+  const toggleNotification = (key: keyof NotificationState) => {
+    setNotifications((prev) => ({
+      ...prev,
+      [key]: !prev[key],
+    }));
+  };
+
+  const onChangePassword = async () => {
+    setPasswordError(null);
+    setPasswordSuccess(null);
+
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      setPasswordError('Please fill all password fields.');
+      return;
+    }
+
+    if (newPassword.length < 8) {
+      setPasswordError('New password must be at least 8 characters.');
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setPasswordError('New password and confirmation do not match.');
+      return;
+    }
+
+    setIsChangingPassword(true);
+
+    try {
+      await authApi.changePassword({
+        currentPassword,
+        newPassword,
+      });
+      setPasswordSuccess('Password updated successfully.');
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setPasswordError(err.message);
+      } else {
+        setPasswordError('Unable to change password right now.');
+      }
+    } finally {
+      setIsChangingPassword(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-3xl font-semibold text-[#2C3E50]">Settings</h2>
         <p className="text-gray-600 mt-1">
-          Manage your account preferences and settings
+          Manage your account preferences and family notifications.
         </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-2 rounded-lg border border-[#BFDBFE] bg-[#EBF4FF] px-3 py-1.5 text-xs font-semibold text-[#1D4ED8]">
+            Children {formatBadgeCount(guardianStats.childCount, 999)}
+          </span>
+          <span className="inline-flex items-center gap-2 rounded-lg border border-[#DCFCE7] bg-[#F0FDF4] px-3 py-1.5 text-xs font-semibold text-[#15803D]">
+            Unread Messages {formatBadgeCount(guardianStats.unreadMessages)}
+          </span>
+          <span className="inline-flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#334155]">
+            Notifications {formatBadgeCount(guardianStats.unreadNotifications)}
+          </span>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
@@ -72,7 +189,7 @@ export function SettingsPage() {
                 />
               </div>
 
-              <div className="pt-4">
+              <div className="pt-2">
                 <button className="px-6 py-2 bg-[#2563EB] text-white rounded-lg hover:bg-[#1D4ED8]">
                   Save Changes
                 </button>
@@ -91,81 +208,45 @@ export function SettingsPage() {
             </div>
 
             <div className="space-y-4">
-              <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                <div>
-                  <p className="font-medium text-gray-900">Email Notifications</p>
-                  <p className="text-sm text-gray-600">Receive updates via email</p>
-                </div>
-                <button
-                  onClick={() => setEmailNotifications(!emailNotifications)}
-                  className={`relative w-12 h-6 rounded-full transition-colors ${
-                    emailNotifications ? 'bg-[#2563EB]' : 'bg-gray-300'
-                  }`}
-                >
+              {notificationToggles.map((item) => {
+                const value = notifications[item.key as keyof NotificationState];
+                return (
                   <div
-                    className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform ${
-                      emailNotifications ? 'transform translate-x-6' : ''
-                    }`}
-                  />
-                </button>
-              </div>
+                    key={item.key}
+                    className="flex items-center justify-between p-4 bg-gray-50 rounded-lg"
+                  >
+                    <div>
+                      <p className="font-medium text-gray-900">{item.title}</p>
+                      <p className="text-sm text-gray-600">{item.description}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => toggleNotification(item.key as keyof NotificationState)}
+                      className={`relative w-12 h-6 rounded-full transition-colors ${
+                        value ? 'bg-[#2563EB]' : 'bg-gray-300'
+                      }`}
+                    >
+                      <div
+                        className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform ${
+                          value ? 'transform translate-x-6' : ''
+                        }`}
+                      />
+                    </button>
+                  </div>
+                );
+              })}
 
-              <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                <div>
-                  <p className="font-medium text-gray-900">Push Notifications</p>
-                  <p className="text-sm text-gray-600">Receive alerts on your device</p>
+              {notifications.quietHours ? (
+                <div className="rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-3 text-sm text-[#1E3A8A]">
+                  Quiet hours are enabled from 9:00 PM to 7:00 AM. Critical alerts will still arrive.
                 </div>
-                <button
-                  onClick={() => setPushNotifications(!pushNotifications)}
-                  className={`relative w-12 h-6 rounded-full transition-colors ${
-                    pushNotifications ? 'bg-[#2563EB]' : 'bg-gray-300'
-                  }`}
-                >
-                  <div
-                    className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform ${
-                      pushNotifications ? 'transform translate-x-6' : ''
-                    }`}
-                  />
-                </button>
-              </div>
+              ) : null}
 
-              <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                <div>
-                  <p className="font-medium text-gray-900">Weekly Reports</p>
-                  <p className="text-sm text-gray-600">Get a summary every week</p>
+              {notifications.muteAllNonCritical ? (
+                <div className="rounded-lg border border-[#FCD34D] bg-[#FFFBEB] px-4 py-3 text-sm text-[#92400E]">
+                  Non-critical notifications are muted. You may miss routine updates.
                 </div>
-                <button
-                  onClick={() => setWeeklyReports(!weeklyReports)}
-                  className={`relative w-12 h-6 rounded-full transition-colors ${
-                    weeklyReports ? 'bg-[#2563EB]' : 'bg-gray-300'
-                  }`}
-                >
-                  <div
-                    className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform ${
-                      weeklyReports ? 'transform translate-x-6' : ''
-                    }`}
-                  />
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                <div>
-                  <p className="font-medium text-gray-900">Teacher Messages</p>
-                  <p className="text-sm text-gray-600">Instant alerts for new messages</p>
-                </div>
-                <button
-                  onClick={() => setTeacherMessages(!teacherMessages)}
-                  className={`relative w-12 h-6 rounded-full transition-colors ${
-                    teacherMessages ? 'bg-[#2563EB]' : 'bg-gray-300'
-                  }`}
-                >
-                  <div
-                    className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform ${
-                      teacherMessages ? 'transform translate-x-6' : ''
-                    }`}
-                  />
-                </button>
-              </div>
+              ) : null}
             </div>
           </section>
 
@@ -179,21 +260,66 @@ export function SettingsPage() {
               </h3>
             </div>
 
-            <div className="space-y-3">
-              <button className="w-full flex items-center justify-between p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors">
-                <span className="font-medium text-gray-900">Change Password</span>
-                <ChevronRight size={20} className="text-gray-400" />
-              </button>
+            <div className="space-y-4">
+              <div className="rounded-lg border border-gray-100 bg-gray-50 p-4">
+                <p className="font-medium text-gray-900">Change Password</p>
+                <p className="text-sm text-gray-600 mt-1">
+                  Use a unique password to protect your guardian account.
+                </p>
+
+                <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <input
+                    type="password"
+                    value={currentPassword}
+                    onChange={(event) => setCurrentPassword(event.target.value)}
+                    placeholder="Current password"
+                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:border-transparent"
+                  />
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(event) => setNewPassword(event.target.value)}
+                    placeholder="New password"
+                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:border-transparent"
+                  />
+                  <input
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    placeholder="Confirm new password"
+                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:border-transparent"
+                  />
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => void onChangePassword()}
+                    disabled={isChangingPassword}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {isChangingPassword ? (
+                      <Loader2 size={16} className="animate-spin" />
+                    ) : (
+                      <Shield size={16} />
+                    )}
+                    Update Password
+                  </button>
+                  {passwordSuccess ? (
+                    <span className="inline-flex items-center gap-1 text-sm font-medium text-emerald-700">
+                      <CheckCircle2 size={16} />
+                      {passwordSuccess}
+                    </span>
+                  ) : null}
+                </div>
+
+                {passwordError ? (
+                  <p className="mt-3 text-sm text-red-700">{passwordError}</p>
+                ) : null}
+              </div>
 
               <button className="w-full flex items-center justify-between p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors">
-                <span className="font-medium text-gray-900">
-                  Two-Factor Authentication
-                </span>
-                <ChevronRight size={20} className="text-gray-400" />
-              </button>
-
-              <button className="w-full flex items-center justify-between p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors">
-                <span className="font-medium text-gray-900">Data Privacy Settings</span>
+                <span className="font-medium text-gray-900">Privacy Dashboard</span>
                 <ChevronRight size={20} className="text-gray-400" />
               </button>
             </div>
@@ -201,59 +327,7 @@ export function SettingsPage() {
         </div>
 
         <div className="space-y-6">
-          <section className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 bg-[#EBF4FF] rounded-lg flex items-center justify-center">
-                <Globe className="text-[#2563EB]" size={20} />
-              </div>
-              <h3 className="text-lg font-semibold text-[#2C3E50]">
-                Language &amp; Region
-              </h3>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Language
-                </label>
-                <select className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:border-transparent">
-                  <option>English</option>
-                  <option>Arabic</option>
-                  <option>French</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Timezone
-                </label>
-                <select className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:border-transparent">
-                  <option>GMT+4 (Dubai)</option>
-                  <option>GMT+3 (Riyadh)</option>
-                  <option>GMT+2 (Cairo)</option>
-                </select>
-              </div>
-            </div>
-          </section>
-
-          <section className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 bg-[#DCFCE7] rounded-lg flex items-center justify-center">
-                <CreditCard className="text-[#10B981]" size={20} />
-              </div>
-              <h3 className="text-lg font-semibold text-[#2C3E50]">Subscription</h3>
-            </div>
-
-            <div className="space-y-3">
-              <div className="p-3 bg-[#DCFCE7] rounded-lg border border-[#86EFAC]">
-                <p className="text-sm font-medium text-gray-900">Premium Plan</p>
-                <p className="text-xs text-gray-600">Active until May 15, 2027</p>
-              </div>
-              <button className="w-full px-4 py-2 text-sm font-medium text-[#2563EB] hover:bg-[#EBF4FF] rounded-lg border border-[#2563EB]">
-                Manage Subscription
-              </button>
-            </div>
-          </section>
+          
 
           <section className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
             <div className="flex items-center gap-3 mb-4">

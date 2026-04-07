@@ -1,6 +1,0 @@
-﻿src/modules/student/student.controller.ts(24,19): error TS2352: Conversion of type 'ParsedQs' to type '{ page: number; limit: number; status?: "APPROVED" | "REJECTED" | "DRAFT" | "ARCHIVED" | undefined; subjectId?: string | undefined; difficulty?: "BEGINNER" | "INTERMEDIATE" | "ADVANCED" | undefined; }' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
-  Type 'ParsedQs' is missing the following properties from type '{ page: number; limit: number; status?: "APPROVED" | "REJECTED" | "DRAFT" | "ARCHIVED" | undefined; subjectId?: string | undefined; difficulty?: "BEGINNER" | "INTERMEDIATE" | "ADVANCED" | undefined; }': page, limit
-src/modules/student/student.controller.ts(124,16): error TS2322: Type 'string | string[]' is not assignable to type 'string | undefined'.
-  Type 'string[]' is not assignable to type 'string'.
-src/modules/student/student.controller.ts(644,27): error TS2322: Type 'string | string[]' is not assignable to type 'string | StringFilter<"StudentAchievement"> | undefined'.
-  Type 'string[]' is not assignable to type 'string | StringFilter<"StudentAchievement"> | undefined'.

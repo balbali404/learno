@@ -2,13 +2,6 @@ import { z } from "zod";
 export declare const LoginSchema: z.ZodObject<{
     email: z.ZodString;
     password: z.ZodString;
-    role: z.ZodEnum<{
-        SUPER_ADMIN: "SUPER_ADMIN";
-        SCHOOL_ADMIN: "SCHOOL_ADMIN";
-        TEACHER: "TEACHER";
-        STUDENT: "STUDENT";
-        GUARDIAN: "GUARDIAN";
-    }>;
 }, z.core.$strip>;
 export declare const RegisterGuardianSchema: z.ZodObject<{
     fullName: z.ZodString;
@@ -27,14 +20,11 @@ export declare const UpdateSchoolSchema: z.ZodObject<{
 export declare const CreateUserSchema: z.ZodObject<{
     fullName: z.ZodString;
     email: z.ZodString;
-    password: z.ZodString;
 }, z.core.$strip>;
 export declare const CreateStudentSchema: z.ZodObject<{
     fullName: z.ZodString;
     email: z.ZodString;
-    password: z.ZodString;
-    age: z.ZodNumber;
-    schoolId: z.ZodString;
+    dateOfBirth: z.ZodUnion<[z.ZodString, z.ZodString]>;
     classId: z.ZodString;
 }, z.core.$strip>;
 export declare const EnrollmentActionSchema: z.ZodObject<{
@@ -80,6 +70,13 @@ export declare const UpdateNotificationPrefsSchema: z.ZodObject<{
     weeklyReports: z.ZodOptional<z.ZodBoolean>;
     soundAlerts: z.ZodOptional<z.ZodBoolean>;
 }, z.core.$strip>;
+export declare const UpdateProfileSchema: z.ZodObject<{
+    fullName: z.ZodOptional<z.ZodString>;
+    dateOfBirth: z.ZodNullable<z.ZodOptional<z.ZodUnion<[z.ZodString, z.ZodString]>>>;
+    avatarUrl: z.ZodNullable<z.ZodOptional<z.ZodString>>;
+    phone: z.ZodNullable<z.ZodOptional<z.ZodString>>;
+    bio: z.ZodNullable<z.ZodOptional<z.ZodString>>;
+}, z.core.$strip>;
 export type LoginInput = z.infer<typeof LoginSchema>;
 export type RegisterGuardianInput = z.infer<typeof RegisterGuardianSchema>;
 export type CreateSchoolInput = z.infer<typeof CreateSchoolSchema>;
@@ -93,3 +90,4 @@ export type CreateTimetableInput = z.infer<typeof CreateTimetableSchema>;
 export type StartConversationInput = z.infer<typeof StartConversationSchema>;
 export type SendMessageInput = z.infer<typeof SendMessageSchema>;
 export type UpdateNotificationPrefsInput = z.infer<typeof UpdateNotificationPrefsSchema>;
+export type UpdateProfileInput = z.infer<typeof UpdateProfileSchema>;

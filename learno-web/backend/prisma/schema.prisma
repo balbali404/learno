@@ -154,6 +154,7 @@ model User {
   // student learning relations
   lessonProgress   StudentLessonProgress[]
   chapterProgress  StudentChapterProgress[]
+  focusSessions    StudentFocusSession[]
   achievements     StudentAchievement[]
   studentXP        StudentXP?
 
@@ -748,6 +749,8 @@ model StudentChapterProgress {
   status        ChapterStatus @default(NOT_STARTED)
   xpEarned      Int           @default(0) @map("xp_earned")
   timeSpentMin  Int           @default(0) @map("time_spent_min")
+  engagementScore Int?        @map("engagement_score")
+  concentrationScore Int?     @map("concentration_score")
 
   startedAt   DateTime? @map("started_at")
   completedAt DateTime? @map("completed_at")
@@ -762,6 +765,29 @@ model StudentChapterProgress {
   @@index([studentId])
   @@index([chapterId])
   @@map("student_chapter_progress")
+}
+
+/// Focus mode engagement sessions (camera-based)
+model StudentFocusSession {
+  id           String @id @default(cuid())
+  studentId    String @map("student_id")
+  challengeKey String @map("challenge_key")
+
+  source             String? @default("FOCUS_MODE")
+  subject            String?
+  xpEarned           Int @default(0) @map("xp_earned")
+  durationSec        Int @default(0) @map("duration_sec")
+  engagementScore    Int @default(0) @map("engagement_score")
+  concentrationScore Int @default(0) @map("concentration_score")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  student User @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, challengeKey])
+  @@index([studentId])
+  @@map("student_focus_sessions")
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -791,6 +817,8 @@ model StudentXP {
   dailyXPEarned      Int @default(0) @map("daily_xp_earned")
   dailyLessonsTarget Int @default(1) @map("daily_lessons_target")
   dailyLessonsDone   Int @default(0) @map("daily_lessons_done")
+  averageEngagement  Int @default(0) @map("average_engagement")
+  averageConcentration Int @default(0) @map("average_concentration")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

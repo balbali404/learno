@@ -1,5 +1,23 @@
 import prisma from "../../config/prisma.js";
 import { io } from "../../core/socket.js";
+const mapProfileAvatar = (avatarUrl) => ({
+    avatarUrl: avatarUrl ?? null,
+});
+const canGuardianMessageSchool = async (guardianId, schoolId) => {
+    if (!schoolId) {
+        return false;
+    }
+    const link = await prisma.guardianStudent.findFirst({
+        where: {
+            guardianId,
+            student: {
+                schoolId,
+            },
+        },
+        select: { guardianId: true },
+    });
+    return Boolean(link);
+};
 // ── GET Conversations ────────────────────────────────
 export const getConversations = async (req, res) => {
     try {
@@ -47,15 +65,36 @@ export const startConversation = async (req, res) => {
             return;
         }
         // Check if other user exists
-        const otherUser = await prisma.user.findUnique({ where: { id: participantId } });
+        const otherUser = await prisma.user.findUnique({
+            where: { id: participantId },
+            select: {
+                id: true,
+                role: true,
+                schoolId: true,
+            },
+        });
         if (!otherUser) {
             res.status(404).json({ message: "User not found" });
             return;
         }
-        // Ensure they belong to the same school except SUPER_ADMIN
-        if (req.user.role !== "SUPER_ADMIN" && req.user.schoolId !== otherUser.schoolId) {
-            res.status(403).json({ message: "Cross-school messaging is not allowed" });
-            return;
+        // Ensure participants are allowed to message each other
+        if (req.user.role !== "SUPER_ADMIN") {
+            const sameSchool = Boolean(req.user.schoolId) &&
+                Boolean(otherUser.schoolId) &&
+                req.user.schoolId === otherUser.schoolId;
+            let guardianLinkedToSchool = false;
+            if (!sameSchool) {
+                if (req.user.role === "GUARDIAN") {
+                    guardianLinkedToSchool = await canGuardianMessageSchool(userId, otherUser.schoolId);
+                }
+                else if (otherUser.role === "GUARDIAN") {
+                    guardianLinkedToSchool = await canGuardianMessageSchool(otherUser.id, req.user.schoolId);
+                }
+            }
+            if (!sameSchool && !guardianLinkedToSchool) {
+                res.status(403).json({ message: "Cross-school messaging is not allowed" });
+                return;
+            }
         }
         // Sort IDs alphabetically to enforce unique participantA/participantB combinations
         const [participantA, participantB] = [userId, participantId].sort();
@@ -80,11 +119,273 @@ export const startConversation = async (req, res) => {
         res.status(500).json({ message: "Failed to start conversation" });
     }
 };
+// ── GET Available Participants ───────────────────────
+export const getParticipants = async (req, res) => {
+    try {
+        const userId = req.user.id;
+        const role = req.user.role;
+        // Teacher sees guardians linked to students in their classes.
+        if (role === "TEACHER") {
+            const timetableEntries = await prisma.timetable.findMany({
+                where: { teacherId: userId },
+                select: {
+                    classId: true,
+                    class: {
+                        select: {
+                            id: true,
+                            name: true,
+                        },
+                    },
+                    subject: {
+                        select: {
+                            name: true,
+                        },
+                    },
+                },
+            });
+            if (timetableEntries.length === 0) {
+                res.json([]);
+                return;
+            }
+            const classIds = [...new Set(timetableEntries.map((entry) => entry.classId))];
+            const subjectsByClassId = new Map();
+            timetableEntries.forEach((entry) => {
+                if (!subjectsByClassId.has(entry.classId)) {
+                    subjectsByClassId.set(entry.classId, new Set());
+                }
+                subjectsByClassId.get(entry.classId).add(entry.subject.name);
+            });
+            const links = await prisma.guardianStudent.findMany({
+                where: {
+                    student: {
+                        enrollment: {
+                            classId: {
+                                in: classIds,
+                            },
+                        },
+                    },
+                },
+                select: {
+                    guardian: {
+                        select: {
+                            id: true,
+                            fullName: true,
+                            role: true,
+                            profile: {
+                                select: {
+                                    avatarUrl: true,
+                                },
+                            },
+                        },
+                    },
+                    student: {
+                        select: {
+                            fullName: true,
+                            enrollment: {
+                                select: {
+                                    class: {
+                                        select: {
+                                            id: true,
+                                            name: true,
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            });
+            const participantMap = new Map();
+            links.forEach((link) => {
+                const guardian = link.guardian;
+                const classInfo = link.student.enrollment?.class;
+                if (!participantMap.has(guardian.id)) {
+                    participantMap.set(guardian.id, {
+                        id: guardian.id,
+                        fullName: guardian.fullName,
+                        role: guardian.role,
+                        profile: mapProfileAvatar(guardian.profile?.avatarUrl),
+                        context: {
+                            students: new Set(),
+                            classes: new Set(),
+                            subjects: new Set(),
+                        },
+                    });
+                }
+                const participant = participantMap.get(guardian.id);
+                participant.context.students.add(link.student.fullName);
+                if (classInfo?.name) {
+                    participant.context.classes.add(classInfo.name);
+                }
+                if (classInfo?.id) {
+                    const subjectNames = subjectsByClassId.get(classInfo.id);
+                    if (subjectNames) {
+                        subjectNames.forEach((subjectName) => participant.context.subjects.add(subjectName));
+                    }
+                }
+            });
+            const participants = Array.from(participantMap.values()).map((participant) => ({
+                id: participant.id,
+                fullName: participant.fullName,
+                role: participant.role,
+                profile: participant.profile,
+                context: {
+                    students: Array.from(participant.context.students),
+                    classes: Array.from(participant.context.classes),
+                    subjects: Array.from(participant.context.subjects),
+                },
+            }));
+            res.json(participants);
+            return;
+        }
+        // Guardian sees teachers linked to the classes of their children.
+        if (role === "GUARDIAN") {
+            const guardianLinks = await prisma.guardianStudent.findMany({
+                where: { guardianId: userId },
+                select: {
+                    student: {
+                        select: {
+                            fullName: true,
+                            enrollment: {
+                                select: {
+                                    classId: true,
+                                    class: {
+                                        select: {
+                                            name: true,
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            });
+            const classIds = guardianLinks
+                .map((link) => link.student.enrollment?.classId)
+                .filter((classId) => Boolean(classId));
+            if (classIds.length === 0) {
+                res.json([]);
+                return;
+            }
+            const studentsByClassId = new Map();
+            guardianLinks.forEach((link) => {
+                const classId = link.student.enrollment?.classId;
+                if (!classId) {
+                    return;
+                }
+                if (!studentsByClassId.has(classId)) {
+                    studentsByClassId.set(classId, new Set());
+                }
+                studentsByClassId.get(classId).add(link.student.fullName);
+            });
+            const timetableEntries = await prisma.timetable.findMany({
+                where: {
+                    classId: {
+                        in: [...new Set(classIds)],
+                    },
+                },
+                select: {
+                    classId: true,
+                    class: {
+                        select: {
+                            name: true,
+                        },
+                    },
+                    subject: {
+                        select: {
+                            name: true,
+                        },
+                    },
+                    teacher: {
+                        select: {
+                            id: true,
+                            fullName: true,
+                            role: true,
+                            profile: {
+                                select: {
+                                    avatarUrl: true,
+                                },
+                            },
+                        },
+                    },
+                },
+            });
+            const participantMap = new Map();
+            timetableEntries.forEach((entry) => {
+                const teacher = entry.teacher;
+                if (!participantMap.has(teacher.id)) {
+                    participantMap.set(teacher.id, {
+                        id: teacher.id,
+                        fullName: teacher.fullName,
+                        role: teacher.role,
+                        profile: mapProfileAvatar(teacher.profile?.avatarUrl),
+                        context: {
+                            students: new Set(),
+                            classes: new Set(),
+                            subjects: new Set(),
+                        },
+                    });
+                }
+                const participant = participantMap.get(teacher.id);
+                participant.context.classes.add(entry.class.name);
+                participant.context.subjects.add(entry.subject.name);
+                const classStudents = studentsByClassId.get(entry.classId);
+                if (classStudents) {
+                    classStudents.forEach((studentName) => participant.context.students.add(studentName));
+                }
+            });
+            const participants = Array.from(participantMap.values()).map((participant) => ({
+                id: participant.id,
+                fullName: participant.fullName,
+                role: participant.role,
+                profile: participant.profile,
+                context: {
+                    students: Array.from(participant.context.students),
+                    classes: Array.from(participant.context.classes),
+                    subjects: Array.from(participant.context.subjects),
+                },
+            }));
+            res.json(participants);
+            return;
+        }
+        // Fallback for other roles: same-school users.
+        const users = await prisma.user.findMany({
+            where: {
+                id: { not: userId },
+                schoolId: req.user.schoolId,
+            },
+            select: {
+                id: true,
+                fullName: true,
+                role: true,
+                profile: {
+                    select: {
+                        avatarUrl: true,
+                    },
+                },
+            },
+            orderBy: { fullName: "asc" },
+        });
+        res.json(users.map((user) => ({
+            ...user,
+            profile: mapProfileAvatar(user.profile?.avatarUrl),
+            context: {
+                students: [],
+                classes: [],
+                subjects: [],
+            },
+        })));
+    }
+    catch (error) {
+        console.error("getParticipants error:", error);
+        res.status(500).json({ message: "Failed to fetch participants" });
+    }
+};
 // ── GET Messages in a Conversation ───────────────────
 export const getMessages = async (req, res) => {
     try {
         const userId = req.user.id;
-        const { id: conversationId } = req.params;
+        const conversationId = req.params.id;
         // Verify user belongs to this conversation
         const conversation = await prisma.conversation.findUnique({
             where: { id: conversationId },
@@ -108,7 +409,7 @@ export const getMessages = async (req, res) => {
 export const sendMessage = async (req, res) => {
     try {
         const userId = req.user.id;
-        const { id: conversationId } = req.params;
+        const conversationId = req.params.id;
         const { content } = req.body;
         // Verify user belongs to this conversation
         const conversation = await prisma.conversation.findUnique({
@@ -120,7 +421,7 @@ export const sendMessage = async (req, res) => {
         }
         const message = await prisma.message.create({
             data: {
-                conversationId,
+                conversationId: conversationId,
                 senderId: userId,
                 content,
             },
@@ -149,7 +450,7 @@ export const sendMessage = async (req, res) => {
 export const markMessageRead = async (req, res) => {
     try {
         const userId = req.user.id;
-        const { id: messageId } = req.params;
+        const messageId = req.params.id;
         const message = await prisma.message.findUnique({
             where: { id: messageId },
         });

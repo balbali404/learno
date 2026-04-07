@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Bell, Loader2, Save, User } from 'lucide-react';
 import { ApiError, teacherApi } from '@/lib/api';
 import type { TeacherProfile, TeacherSettings } from '@/lib/api/types';
-import { getStoredToken } from '@/lib/auth/storage';
+import { useStoredAuth } from '@/hooks/useStoredAuth';
 
 function Toggle({
   checked,
@@ -54,7 +54,7 @@ const defaultProfile: TeacherProfile = {
 };
 
 export function SettingsContent() {
-  const token = useMemo(() => getStoredToken(), []);
+  const { token } = useStoredAuth();
   const [profile, setProfile] = useState<TeacherProfile>(defaultProfile);
   const [settings, setSettings] = useState<TeacherSettings>(defaultSettings);
   const [isLoading, setIsLoading] = useState(true);

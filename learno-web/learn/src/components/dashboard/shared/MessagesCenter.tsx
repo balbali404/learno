@@ -86,13 +86,32 @@ const initials = (name: string): string => {
 
 const withFallbackArray = <T,>(value: T[] | undefined | null): T[] => value ?? [];
 
+const dedupeById = <T extends { id: string }>(items: T[]): T[] => {
+  const seen = new Set<string>();
+  const deduped: T[] = [];
+
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index];
+    if (seen.has(item.id)) {
+      continue;
+    }
+
+    seen.add(item.id);
+    deduped.push(item);
+  }
+
+  deduped.reverse();
+  return deduped;
+};
+
 export function MessagesCenter({
   title,
   subtitle,
   expectedPeerRole,
 }: MessagesCenterProps) {
-  const user = useMemo(() => getStoredUser(), []);
-  const token = useMemo(() => getStoredToken(), []);
+  const [token, setToken] = useState<string | null>(null);
+  const [user, setUser] = useState<ReturnType<typeof getStoredUser>>(null);
+  const [authResolved, setAuthResolved] = useState(false);
 
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
   const [participants, setParticipants] = useState<ParticipantItem[]>([]);
@@ -113,6 +132,12 @@ export function MessagesCenter({
   const socketRef = useRef<ReturnType<typeof connectLearnoSocket> | null>(null);
 
   useEffect(() => {
+    setToken(getStoredToken());
+    setUser(getStoredUser());
+    setAuthResolved(true);
+  }, []);
+
+  useEffect(() => {
     selectedConversationIdRef.current = selectedConversationId;
   }, [selectedConversationId]);
 
@@ -127,10 +152,11 @@ export function MessagesCenter({
         const bTime = b.lastMessageAt ? new Date(b.lastMessageAt).getTime() : 0;
         return bTime - aTime;
       });
+      const uniqueSorted = dedupeById(sorted);
 
-      setConversations(sorted);
-      if (!selectedConversationIdRef.current && sorted.length > 0) {
-        setSelectedConversationId(sorted[0].id);
+      setConversations(uniqueSorted);
+      if (!selectedConversationIdRef.current && uniqueSorted.length > 0) {
+        setSelectedConversationId(uniqueSorted[0].id);
       }
     } catch (err) {
       if (err instanceof ApiError) {
@@ -146,7 +172,7 @@ export function MessagesCenter({
   const loadParticipants = useCallback(async () => {
     try {
       const response = await messagesApi.getParticipants();
-      setParticipants(response);
+      setParticipants(dedupeById(response));
     } catch {
       setParticipants([]);
     }
@@ -163,8 +189,9 @@ export function MessagesCenter({
 
       try {
         const response = await messagesApi.getMessages(conversationId);
+        const uniqueMessages = dedupeById(response);
 
-        const unreadIds = response
+        const unreadIds = uniqueMessages
           .filter(
             (message) =>
               message.senderId !== user.id &&
@@ -181,7 +208,7 @@ export function MessagesCenter({
         }
 
         setMessages(
-          response.map((message) =>
+          uniqueMessages.map((message) =>
             unreadIds.includes(message.id)
               ? { ...message, status: 'READ' }
               : message,
@@ -240,8 +267,8 @@ export function MessagesCenter({
     const onDisconnect = () => setSocketConnected(false);
 
     const onNewMessage = (payload: MessageItem) => {
-      setConversations((prev) =>
-        prev.map((conversation) =>
+      setConversations((prev) => {
+        const updated = prev.map((conversation) =>
           conversation.id === payload.conversationId
             ? {
                 ...conversation,
@@ -249,20 +276,17 @@ export function MessagesCenter({
                 lastMessageAt: payload.createdAt,
               }
             : conversation,
-        ),
-      );
+        );
+
+        return dedupeById(updated);
+      });
 
       if (payload.conversationId !== selectedConversationIdRef.current) {
         loadConversations().catch(() => null);
         return;
       }
 
-      setMessages((prev) => {
-        if (prev.some((item) => item.id === payload.id)) {
-          return prev;
-        }
-        return [...prev, payload];
-      });
+      setMessages((prev) => dedupeById([...prev, payload]));
 
       if (payload.senderId !== user?.id) {
         messagesApi
@@ -369,7 +393,7 @@ export function MessagesCenter({
         selectedConversationId,
         messageText.trim(),
       );
-      setMessages((prev) => [...prev, sent]);
+      setMessages((prev) => dedupeById([...prev, sent]));
       setMessageText('');
       loadConversations().catch(() => null);
     } catch (err) {
@@ -383,11 +407,26 @@ export function MessagesCenter({
     }
   };
 
-  const selectedConversation = conversations.find(
+  const uniqueConversations = useMemo(
+    () => dedupeById(conversations),
+    [conversations],
+  );
+
+  const uniqueParticipants = useMemo(
+    () => dedupeById(participants),
+    [participants],
+  );
+
+  const uniqueMessages = useMemo(
+    () => dedupeById(messages),
+    [messages],
+  );
+
+  const selectedConversation = uniqueConversations.find(
     (conversation) => conversation.id === selectedConversationId,
   );
 
-  const filteredConversations = conversations.filter((conversation) => {
+  const filteredConversations = uniqueConversations.filter((conversation) => {
     if (!search.trim()) {
       return true;
     }
@@ -399,7 +438,7 @@ export function MessagesCenter({
     );
   });
 
-  const filteredParticipants = participants
+  const filteredParticipants = uniqueParticipants
     .filter((participant) => participant.role === expectedPeerRole)
     .filter((participant) => {
       if (!participantSearch.trim()) {
@@ -419,6 +458,15 @@ export function MessagesCenter({
           .includes(term)
       );
     });
+
+  if (!authResolved) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-6">
+        <h2 className="text-xl font-semibold text-slate-800">{title}</h2>
+        <p className="mt-2 text-sm text-slate-500">Loading messages...</p>
+      </div>
+    );
+  }
 
   if (!token || !user) {
     return (
@@ -615,13 +663,13 @@ export function MessagesCenter({
                   </div>
                 ) : null}
 
-                {!isLoadingMessages && messages.length === 0 ? (
+                {!isLoadingMessages && uniqueMessages.length === 0 ? (
                   <div className="rounded-lg border border-dashed border-gray-300 px-4 py-6 text-center text-sm text-gray-500">
                     This conversation has no messages yet.
                   </div>
                 ) : null}
 
-                {messages.map((message) => {
+                {uniqueMessages.map((message) => {
                   const ownMessage = message.senderId === user.id;
 
                   return (

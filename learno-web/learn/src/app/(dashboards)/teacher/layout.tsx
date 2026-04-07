@@ -1,4 +1,5 @@
 import { TeacherShell } from '@/components/dashboard/teacher/TeacherShell';
+import { RoleProtected } from '@/components/auth/RoleProtected';
 
 export const metadata = {
   title: 'Teacher Dashboard – Learno',
@@ -6,5 +7,9 @@ export const metadata = {
 };
 
 export default function TeacherLayout({ children }: { children: React.ReactNode }) {
-  return <TeacherShell>{children}</TeacherShell>;
+  return (
+    <RoleProtected allowedRoles={['TEACHER']}>
+      <TeacherShell>{children}</TeacherShell>
+    </RoleProtected>
+  );
 }

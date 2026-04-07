@@ -1,18 +1,27 @@
 'use client';
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle, Wind, Sun, Thermometer, Clock, CheckCircle, RefreshCw } from "lucide-react";
+import { adminApi } from "@/lib/api/admin";
+import { ApiError } from "@/lib/api/http";
 
-const allAlerts = [
-  { id: 1, icon: AlertTriangle, iconBg: "#FFF1F2", iconColor: "#F43F5E", badge: { bg: "#FFF1F2", color: "#E11D48", label: "Urgent" }, title: "Sustained disengagement", desc: "Class 5A — English. Engagement dropped below 50% for 20 min.", time: "28 min ago", priority: "high", status: "open", room: "Room 5A" },
-  { id: 2, icon: Thermometer, iconBg: "#FEF3C7", iconColor: "#F59E0B", badge: { bg: "#FEF3C7", color: "#D97706", label: "Temperature" }, title: "High temperature detected", desc: "Room 3B — Temperature at 26°C. Above comfort range.", time: "3 min ago", priority: "medium", status: "open", room: "Room 3B" },
-  { id: 3, icon: Wind, iconBg: "#EFF6FF", iconColor: "#3B82F6", badge: { bg: "#EFF6FF", color: "#2563EB", label: "CO₂ Alert" }, title: "High CO₂ levels", desc: "Room 12 — CO₂ at 620ppm. Consider ventilation.", time: "9 min ago", priority: "medium", status: "open", room: "Room 12" },
-  { id: 4, icon: Thermometer, iconBg: "#DBEAFE", iconColor: "#3B82F6", badge: { bg: "#DBEAFE", color: "#1D4ED8", label: "Temperature" }, title: "Low temperature detected", desc: "Hallway B — Temperature at 17°C. Below comfort range.", time: "15 min ago", priority: "low", status: "open", room: "Hallway B" },
-  { id: 5, icon: Sun, iconBg: "#FEFCE8", iconColor: "#EAB308", badge: { bg: "#FEFCE8", color: "#CA8A04", label: "Lighting" }, title: "Insufficient lighting", desc: "Room 7A — Light below 60%. May affect student reading.", time: "22 min ago", priority: "low", status: "open", room: "Room 7A" },
-  { id: 6, icon: Thermometer, iconBg: "#FEF3C7", iconColor: "#F59E0B", badge: { bg: "#FEF3C7", color: "#D97706", label: "Temperature" }, title: "Temperature normalized — Room 2C", desc: "HVAC adjusted. Temperature stabilized at 21°C.", time: "1 hr ago", priority: "medium", status: "resolved", room: "Room 2C" },
-  { id: 7, icon: Wind, iconBg: "#EFF6FF", iconColor: "#3B82F6", badge: { bg: "#EFF6FF", color: "#2563EB", label: "CO₂ Alert" }, title: "CO₂ normalized — Room 8", desc: "Ventilation resolved the issue. CO₂ back to 430ppm.", time: "2 hrs ago", priority: "low", status: "resolved", room: "Room 8" },
-  { id: 8, icon: Thermometer, iconBg: "#DBEAFE", iconColor: "#3B82F6", badge: { bg: "#DBEAFE", color: "#1D4ED8", label: "Temperature" }, title: "Temperature controlled — Gymnasium", desc: "Heating system adjusted. Temperature back to 20°C.", time: "3 hrs ago", priority: "low", status: "resolved", room: "Gymnasium" },
-];
+type AlertRow = {
+  id: string;
+  title: string;
+  desc: string;
+  type: string;
+  room: string;
+  time: string;
+  priority: "high" | "medium" | "low";
+  status: "open" | "resolved";
+};
+
+const emptyStats = {
+  totalAlerts: 0,
+  open: 0,
+  resolved: 0,
+  avgResponseMin: 0,
+};
 
 const priorityBorderColor: Record<string, string> = {
   high: "#FCA5A5",
@@ -22,16 +31,92 @@ const priorityBorderColor: Record<string, string> = {
 
 const tabs = ["All", "Open", "Resolved"];
 const filters = ["All Priority", "Urgent", "Medium", "Low"];
+const PAGE_SIZE = 10;
 
 export function AlertsPage() {
   const [activeTab, setActiveTab] = useState("All");
   const [activeFilter, setActiveFilter] = useState("All Priority");
-  const [resolvedIds, setResolvedIds] = useState<number[]>([]);
+  const [alerts, setAlerts] = useState<AlertRow[]>([]);
+  const [stats, setStats] = useState(emptyStats);
+  const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
 
-  const resolve = (id: number) => setResolvedIds((prev) => [...prev, id]);
+  const load = async () => {
+    try {
+      const response = await adminApi.getAlerts();
+      setAlerts(response.alerts);
+      setStats(response.stats);
+      setError(null);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError("Failed to load alerts.");
+      }
+    }
+  };
 
-  const filtered = allAlerts.filter((a) => {
-    const isResolved = resolvedIds.includes(a.id) || a.status === "resolved";
+  useEffect(() => {
+    load().catch(() => null);
+  }, []);
+
+  const resolve = async (id: string) => {
+    try {
+      await adminApi.resolveAlert(id);
+      await load();
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError("Failed to resolve alert.");
+      }
+    }
+  };
+
+  const alertVisuals = (type: string) => {
+    const normalized = type.toLowerCase();
+    if (normalized.includes("engagement") || normalized.includes("attention")) {
+      return {
+        icon: AlertTriangle,
+        iconBg: "#FFF1F2",
+        iconColor: "#F43F5E",
+        badge: { bg: "#FFF1F2", color: "#E11D48", label: "Urgent" },
+      };
+    }
+    if (normalized.includes("temp")) {
+      return {
+        icon: Thermometer,
+        iconBg: "#FEF3C7",
+        iconColor: "#F59E0B",
+        badge: { bg: "#FEF3C7", color: "#D97706", label: "Temperature" },
+      };
+    }
+    if (normalized.includes("co2")) {
+      return {
+        icon: Wind,
+        iconBg: "#EFF6FF",
+        iconColor: "#3B82F6",
+        badge: { bg: "#EFF6FF", color: "#2563EB", label: "CO₂ Alert" },
+      };
+    }
+    if (normalized.includes("light")) {
+      return {
+        icon: Sun,
+        iconBg: "#FEFCE8",
+        iconColor: "#EAB308",
+        badge: { bg: "#FEFCE8", color: "#CA8A04", label: "Lighting" },
+      };
+    }
+    return {
+      icon: AlertTriangle,
+      iconBg: "#EEF2FF",
+      iconColor: "#4F46E5",
+      badge: { bg: "#EEF2FF", color: "#4338CA", label: "System" },
+    };
+  };
+
+  const filtered = alerts.filter((a) => {
+    const isResolved = a.status === "resolved";
     const matchTab =
       activeTab === "All" ||
       (activeTab === "Open" && !isResolved) ||
@@ -44,17 +129,25 @@ export function AlertsPage() {
     return matchTab && matchPriority;
   });
 
-  const openCount = allAlerts.filter((a) => !resolvedIds.includes(a.id) && a.status !== "resolved").length;
+  const openCount = stats.open;
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pagedAlerts = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  useEffect(() => {
+    setPage(1);
+  }, [activeTab, activeFilter]);
 
   return (
     <div className="space-y-5">
       {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { label: "Total Alerts", value: allAlerts.length.toString(), sub: "All time today", color: "#6366F1", bg: "#EEF0FD" },
+          { label: "Total Alerts", value: stats.totalAlerts.toString(), sub: "All time today", color: "#6366F1", bg: "#EEF0FD" },
           { label: "Open", value: openCount.toString(), sub: "Require action", color: "#F43F5E", bg: "#FFF1F2" },
-          { label: "Resolved", value: (allAlerts.length - openCount).toString(), sub: "Handled today", color: "#16A34A", bg: "#F0FDF4" },
-          { label: "Avg. Response", value: "8 min", sub: "Resolution time", color: "#F59E0B", bg: "#FFFBEB" },
+          { label: "Resolved", value: stats.resolved.toString(), sub: "Handled today", color: "#16A34A", bg: "#F0FDF4" },
+          { label: "Avg. Response", value: `${stats.avgResponseMin} min`, sub: "Resolution time", color: "#F59E0B", bg: "#FFFBEB" },
         ].map((s) => (
           <div key={s.label} className="bg-white rounded-2xl p-5" style={{ border: "1px solid #ECEEF4" }}>
             <div className="w-9 h-9 rounded-xl flex items-center justify-center mb-3" style={{ background: s.bg }}>
@@ -66,6 +159,12 @@ export function AlertsPage() {
           </div>
         ))}
       </div>
+
+      {error ? (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </div>
+      ) : null}
 
       {/* Alert list */}
       <div className="bg-white rounded-2xl overflow-hidden" style={{ border: "1px solid #ECEEF4" }}>
@@ -107,7 +206,7 @@ export function AlertsPage() {
                 </button>
               ))}
             </div>
-            <button className="flex items-center gap-1.5 text-slate-400 hover:text-slate-600 cursor-pointer px-3 py-1.5 rounded-lg hover:bg-slate-50" style={{ fontSize: "12px" }}>
+            <button className="flex items-center gap-1.5 text-slate-400 hover:text-slate-600 cursor-pointer px-3 py-1.5 rounded-lg hover:bg-slate-50" style={{ fontSize: "12px" }} onClick={() => load().catch(() => null)}>
               <RefreshCw style={{ width: "13px", height: "13px" }} />
               Refresh
             </button>
@@ -122,9 +221,10 @@ export function AlertsPage() {
               <p className="text-slate-400" style={{ fontSize: "14px" }}>No alerts in this category</p>
             </div>
           )}
-          {filtered.map((alert) => {
-            const Icon = alert.icon;
-            const isResolved = resolvedIds.includes(alert.id) || alert.status === "resolved";
+          {pagedAlerts.map((alert) => {
+            const isResolved = alert.status === "resolved";
+            const visual = alertVisuals(alert.type);
+            const Icon = visual.icon;
             return (
               <div
                 key={alert.id}
@@ -133,14 +233,14 @@ export function AlertsPage() {
               >
                 <div
                   className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5"
-                  style={{ background: isResolved ? "#F8FAFC" : alert.iconBg }}
+                  style={{ background: isResolved ? "#F8FAFC" : visual.iconBg }}
                 >
-                  <Icon style={{ width: "16px", height: "16px", color: isResolved ? "#94A3B8" : alert.iconColor }} />
+                  <Icon style={{ width: "16px", height: "16px", color: isResolved ? "#94A3B8" : visual.iconColor }} />
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1">
-                    <span className="rounded-full px-2 py-0.5" style={{ fontSize: "11px", fontWeight: 600, background: alert.badge.bg, color: alert.badge.color }}>
-                      {alert.badge.label}
+                    <span className="rounded-full px-2 py-0.5" style={{ fontSize: "11px", fontWeight: 600, background: visual.badge.bg, color: visual.badge.color }}>
+                      {visual.badge.label}
                     </span>
                     <span className="text-slate-300" style={{ fontSize: "12px" }}>·</span>
                     <span className="text-slate-400" style={{ fontSize: "12px" }}>{alert.room}</span>
@@ -180,6 +280,53 @@ export function AlertsPage() {
             );
           })}
         </div>
+
+        {filtered.length > PAGE_SIZE ? (
+          <div className="px-6 py-3 flex items-center justify-between" style={{ borderTop: "1px solid #ECEEF4", background: "#FAFBFC" }}>
+            <p className="text-slate-400" style={{ fontSize: "12px" }}>
+              Showing {(currentPage - 1) * PAGE_SIZE + 1}-{Math.min(currentPage * PAGE_SIZE, filtered.length)} of {filtered.length}
+            </p>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={currentPage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="rounded-lg px-2.5 py-1 text-xs font-semibold border border-slate-200 bg-white text-slate-600 disabled:opacity-50"
+              >
+                Prev
+              </button>
+
+              {Array.from({ length: totalPages }).slice(0, 7).map((_, index) => {
+                const pageNumber = index + 1;
+                return (
+                  <button
+                    key={pageNumber}
+                    type="button"
+                    onClick={() => setPage(pageNumber)}
+                    className="rounded-lg px-2.5 py-1 text-xs font-semibold border"
+                    style={{
+                      borderColor: currentPage === pageNumber ? "#BFDBFE" : "#E2E8F0",
+                      background: currentPage === pageNumber ? "#EFF6FF" : "#fff",
+                      color: currentPage === pageNumber ? "#1D4ED8" : "#475569",
+                    }}
+                  >
+                    {pageNumber}
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                disabled={currentPage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="rounded-lg px-2.5 py-1 text-xs font-semibold border border-slate-200 bg-white text-slate-600 disabled:opacity-50"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );

@@ -16,7 +16,7 @@ import {
 import { FASTAPI_WS_BASE_URL } from '@/lib/config';
 import { ApiError, learnoApi, studentApi, teacherApi } from '@/lib/api';
 import type { LearnoSession, LessonItem, TeacherDashboard, TimetableEntry } from '@/lib/api/types';
-import { getStoredToken, getStoredUser } from '@/lib/auth/storage';
+import { useStoredAuth } from '@/hooks/useStoredAuth';
 import { connectLearnoSocket } from '@/lib/realtime/socket';
 
 type ConnectionState = 'connected' | 'connecting' | 'disconnected';
@@ -97,8 +97,7 @@ const randomId = () =>
 const defaultErrorMessage = 'Something went wrong while loading dashboard data.';
 
 export function DashboardOverview() {
-  const user = useMemo(() => getStoredUser(), []);
-  const token = useMemo(() => getStoredToken(), []);
+  const { token, user } = useStoredAuth();
 
   const [dashboard, setDashboard] = useState<TeacherDashboard>(emptyDashboard);
   const [timetable, setTimetable] = useState<TimetableEntry[]>([]);

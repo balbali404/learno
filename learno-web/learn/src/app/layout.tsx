@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { RealtimeDashboardProvider } from '@/components/dashboard/shared/RealtimeDashboardProvider';
 
 export const metadata: Metadata = {
   title: "Learno Teacher Dashboard",
@@ -14,7 +15,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="h-full antialiased">
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full">
+        <RealtimeDashboardProvider>{children}</RealtimeDashboardProvider>
+      </body>
     </html>
   );
 }

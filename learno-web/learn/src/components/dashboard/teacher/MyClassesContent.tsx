@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Clock3, Loader2, Users } from 'lucide-react';
 import { ApiError, teacherApi } from '@/lib/api';
 import type { TeacherClassSummary } from '@/lib/api/types';
-import { getStoredToken } from '@/lib/auth/storage';
+import { useStoredAuth } from '@/hooks/useStoredAuth';
 
 const formatTime = (isoDate: string): string => {
   try {
@@ -29,7 +29,7 @@ const formatSchedule = (
 };
 
 export function MyClassesContent() {
-  const token = useMemo(() => getStoredToken(), []);
+  const { token } = useStoredAuth();
   const [classes, setClasses] = useState<TeacherClassSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

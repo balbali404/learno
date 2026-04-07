@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle, Download, Eye, FileText, Loader2, RotateCcw } from 'lucide-react';
 import { ApiError, learnoApi, studentApi } from '@/lib/api';
 import type { LessonItem } from '@/lib/api/types';
-import { getStoredToken } from '@/lib/auth/storage';
+import { useStoredAuth } from '@/hooks/useStoredAuth';
 
 const badgeByStatus: Record<string, string> = {
   APPROVED: 'bg-green-50 text-green-700 border-green-100',
@@ -30,7 +30,7 @@ const formatDate = (isoDate?: string): string => {
 const toSafeNumber = (value: number | undefined | null): number => value ?? 0;
 
 export function ReportsContent() {
-  const token = useMemo(() => getStoredToken(), []);
+  const { token } = useStoredAuth();
   const [lessons, setLessons] = useState<LessonItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isMutating, setIsMutating] = useState(false);

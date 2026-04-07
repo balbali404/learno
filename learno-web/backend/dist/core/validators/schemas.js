@@ -3,7 +3,6 @@ import { z } from "zod";
 export const LoginSchema = z.object({
     email: z.string().email("Invalid email address"),
     password: z.string().min(1, "Password is required"),
-    role: z.enum(["SUPER_ADMIN", "SCHOOL_ADMIN", "TEACHER", "STUDENT", "GUARDIAN"]),
 });
 export const RegisterGuardianSchema = z.object({
     fullName: z.string().min(2, "Full name must be at least 2 characters"),
@@ -31,27 +30,16 @@ export const UpdateSchoolSchema = z.object({
     name: z.string().min(2, "School name must be at least 2 characters"),
 });
 // ── User creation schemas ───────────────────────────
+// For school admin creating teachers/co-admins (password auto-generated)
 export const CreateUserSchema = z.object({
     fullName: z.string().min(2, "Full name must be at least 2 characters"),
     email: z.string().email("Invalid email address"),
-    password: z
-        .string()
-        .min(8, "Password must be at least 8 characters")
-        .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
-        .regex(/[0-9]/, "Password must contain at least one number")
-        .regex(/[^A-Za-z0-9]/, "Password must contain at least one special character"),
 });
+// For teacher creating student (password auto-generated)
 export const CreateStudentSchema = z.object({
     fullName: z.string().min(2, "Full name must be at least 2 characters"),
     email: z.string().email("Invalid email address"),
-    password: z
-        .string()
-        .min(8, "Password must be at least 8 characters")
-        .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
-        .regex(/[0-9]/, "Password must contain at least one number")
-        .regex(/[^A-Za-z0-9]/, "Password must contain at least one special character"),
-    age: z.number().int().min(3, "Age must be at least 3").max(25, "Age must be at most 25"),
-    schoolId: z.string().min(1, "School ID is required"),
+    dateOfBirth: z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
     classId: z.string().min(1, "Class ID is required"),
 });
 export const EnrollmentActionSchema = z.object({
@@ -88,4 +76,12 @@ export const UpdateNotificationPrefsSchema = z.object({
     sessionSummaries: z.boolean().optional(),
     weeklyReports: z.boolean().optional(),
     soundAlerts: z.boolean().optional(),
+});
+// ── Profile schemas ─────────────────────────────────
+export const UpdateProfileSchema = z.object({
+    fullName: z.string().min(2, "Full name must be at least 2 characters").optional(),
+    dateOfBirth: z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).optional().nullable(),
+    avatarUrl: z.string().url("Invalid URL").optional().nullable(),
+    phone: z.string().optional().nullable(),
+    bio: z.string().max(500, "Bio must be at most 500 characters").optional().nullable(),
 });

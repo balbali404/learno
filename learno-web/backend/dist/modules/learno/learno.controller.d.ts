@@ -1,0 +1,11 @@
+import { Request, Response } from "express";
+export declare const handleWebhook: (req: Request, res: Response) => Promise<void>;
+export declare const startSession: (req: Request, res: Response) => Promise<void>;
+export declare const stopSession: (req: Request, res: Response) => Promise<void>;
+export declare const getSessions: (req: Request, res: Response) => Promise<void>;
+export declare const getSessionDetail: (req: Request, res: Response) => Promise<void>;
+export declare const getSessionAlerts: (req: Request, res: Response) => Promise<void>;
+export declare const getTeacherLessons: (req: Request, res: Response) => Promise<void>;
+export declare const approveLesson: (req: Request, res: Response) => Promise<void>;
+export declare const serveLessonPdf: (req: Request, res: Response) => Promise<void>;
+export declare const getTeacherTimetableForToday: (req: Request, res: Response) => Promise<void>;

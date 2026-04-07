@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Study Focus Tracker | MediaPipe AI</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="background-animation"></div>
+    
+    <div class="app-container">
+        <header>
+            <h1>Study Focus Tracker</h1>
+            <p>AI-powered concentration analysis</p>
+        </header>
+
+        <main>
+            <div class="video-section">
+                <div class="video-wrapper">
+                    <video id="webcam" autoplay playsinline></video>
+                    <canvas id="output_canvas"></canvas>
+                    <div id="status-overlay" class="status-overlay">Camera Off</div>
+                    <div id="loading" class="loading hidden">
+                        <div class="spinner"></div>
+                        <span>Loading AI Model...</span>
+                    </div>
+                </div>
+
+                <div class="controls">
+                    <button id="start-btn" class="btn primary">
+                        <span class="icon">▶</span> Start Tracking
+                    </button>
+                    <button id="stop-btn" class="btn secondary" disabled>
+                        <span class="icon">■</span> Stop
+                    </button>
+                </div>
+            </div>
+
+            <div class="stats-section">
+                <h2>Session Stats</h2>
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-label">Total Time</div>
+                        <div class="stat-value" id="total-time">00:00</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label" id="focus-label">Focus State</div>
+                        <div class="stat-value state-unknown" id="focus-state">--</div>
+                    </div>
+                    <div class="stat-card highlight">
+                        <div class="stat-label">Concentration Score</div>
+                        <div class="stat-value" id="focus-score">0%</div>
+                    </div>
+                </div>
+            </div>
+        </main>
+        
+        <footer>
+            <p>Uses on-device ML. Your video never leaves your device.</p>
+        </footer>
+    </div>
+
+    <!-- Results Modal -->
+    <div id="results-modal" class="modal hidden">
+        <div class="modal-content">
+            <h2>Session Analysis</h2>
+            <div class="modal-stats">
+                <div class="stat-row">
+                    <span>Total Time:</span>
+                    <strong id="modal-total-time">00:00</strong>
+                </div>
+                <div class="stat-row">
+                    <span>Focused Time:</span>
+                    <strong id="modal-focused-time">00:00</strong>
+                </div>
+                <div class="stat-row highlight-row">
+                    <span>Final Score:</span>
+                    <strong id="modal-score">0%</strong>
+                </div>
+            </div>
+            <p id="modal-feedback" class="feedback-text">Great job staying focused!</p>
+            <button id="close-modal-btn" class="btn primary">Done</button>
+        </div>
+    </div>
+
+    <!-- MediaPipe Tasks Vision -->
+    <script type="module" src="script.js"></script>
+</body>
+</html>

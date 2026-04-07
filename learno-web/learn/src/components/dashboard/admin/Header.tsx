@@ -1,7 +1,9 @@
 'use client';
 
 import Image from 'next/image';
-import { Bell, ChevronDown } from 'lucide-react';
+import { useRealtimeDashboard } from '@/components/dashboard/shared/RealtimeDashboardProvider';
+import { NotificationBell } from '@/components/dashboard/shared/NotificationBell';
+import { formatBadgeCount } from '@/lib/dashboard/format';
 
 interface HeaderProps {
   title: string;
@@ -9,6 +11,8 @@ interface HeaderProps {
 }
 
 export function Header({ title, subtitle }: HeaderProps) {
+  const { adminStats } = useRealtimeDashboard();
+
   return (
     <header
       className="bg-white px-7 py-4 flex items-center justify-between sticky top-0 z-10"
@@ -26,19 +30,38 @@ export function Header({ title, subtitle }: HeaderProps) {
       </div>
 
       <div className="flex items-center gap-3">
-        <button
-          className="relative w-9 h-9 rounded-xl flex items-center justify-center hover:bg-slate-50 transition-colors cursor-pointer"
-          style={{ border: '1px solid #ECEEF4', background: '#FAFBFC' }}
-        >
-          <Bell className="text-slate-500" style={{ width: '17px', height: '17px' }} />
-          <span className="absolute -top-1 -right-1 w-4 h-4 bg-amber-400 rounded-full flex items-center justify-center">
-            <span className="text-white" style={{ fontSize: '9px', fontWeight: 700 }}>
-              5
-            </span>
+        <div className="hidden lg:flex items-center gap-2">
+          <span
+            className="rounded-full px-2.5 py-1"
+            style={{
+              fontSize: '11px',
+              fontWeight: 600,
+              background: '#FFF1F2',
+              color: '#E11D48',
+              border: '1px solid #FECDD3',
+            }}
+          >
+            Open Alerts {formatBadgeCount(adminStats.alertsCount)}
           </span>
-        </button>
+          <span
+            className="rounded-full px-2.5 py-1"
+            style={{
+              fontSize: '11px',
+              fontWeight: 600,
+              background: '#EFF6FF',
+              color: '#1D4ED8',
+              border: '1px solid #BFDBFE',
+            }}
+          >
+            Flagged {formatBadgeCount(adminStats.flaggedStudents)}
+          </span>
+        </div>
 
-        <button className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer">
+        <NotificationBell
+          buttonClassName="relative w-9 h-9 rounded-xl flex items-center justify-center hover:bg-slate-50 transition-colors"
+        />
+
+        <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl">
           <div className="w-8 h-8 rounded-full overflow-hidden">
             <Image
               src="/admin/sarah-admin.svg"
@@ -56,8 +79,7 @@ export function Header({ title, subtitle }: HeaderProps) {
               Administrator
             </p>
           </div>
-          <ChevronDown className="text-slate-400" style={{ width: '14px', height: '14px' }} />
-        </button>
+        </div>
       </div>
     </header>
   );

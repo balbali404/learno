@@ -1,20 +1,30 @@
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
-  ArrowLeft, Brain, Target, BookOpen, Clock, Star,
+  ArrowLeft, Brain, BookOpen, Clock, Star,
   ChevronRight, Play, CheckCircle2, Circle,
   Sparkles, Volume2, VolumeX, Maximize2, Minimize2,
-  Zap, FileText
+  Zap, FileText, Lock
 } from "lucide-react";
-import { Lesson, Chapter, LessonBlock } from "../data/lessonsData";
+import type { Lesson, Chapter, LessonBlock } from "../data/lessonsData";
 import { AttentionTracker } from "./AttentionTracker";
+import { studentApi } from "@/lib/api";
+import { toast } from "sonner";
 
 interface LessonDetailProps {
   lesson: Lesson;
   onBack: () => void;
+  chapterRewards?: Record<string, number>;
+  onProgressSaved?: () => void;
 }
 
-function BlockRenderer({ block }: { block: LessonBlock }) {
+function BlockRenderer({
+  block,
+  focusMode = false,
+}: {
+  block: LessonBlock;
+  focusMode?: boolean;
+}) {
   const diagramColors: Record<string, { bg: string; accent: string; connector: string }> = {
     teal: { bg: "bg-teal-50 border-teal-200", accent: "bg-teal-500 text-white", connector: "bg-teal-200" },
     blue: { bg: "bg-sky-50 border-sky-200", accent: "bg-sky-500 text-white", connector: "bg-sky-200" },
@@ -39,19 +49,19 @@ function BlockRenderer({ block }: { block: LessonBlock }) {
   switch (block.type) {
     case "heading":
       return (
-        <h3 className="text-xl font-semibold text-gray-900 mt-6 mb-3 flex items-center gap-2">
-          <span className="w-0.5 h-5 rounded-full bg-blue-500 inline-block shrink-0" />
+        <h3 className={`text-xl font-semibold mt-6 mb-3 flex items-center gap-2 ${focusMode ? "text-white" : "text-gray-900"}`}>
+          <span className={`w-0.5 h-5 rounded-full inline-block shrink-0 ${focusMode ? "bg-sky-300" : "bg-blue-500"}`} />
           {block.text}
         </h3>
       );
     case "paragraph":
-      return <p className="text-sm text-gray-600 leading-relaxed my-3">{block.text}</p>;
+      return <p className={`text-sm leading-relaxed my-3 ${focusMode ? "text-slate-100" : "text-gray-600"}`}>{block.text}</p>;
     case "list":
       return (
         <ul className="my-4 space-y-2">
           {block.items.map((item, i) => (
-            <li key={i} className="flex items-start gap-3 text-sm text-gray-600">
-              <span className="mt-2 w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
+            <li key={i} className={`flex items-start gap-3 text-sm ${focusMode ? "text-slate-100" : "text-gray-600"}`}>
+              <span className={`mt-2 w-1.5 h-1.5 rounded-full shrink-0 ${focusMode ? "bg-sky-300" : "bg-blue-400"}`} />
               {item}
             </li>
           ))}
@@ -60,25 +70,27 @@ function BlockRenderer({ block }: { block: LessonBlock }) {
     case "callout": {
       const c = calloutColors[block.color] || calloutColors.sky;
       return (
-        <div className={`${c.bg} border-l-4 ${c.border} rounded-r-2xl p-4 my-4 flex items-start gap-3`}>
+        <div
+          className={`${focusMode ? "bg-slate-800/80" : c.bg} border-l-4 ${c.border} rounded-r-2xl p-4 my-4 flex items-start gap-3`}
+        >
           <span className="text-2xl">{block.icon}</span>
           <div>
-            <p className={`text-sm font-black ${c.title} mb-1`}>{block.title}</p>
-            <p className={`text-sm font-semibold ${c.text}`}>{block.text}</p>
+            <p className={`text-sm font-black mb-1 ${focusMode ? "text-white" : c.title}`}>{block.title}</p>
+            <p className={`text-sm font-semibold ${focusMode ? "text-slate-100" : c.text}`}>{block.text}</p>
           </div>
         </div>
       );
     }
     case "keyterm":
       return (
-        <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 my-3">
+        <div className={`${focusMode ? "bg-slate-800 border-slate-600" : "bg-gray-50 border-gray-200"} border rounded-xl p-4 my-3`}>
           <div className="flex items-start gap-3">
-            <div className="p-1.5 bg-blue-50 rounded-lg shrink-0 mt-0.5">
-              <BookOpen size={13} className="text-blue-600" strokeWidth={2} />
+            <div className={`p-1.5 rounded-lg shrink-0 mt-0.5 ${focusMode ? "bg-sky-500/20" : "bg-blue-50"}`}>
+              <BookOpen size={13} className={focusMode ? "text-sky-300" : "text-blue-600"} strokeWidth={2} />
             </div>
             <div>
-              <span className="text-sm font-semibold text-gray-800">{block.term}</span>
-              <p className="text-sm text-gray-500 mt-0.5">{block.definition}</p>
+              <span className={`text-sm font-semibold ${focusMode ? "text-white" : "text-gray-800"}`}>{block.term}</span>
+              <p className={`text-sm mt-0.5 ${focusMode ? "text-slate-100" : "text-gray-500"}`}>{block.definition}</p>
             </div>
           </div>
         </div>
@@ -108,7 +120,12 @@ function BlockRenderer({ block }: { block: LessonBlock }) {
   }
 }
 
-export function LessonDetail({ lesson, onBack }: LessonDetailProps) {
+export function LessonDetail({
+  lesson,
+  onBack,
+  chapterRewards,
+  onProgressSaved,
+}: LessonDetailProps) {
   const [activeChapter, setActiveChapter] = useState(0);
   const [focusMode, setFocusMode] = useState(false);
   const [showAttentionSetup, setShowAttentionSetup] = useState(false);
@@ -117,21 +134,113 @@ export function LessonDetail({ lesson, onBack }: LessonDetailProps) {
   const [readTime, setReadTime] = useState(0);
   const [fullContent, setFullContent] = useState(false);
   const [showCameraPrompt, setShowCameraPrompt] = useState(true);
+  const [isSavingChapter, setIsSavingChapter] = useState(false);
+  const [lessonProgress, setLessonProgress] = useState(lesson.progress);
+  const [sessionXP, setSessionXP] = useState(0);
+  const [chapterElapsedById, setChapterElapsedById] = useState<Record<string, number>>(() =>
+    Object.fromEntries(lesson.chapters.map((chapterItem) => [chapterItem.id, 0])),
+  );
+  const [completedChapterIds, setCompletedChapterIds] = useState<string[]>(
+    lesson.chapters.filter((chapterItem) => chapterItem.completed).map((chapterItem) => chapterItem.id),
+  );
   const contentRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const chapter: Chapter = lesson.chapters[activeChapter];
-  const completedCount = lesson.chapters.filter((c) => c.completed).length;
+  const completedCount = completedChapterIds.length;
+  const chapterCompleted = completedChapterIds.includes(chapter.id);
+  const isChapterUnlocked = (index: number) => {
+    if (index <= 0) return true;
+    return lesson.chapters
+      .slice(0, index)
+      .every((chapterItem) => completedChapterIds.includes(chapterItem.id));
+  };
+  const fallbackChapterXP = Math.max(
+    5,
+    Math.round((lesson.xp || 100) / Math.max(1, lesson.chapters.length)),
+  );
+  const chapterXP = chapterRewards?.[chapter.id] ?? fallbackChapterXP;
+  const computedProgress =
+    lesson.chapters.length > 0
+      ? Math.round((completedCount / lesson.chapters.length) * 100)
+      : 0;
+  const progressDisplay = Math.max(lessonProgress, computedProgress);
+  const chapterElapsedSec = chapterElapsedById[chapter.id] ?? 0;
+  const requiredChapterSeconds = Math.max(60, Math.round(chapter.duration * 60));
+  const chapterRemainingSec = Math.max(0, requiredChapterSeconds - chapterElapsedSec);
+  const chapterReadyForXP = chapterRemainingSec <= 0;
 
   useEffect(() => {
-    timerRef.current = setInterval(() => setReadTime((t) => t + 1), 1000);
+    setLessonProgress(lesson.progress);
+    setCompletedChapterIds(
+      lesson.chapters.filter((chapterItem) => chapterItem.completed).map((chapterItem) => chapterItem.id),
+    );
+    setSessionXP(0);
+    setReadTime(0);
+    setActiveChapter(0);
+    setChapterElapsedById(
+      Object.fromEntries(lesson.chapters.map((chapterItem) => [chapterItem.id, 0])),
+    );
+  }, [lesson]);
+
+  useEffect(() => {
+    const activeChapterId = chapter.id;
+
+    timerRef.current = setInterval(() => {
+      setReadTime((t) => t + 1);
+      setChapterElapsedById((current) => ({
+        ...current,
+        [activeChapterId]: (current[activeChapterId] ?? 0) + 1,
+      }));
+    }, 1000);
+
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
-  }, []);
+  }, [chapter.id]);
 
   useEffect(() => {
     contentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
     setFullContent(false);
   }, [activeChapter]);
+
+  const handleCompleteChapter = async () => {
+    if (chapterCompleted || isSavingChapter) {
+      return;
+    }
+
+    if (!chapterReadyForXP) {
+      toast.warning(`Keep reading this chapter for ${formatReadTime(chapterRemainingSec)} to unlock XP.`);
+      return;
+    }
+
+    setIsSavingChapter(true);
+    try {
+      const durationMin = Math.max(1, Math.round(chapterElapsedSec / 60));
+      const response = await studentApi.completeChapter({
+        chapterId: chapter.id,
+        timeSpentMin: durationMin,
+      });
+
+      setCompletedChapterIds((current) =>
+        current.includes(chapter.id) ? current : [...current, chapter.id],
+      );
+      setLessonProgress(response.progressPercent ?? computedProgress);
+
+      if (response.xpEarned > 0) {
+        setSessionXP((value) => value + response.xpEarned);
+        toast.success(`+${response.xpEarned} XP earned`);
+      }
+
+      if (response.lessonCompleted) {
+        toast.success("Lesson completed. Great work!");
+      }
+
+      onProgressSaved?.();
+    } catch {
+      toast.error("Could not save chapter completion.");
+    } finally {
+      setIsSavingChapter(false);
+    }
+  };
 
   const formatReadTime = (sec: number) =>
     sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${sec % 60}s`;
@@ -241,12 +350,12 @@ export function LessonDetail({ lesson, onBack }: LessonDetailProps) {
             <div className="mt-3">
               <div className="flex justify-between mb-1.5">
                 <span className={`text-[10px] font-black uppercase tracking-wider ${focusMode ? "text-slate-400" : "text-slate-400"}`}>Progress</span>
-                <span className={`text-[11px] font-black ${focusMode ? "text-sky-400" : "text-sky-600"}`}>{lesson.progress}%</span>
+                <span className={`text-[11px] font-black ${focusMode ? "text-sky-400" : "text-sky-600"}`}>{progressDisplay}%</span>
               </div>
               <div className={`h-2 rounded-full overflow-hidden ${focusMode ? "bg-slate-700" : "bg-slate-100"}`}>
                 <div
                   className={`h-full rounded-full bg-gradient-to-r ${lesson.gradient}`}
-                  style={{ width: `${lesson.progress}%` }}
+                  style={{ width: `${progressDisplay}%` }}
                 />
               </div>
               <p className={`text-[10px] font-semibold mt-1 ${focusMode ? "text-slate-500" : "text-slate-400"}`}>
@@ -260,24 +369,40 @@ export function LessonDetail({ lesson, onBack }: LessonDetailProps) {
             <p className={`text-[10px] font-black uppercase tracking-widest px-2 mb-2 ${focusMode ? "text-slate-500" : "text-slate-400"}`}>
               Chapters
             </p>
-            {lesson.chapters.map((ch, i) => (
+            {lesson.chapters.map((ch, i) => {
+              const unlocked = isChapterUnlocked(i);
+
+              return (
               <button
                 key={ch.id}
-                onClick={() => setActiveChapter(i)}
+                onClick={() => {
+                  if (unlocked) {
+                    setActiveChapter(i);
+                    return;
+                  }
+
+                  toast.warning("Complete previous chapter first.");
+                }}
                 className={`w-full text-left px-3 py-3 rounded-2xl mb-1.5 transition-all group ${
                   activeChapter === i
                     ? focusMode
                       ? "bg-sky-500/20 border border-sky-500/30 text-sky-300"
                       : `bg-gradient-to-r ${lesson.cardGradient} border ${lesson.accentBorder} ${lesson.accentText}`
                     : focusMode
-                    ? "text-slate-400 hover:bg-slate-800 hover:text-slate-200"
-                    : "text-slate-600 hover:bg-slate-50 hover:text-sky-700"
+                    ? unlocked
+                      ? "text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                      : "text-slate-600/70"
+                    : unlocked
+                      ? "text-slate-600 hover:bg-slate-50 hover:text-sky-700"
+                      : "text-slate-400 bg-slate-50/70"
                 }`}
               >
                 <div className="flex items-start gap-3">
-                  <div className="mt-0.5 shrink-0">
-                    {ch.completed ? (
+                    <div className="mt-0.5 shrink-0">
+                    {completedChapterIds.includes(ch.id) ? (
                       <CheckCircle2 size={16} className={activeChapter === i ? "" : "text-teal-400"} strokeWidth={2.5} />
+                    ) : !unlocked ? (
+                      <Lock size={14} className="opacity-60" strokeWidth={2.2} />
                     ) : (
                       <Circle size={16} className="opacity-50" strokeWidth={2} />
                     )}
@@ -292,7 +417,8 @@ export function LessonDetail({ lesson, onBack }: LessonDetailProps) {
                   {activeChapter === i && <ChevronRight size={14} strokeWidth={2.5} className="shrink-0 mt-0.5 opacity-70" />}
                 </div>
               </button>
-            ))}
+              );
+            })}
           </div>
 
           {/* Key terms quick ref */}
@@ -336,6 +462,12 @@ export function LessonDetail({ lesson, onBack }: LessonDetailProps) {
                 {readTime > 0 && (
                   <span className={`text-[11px] font-bold flex items-center gap-1 ${focusMode ? "text-sky-400" : "text-sky-500"}`}>
                     <Zap size={10} strokeWidth={2.5} /> {formatReadTime(readTime)} reading
+                  </span>
+                )}
+                {!chapterCompleted && (
+                  <span className={`text-[11px] font-bold flex items-center gap-1 ${chapterReadyForXP ? "text-teal-500" : focusMode ? "text-amber-300" : "text-amber-600"}`}>
+                    <Clock size={10} strokeWidth={2.5} />
+                    {chapterReadyForXP ? "XP unlocked" : `${formatReadTime(chapterRemainingSec)} to unlock XP`}
                   </span>
                 )}
               </div>
@@ -447,13 +579,13 @@ export function LessonDetail({ lesson, onBack }: LessonDetailProps) {
                     <Clock size={11} strokeWidth={2.5} /> {chapter.duration} min
                   </span>
                   <span className={`flex items-center gap-1.5 text-[12px] font-bold px-3 py-1.5 rounded-full border ${focusMode ? "bg-teal-900/40 border-teal-700 text-teal-400" : "bg-teal-50 border-teal-200 text-teal-700"}`}>
-                    <Zap size={11} strokeWidth={2.5} /> +{lesson.xp} XP
+                    <Zap size={11} strokeWidth={2.5} /> +{chapterXP} chapter XP
                   </span>
                 </div>
               </div>
 
               {/* Lesson blocks */}
-              <div className={focusMode ? "text-slate-300" : ""}>
+              <div className={focusMode ? "text-slate-100" : ""}>
                 {chapter.content.map((block, i) => (
                   <motion.div
                     key={i}
@@ -461,7 +593,7 @@ export function LessonDetail({ lesson, onBack }: LessonDetailProps) {
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: i * 0.04 }}
                   >
-                    <BlockRenderer block={block} />
+                    <BlockRenderer block={block} focusMode={focusMode} />
                   </motion.div>
                 ))}
               </div>
@@ -483,23 +615,67 @@ export function LessonDetail({ lesson, onBack }: LessonDetailProps) {
                 </motion.button>
 
                 {activeChapter < lesson.chapters.length - 1 ? (
-                  <motion.button
-                    whileHover={{ scale: 1.04, y: -1 }}
-                    whileTap={{ scale: 0.97 }}
-                    onClick={() => setActiveChapter(activeChapter + 1)}
-                    className={`flex items-center gap-2 px-6 py-3 rounded-2xl font-black text-sm bg-gradient-to-r ${lesson.gradient} text-white shadow-lg transition-all`}
-                  >
-                    Next Chapter <ChevronRight size={16} strokeWidth={2.5} />
-                  </motion.button>
+                  <div className="flex items-center gap-2">
+                    {!chapterCompleted ? (
+                      <motion.button
+                        whileHover={{ scale: 1.04, y: -1 }}
+                        whileTap={{ scale: 0.97 }}
+                        onClick={() => void handleCompleteChapter()}
+                        disabled={isSavingChapter || !chapterReadyForXP}
+                        className={`flex items-center gap-2 px-6 py-3 rounded-2xl font-black text-sm transition-all disabled:opacity-60 bg-gradient-to-r from-teal-400 to-emerald-500 text-white shadow-lg`}
+                      >
+                        {isSavingChapter
+                          ? "Saving..."
+                          : chapterReadyForXP
+                            ? `Complete Chapter (+${chapterXP} XP)`
+                            : `Read ${formatReadTime(chapterRemainingSec)} more`}
+                      </motion.button>
+                    ) : null}
+
+                    <motion.button
+                      whileHover={{ scale: 1.04, y: -1 }}
+                      whileTap={{ scale: 0.97 }}
+                      onClick={() => setActiveChapter(activeChapter + 1)}
+                      disabled={!chapterCompleted}
+                      className={`flex items-center gap-2 px-6 py-3 rounded-2xl font-black text-sm transition-all ${
+                        chapterCompleted
+                          ? `bg-gradient-to-r ${lesson.gradient} text-white shadow-lg`
+                          : focusMode
+                            ? "bg-slate-700 text-slate-400 cursor-not-allowed"
+                            : "bg-slate-200 text-slate-500 cursor-not-allowed"
+                      }`}
+                    >
+                      {chapterCompleted ? "Next Chapter" : "Complete chapter first"}
+                      <ChevronRight size={16} strokeWidth={2.5} />
+                    </motion.button>
+                  </div>
                 ) : (
-                  <motion.button
-                    whileHover={{ scale: 1.04, y: -1 }}
-                    whileTap={{ scale: 0.97 }}
-                    className="flex items-center gap-2 px-6 py-3 rounded-2xl font-black text-sm bg-gradient-to-r from-teal-400 to-green-500 text-white shadow-lg"
-                  >
-                    <CheckCircle2 size={16} strokeWidth={2.5} />
-                    Complete Lesson!
-                  </motion.button>
+                  <div className="flex items-center gap-2">
+                    {!chapterCompleted ? (
+                      <motion.button
+                        whileHover={{ scale: 1.04, y: -1 }}
+                        whileTap={{ scale: 0.97 }}
+                        onClick={() => void handleCompleteChapter()}
+                        disabled={isSavingChapter || !chapterReadyForXP}
+                        className="flex items-center gap-2 px-6 py-3 rounded-2xl font-black text-sm bg-gradient-to-r from-teal-400 to-emerald-500 text-white shadow-lg disabled:opacity-60"
+                      >
+                        {isSavingChapter
+                          ? "Saving..."
+                          : chapterReadyForXP
+                            ? `Complete Chapter (+${chapterXP} XP)`
+                            : `Read ${formatReadTime(chapterRemainingSec)} more`}
+                      </motion.button>
+                    ) : null}
+
+                    <motion.button
+                      whileHover={{ scale: 1.04, y: -1 }}
+                      whileTap={{ scale: 0.97 }}
+                      className="flex items-center gap-2 px-6 py-3 rounded-2xl font-black text-sm bg-gradient-to-r from-teal-400 to-green-500 text-white shadow-lg"
+                    >
+                      <CheckCircle2 size={16} strokeWidth={2.5} />
+                      {completedCount >= lesson.chapters.length ? "Lesson Completed" : "Complete all chapters"}
+                    </motion.button>
+                  </div>
                 )}
               </div>
             </div>
@@ -518,12 +694,12 @@ export function LessonDetail({ lesson, onBack }: LessonDetailProps) {
               Session
             </p>
             <div className="space-y-3">
-              {[
-                { label: "Reading time", value: formatReadTime(readTime), icon: "⏱️" },
-                { label: "Chapters done", value: `${completedCount}/${lesson.chapters.length}`, icon: "📖" },
-                { label: "XP earned", value: `+${lesson.xp}`, icon: "⚡" },
-                { label: "Rating", value: `${lesson.rating}★`, icon: "⭐" },
-              ].map((s) => (
+                {[
+                  { label: "Reading time", value: formatReadTime(readTime), icon: "⏱️" },
+                  { label: "Chapters done", value: `${completedCount}/${lesson.chapters.length}`, icon: "📖" },
+                  { label: "XP this session", value: `+${sessionXP}`, icon: "⚡" },
+                  { label: "Rating", value: `${lesson.rating}★`, icon: "⭐" },
+                ].map((s) => (
                 <div key={s.label} className={`flex items-center justify-between text-[12px] ${focusMode ? "text-slate-300" : "text-slate-600"}`}>
                   <span className="font-semibold flex items-center gap-1.5">
                     <span>{s.icon}</span>{s.label}
@@ -590,7 +766,7 @@ export function LessonDetail({ lesson, onBack }: LessonDetailProps) {
               whileTap={{ scale: 0.97 }}
               className={`w-full py-3 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-all ${
                 focusMode
-                  ? "bg-sky-500/20 text-sky-400 border border-sky-700 hover:bg-sky-500/30"
+                  ? "bg-sky-500/35 text-white border border-sky-300/60 hover:bg-sky-500/45"
                   : `bg-gradient-to-r ${lesson.gradient} text-white shadow-md`
               }`}
             >

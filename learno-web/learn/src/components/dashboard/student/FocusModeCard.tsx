@@ -1,8 +1,9 @@
 import { Target, ArrowRight, Headphones, Timer } from "lucide-react";
+import Link from "next/link";
 
 export function FocusModeCard() {
   return (
-    <section className="bg-blue-500 rounded-xl p-5 text-white cursor-pointer group hover:bg-blue-600 transition-colors">
+    <section className="bg-blue-500 rounded-xl p-5 text-white group hover:bg-blue-600 transition-colors">
       <div className="flex flex-col gap-4">
         {/* Icon + badge */}
         <div className="flex items-center justify-between">
@@ -36,10 +37,13 @@ export function FocusModeCard() {
         </div>
 
         {/* CTA */}
-        <button className="flex items-center justify-between bg-white text-blue-600 font-medium py-2.5 px-4 rounded-lg text-xs hover:bg-blue-50 transition-colors group/btn">
+        <Link
+          href="/student/focus"
+          className="flex items-center justify-between bg-white text-blue-600 font-medium py-2.5 px-4 rounded-lg text-xs hover:bg-blue-50 transition-colors group/btn"
+        >
           Enter Focus Mode
           <ArrowRight size={14} className="group-hover/btn:translate-x-0.5 transition-transform" />
-        </button>
+        </Link>
       </div>
     </section>
   );

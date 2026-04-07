@@ -18,6 +18,12 @@ import {
   markAchievementSeen,
   // Dashboard
   getStudentDashboard,
+  getStudentQuizStats,
+  completeBrainChallenge,
+  getLessonEngagement,
+  getStudentSettings,
+  updateStudentSettings,
+  getStudentProfile,
 } from "./student.controller.js";
 import { authenticate } from "../../core/middleware/auth.middleware.js";
 import { checkRole } from "../../core/middleware/rbac.js";
@@ -29,7 +35,11 @@ import {
   StartLessonSchema,
   CompleteChapterSchema,
   RateLessonSchema,
+  CompleteBrainChallengeSchema,
 } from "./student.validators.js";
+import {
+  UpdateNotificationPrefsSchema,
+} from "../../core/validators/schemas.js";
 
 const route = express.Router();
 
@@ -72,6 +82,12 @@ route.get("/xp", checkRole("STUDENT"), getStudentXP);
 // Get student's lesson progress
 route.get("/progress", checkRole("STUDENT"), getStudentProgress);
 
+// Get quiz and score metrics
+route.get("/quiz-stats", checkRole("STUDENT"), getStudentQuizStats);
+
+// Get lesson engagement analytics
+route.get("/engagement", checkRole("STUDENT"), getLessonEngagement);
+
 // Start a lesson
 route.post("/lessons/start", checkRole("STUDENT"), validate(StartLessonSchema), startLesson);
 
@@ -80,6 +96,24 @@ route.post("/chapters/complete", checkRole("STUDENT"), validate(CompleteChapterS
 
 // Rate a lesson
 route.post("/lessons/rate", checkRole("STUDENT"), validate(RateLessonSchema), rateLesson);
+
+// Complete brain challenge and save XP
+route.post(
+  "/brain-challenge/complete",
+  checkRole("STUDENT"),
+  validate(CompleteBrainChallengeSchema),
+  completeBrainChallenge,
+);
+
+// Student settings and profile
+route.get("/profile", checkRole("STUDENT"), getStudentProfile);
+route.get("/settings", checkRole("STUDENT"), getStudentSettings);
+route.patch(
+  "/settings",
+  checkRole("STUDENT"),
+  validate(UpdateNotificationPrefsSchema),
+  updateStudentSettings,
+);
 
 // ═════════════════════════════════════════════════════
 // ACHIEVEMENT ROUTES

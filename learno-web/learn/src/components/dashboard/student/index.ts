@@ -15,5 +15,7 @@ export { Sidebar } from './Sidebar';
 export { SmartAttentionCard } from './SmartAttentionCard';
 export { StatsSection } from './StatsSection';
 export { XPLevelCard } from './XPLevelCard';
+export { FocusPage } from './pages/FocusPage';
 export { MyLessonsPage } from './pages/MyLessonsPage';
 export { QuizPage } from './pages/QuizPage';
+export { SettingsPage } from './pages/SettingsPage';
