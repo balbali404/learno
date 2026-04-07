@@ -298,6 +298,71 @@ Current code assumptions to note:
 
 ---
 
+## Security Layers
+
+This section documents implemented security controls and practical hardening layers.
+
+### Implemented in current codebase
+
+1. JWT bearer authentication
+- `authenticate` middleware verifies access token signature/expiry (`src/core/middleware/auth.middleware.ts`)
+- protected routes require valid bearer token
+
+2. Refresh-token session continuity with rotation
+- refresh endpoint issues new access token and rotates refresh token
+- refresh token stored hashed in DB (`users.refresh_token`)
+- token reuse mismatch triggers server-side revocation
+- refresh token cookie is `httpOnly`, `sameSite=strict`, and `secure` in production mode
+
+3. Role-based authorization (RBAC)
+- route-level `checkRole(...)` gates privileged domains (`teacher`, `school`, `admin`, etc.)
+- prevents cross-role endpoint usage even with valid JWT
+
+4. Input validation layer
+- Zod schemas validate request bodies before controller logic
+- invalid payloads are rejected early with `400`
+
+5. FastAPI webhook authentication
+- webhook and timetable bridge endpoints validate `Authorization: Bearer {WEBHOOK_SECRET}`
+- prevents unauthenticated event injection from arbitrary clients
+
+6. Password security
+- passwords hashed with bcrypt (`SALT_ROUNDS` configurable)
+- password change invalidates refresh token and clears refresh cookie
+
+7. Centralized error handling
+- global error middleware normalizes server errors and response shape
+- stack traces shown only in development mode
+
+8. Socket authentication
+- Socket.IO handshake requires access token
+- server validates JWT before allowing realtime channel access
+
+### Operational hardening recommended for production
+
+These layers are not fully implemented in the current code and should be added during production hardening:
+
+- TLS termination end-to-end (HTTPS/WSS only)
+- strict CORS origin allow-list from environment, no localhost defaults
+- HTTP security headers (`helmet`) and explicit CSP policy
+- rate limiting for auth and webhook endpoints (and optionally per-IP global limits)
+- structured security logging and alerting for repeated auth/webhook failures
+- CSRF strategy review for cookie-assisted flows where applicable
+- secrets management via vault/secret manager (no fallback defaults)
+- DB least-privilege credentials and regular credential rotation
+- optional WAF/reverse-proxy request filtering
+
+### Security checklist for deployment
+
+- set strong `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET`
+- set strong `WEBHOOK_SECRET` and share only with FastAPI service
+- set `NODE_ENV=production` to enforce secure cookie behavior
+- set explicit `FASTAPI_URL` to trusted internal endpoint
+- verify cookie/CORS settings for your frontend origin(s)
+- disable debug-level logs in production pipelines
+
+---
+
 ## Realtime Model (Socket.IO)
 
 Socket server: `src/core/socket.ts`
