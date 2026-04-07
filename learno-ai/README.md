@@ -141,6 +141,8 @@ Base URL (default): `http://localhost:8000`
 - Optional GPU for faster transcription
 - Hugging Face access token (for pyannote models)
 - Gemini API key
+- `uvicorn` (ASGI server) for running FastAPI service
+- Faster-Whisper model `large-v3-turbo` (downloaded automatically on first run)
 
 ## 2) Install dependencies
 
@@ -149,7 +151,16 @@ python -m venv .venv
 .venv\Scripts\activate
 python -m pip install --upgrade pip
 pip install -r requirements.txt
+pip install "uvicorn[standard]"
 ```
+
+Optional explicit model warmup (recommended):
+
+```bash
+python -c "from transcription.transcribe import preload_whisper_model; preload_whisper_model('large-v3-turbo')"
+```
+
+This preloads the recommended Faster-Whisper model so first request latency is reduced.
 
 ## 3) Configure tokens and integration values
 

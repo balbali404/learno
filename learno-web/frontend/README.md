@@ -57,14 +57,32 @@ You only need to install and run dependent services:
 1. Backend service (`learno-web/backend`)
 2. FastAPI service (`learno-ai`) for AI websocket features
 
+Backend install + dev run:
+
+```bash
+cd ../backend
+npm install
+npm run dev
+```
+
+Optional modern frontend install + dev run (`learno-web/learn`):
+
+```bash
+cd ../learn
+npm install
+npm run dev
+```
+
+Note: this legacy `frontend` folder itself has no `package.json`, so `npm run dev` is executed in `backend` (and optionally `learn`), not in `frontend`.
+
 ---
 
 ## How to Run
 
 Recommended run order:
 
-1. Start backend (`learno-web/backend`)
-2. Start FastAPI (`learno-ai`) for full auto-start/auto-stop behavior
+1. In `learno-web/backend`: `npm install` then `npm run dev`
+2. In `learno-ai`: install Python deps then run `uvicorn api:app --reload --port 8000`
 3. Open legacy UI via backend static route:
    - `http://localhost:4000/app`
 
