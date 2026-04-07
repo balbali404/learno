@@ -1,71 +1,264 @@
-# Learno AI – Quickstart
+# Learno AI Service
 
-Microphone/recording analysis pipeline with FastAPI, pyannote diarization, Whisper transcription, and Gemini PDF generation.
+The `learno-ai` service analyzes classroom audio and transforms it into actionable outputs for teachers and students.
 
-## Prerequisites
-- Python 3.10+ and `pip`; `ffmpeg` available on PATH.
-- PyAudio for local mic capture (Windows may need prebuilt wheel: `python -m pip install --find-links https://www.lfd.uci.edu/~gohlke/pythonlibs/ pyaudio` or install VS C++ build tools).
-- Hugging Face token for pyannote: set `HF_TOKEN` (required).
-- Gemini API key: set `GEMINI_API_KEY` (use your own key; defaults in `gemini/config.py` are placeholders).
-- Optional webhook config in `api.py`: `EXPRESS_WEBHOOK_URL`, `EXPRESS_WEBHOOK_KEY`.
+It provides:
+- classroom speaker analysis (teacher vs students)
+- engagement and silence metrics
+- teacher-only transcription
+- AI-generated lesson content for students
+- AI-generated coaching advice for teachers
+- FastAPI APIs and WebSocket streams for real-time integrations
 
-## Setup
-```bash
-python -m venv .venv
-.venv\Scripts\activate         # Windows
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-set HF_TOKEN=your_hf_token
-set GEMINI_API_KEY=your_gemini_key
-# optionally set EXPRESS_WEBHOOK_URL/KEY in api.py or via env before launch
+---
+
+## Executive Summary (For Non-Technical Readers)
+
+Learno AI listens to a lesson recording and answers practical questions such as:
+- Did the teacher talk too much compared to students?
+- Were there long silent periods?
+- How engaging was this lesson?
+- What lesson summary can students study from?
+- What coaching advice can the teacher use next time?
+
+The system outputs both numbers (ratios, scores, alerts) and human-friendly content (PDFs and structured lesson JSON).
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  A[Audio Input\nLocal mic / Upload / Raspberry Pi] --> B[FastAPI API Layer]
+  B --> C[Diarization Pipeline\npyannote]
+  C --> D[Teacher ID + Role Mapping]
+  D --> E[Advanced Metrics\nEngagement / Silence / Turn-taking]
+  E --> F[Teacher-only Audio Extraction]
+  F --> G[Transcription\nFaster-Whisper]
+  G --> H[Gemini Generation\nLesson JSON+PDF / Advice]
+  H --> I[Session Result JSON]
+  I --> J[Webhook to Backend\nLearno Web]
+  B <--> K[WebSocket Clients\nTeacher Dashboard]
 ```
 
-## Run the FastAPI backend
+---
+
+## Main Capabilities
+
+1. **Session processing pipeline** (`diarization/session.py`)
+   - audio normalization to 16k mono
+   - speaker diarization
+   - teacher identification from intro segment
+   - talk ratio and silence analysis
+   - advanced engagement metrics
+
+2. **Teacher transcription** (`transcription/transcribe.py`)
+   - Faster-Whisper model loading and caching
+   - optional GPU path
+   - language detection and dialect hints
+   - question density and repetition metadata
+
+3. **AI content generation** (`gemini/*`)
+   - student lesson PDF
+   - student lesson JSON with chapters/xp
+   - teacher advice text/PDF
+
+4. **FastAPI integration layer** (`api.py`)
+   - session lifecycle endpoints (`start`, `stop`, uploads)
+   - real-time status and alerts over WebSocket
+   - webhook push to `learno-web/backend`
+
+5. **Optional utilities**
+   - microphone test script (`test_mic.py`)
+   - local recording helper (`tools/recording.py`)
+   - plotting helpers (`plotting/charts.py`)
+
+---
+
+## Folder Structure
+
+```text
+learno-ai/
+  api.py                     FastAPI service and realtime session orchestration
+  main.py                    CLI entrypoint for offline processing
+  test_mic.py                End-to-end local microphone test client
+  diarization/               Speaker diarization and analytics pipeline
+  transcription/             Whisper transcription and transcript PDF
+  gemini/                    Lesson/advice generation (JSON + PDF)
+  plotting/                  Optional analytics chart generation
+  tools/                     Recording helpers
+  utils/                     Audio conversion/loading helpers
+  requirements.txt
+```
+
+---
+
+## API Endpoints
+
+Base URL (default): `http://localhost:8000`
+
+### Health and service
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/` | Basic service identity |
+| GET | `/health` | Model readiness and health state |
+| GET | `/files/{file_path:path}` | Serve generated PDF/JSON/audio files |
+
+### Session control
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/session/start` | Start session recording state (used by backend) |
+| POST | `/session/stop` | Stop recording and trigger processing |
+| GET | `/session/{session_id}` | Full session state + result + alerts |
+| GET | `/session/{session_id}/alerts` | Session alerts only |
+| GET | `/session/{session_id}/result` | Final result payload |
+| GET | `/sessions` | List in-memory active/completed sessions |
+
+### Audio upload
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/upload/{session_id}` | Upload pre-recorded audio for testing |
+| POST | `/recording/upload/{session_id}` | Upload recording from Raspberry Pi flow |
+
+### WebSocket
+
+| Path | Description |
+|---|---|
+| `/ws/{session_id}` | Session-level realtime progress and alerts |
+| `/ws/teacher/{teacher_id}` | Teacher-level auto-start/auto-stop notifications |
+
+---
+
+## Setup
+
+## 1) Prerequisites
+
+- Python 3.10+
+- `ffmpeg` available in PATH
+- Optional GPU for faster transcription
+- Hugging Face access token (for pyannote models)
+- Gemini API key
+
+## 2) Install dependencies
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+## 3) Configure tokens and integration values
+
+Current code expects these values:
+- `HF_TOKEN` for diarization/embeddings
+- `GEMINI_API_KEY` for generation
+- optional backend webhook values in `api.py`:
+  - `EXPRESS_WEBHOOK_URL`
+  - `EXPRESS_WEBHOOK_KEY`
+
+Recommended (production): move all secrets to environment variables and remove hardcoded tokens from source files.
+
+---
+
+## How to Run
+
+## FastAPI service mode (recommended for full integration)
+
 ```bash
 uvicorn api:app --reload --port 8000
 ```
-- Health check: `GET http://localhost:8000/health`.
-- Upload prerecorded audio: `POST /upload/{session_id}` with form file `file`.
-- Pi-style upload endpoint: `POST /recording/upload/{session_id}`.
-- Poll status/result: `GET /session/{session_id}` (includes `session`, `result`, `alerts`).
 
-## CLI processing (no server required)
-```bash
-python main.py <audio.wav> --whisper base --intro 60
-# add --no-lesson / --no-advice to skip PDFs
-```
-Outputs: `_learno_session.json` alongside audio, plus `learno_lesson.pdf` and `learno_advice.pdf` when enabled.
+## CLI mode (single audio file)
 
-## Streamlit demo
 ```bash
-python main.py --streamlit
+python main.py "path/to/audio.wav" --whisper base --intro 60
 ```
-Launches `app.py` via Streamlit.
+
+Useful flags:
+- `--language en|fr|ar`
+- `--no-lesson`
+- `--no-advice`
+- `--output-dir <folder>`
 
 ## Microphone test flow
+
 ```bash
 python test_mic.py
 ```
-- Select duration, record via default input (PyAudio), saves `test_recording_*.wav`.
-- Uploads to FastAPI `/upload/{session_id}` and polls `/session/{session_id}` until complete.
-- Ensure the FastAPI server is already running.
 
-## Models and downloads
-- Pyannote diarization: uses `pyannote/speaker-diarization-3.1` (needs `HF_TOKEN`).
-- Speaker embeddings: `pyannote/embedding` (same token).
-- Whisper transcription: downloads specified model size on first use (`tiny`/`base`/`small`/`medium`/`large`).
-- Gemini text-to-PDF: uses `GEMINI_MODEL` in `gemini/config.py` (default `gemini-2.5-flash`).
+This script records from the local microphone, uploads to FastAPI, and polls until processing is complete.
 
-## Outputs and JSON shape
-- Diarization JSON: `<audio>_learno_session.json` (teacher/student ratios, segments, silence, alert flags, advanced metrics).
-- Session result API payload includes:
-  - `teacherRatio`, `studentRatio`, `teacherMinutes`, `studentMinutes`
-  - `engagementScore`/`engagementBand`
-  - `silenceCount`, `longestSilenceSec`, `totalSilenceSec`
-  - `transcriptText`, `lessonPdfPath`, `advicePdfPath`
-  - `alerts` array with severities/messages
+---
+
+## Outputs
+
+Typical generated files:
+- `<audio>_learno_session.json`
+- `<audio>_teacher_recap.wav`
+- `*_Lesson.pdf`
+- `*_Lesson.json`
+- `*_Advice.pdf`
+
+Important result fields include:
+- talk metrics: `teacherRatio`, `studentRatio`, `teacherMinutes`, `studentMinutes`
+- engagement: `engagementScore`, `engagementBand`
+- silence: `silenceCount`, `longestSilenceSec`, `totalSilenceSec`
+- content: `transcriptText`, `lessonPdfPath`, `lessonJsonPath`, `advicePdfPath`
+- structured student lesson: `lessonData`
+
+---
+
+## Module and Function Map
+
+## Core orchestration
+- `main.py`: `main`, `process_audio_cli`, `launch_streamlit`
+- `api.py`:
+  - recorder class: `LocalBackgroundRecorder`
+  - processing entry: `process_audio_background`
+  - alerts/webhook: `add_alert`, `send_to_express_webhook`
+  - scheduling helpers: `check_upcoming_session`, `auto_start_countdown`, `auto_stop_session`
+
+## Diarization package (`diarization/`)
+- `pipeline.py`: model preload and cache
+- `diarization.py`: `run_diarization`, `iter_segments`
+- `embeddings.py`: `extract_embedding`, `compute_cluster_embeddings`
+- `teacher_id.py`: `identify_teacher`, `map_speakers_to_roles`, `compute_rich_segments`
+- `metrics.py`: talk ratios, silence detection, advanced engagement metrics
+- `session.py`: `process_session` end-to-end pipeline
+
+## Transcription package (`transcription/`)
+- `transcribe.py`: `get_whisper_model`, `preload_whisper_model`, `transcribe_teacher_audio`
+- `transcript_pdf.py`: `save_teacher_transcript_pdf`
+
+## Gemini package (`gemini/`)
+- `prompts.py`: prompt construction
+- `lesson_pdf.py`: Gemini call + lesson PDF builder
+- `lesson_json.py`: robust JSON extraction and lesson chapter generation
+- `advice_pdf.py`: advice text extraction + advice PDF builder
+
+## Utilities
+- `tools/recording.py`: `record_local`
+- `utils/audio.py`: conversion/loading helpers
+- `plotting/charts.py`: analytics plotting functions
+
+---
+
+## Known Limitations and Notes
+
+- Session store in `api.py` is in-memory; restart clears active session state.
+- `main.py --streamlit` references `app.py`; verify/create that file before using this mode.
+- Some configuration values are currently hardcoded in source files; move them to env for production readiness.
+- `GET /timetable/current` currently returns mock data.
+
+---
 
 ## Troubleshooting
-- PyAudio build errors on Windows: use prebuilt wheel link above or install “Desktop development with C++” build tools.
-- “Kernel size can’t be greater than input size”: ensure `diarization` uses latest code (we pad tiny segments); re-run after pulling changes.
-- Missing token errors: confirm `HF_TOKEN`/`GEMINI_API_KEY` are set in the shell before running.
+
+- If PyAudio install fails on Windows, use `sounddevice` fallback or install Visual C++ build tools.
+- If diarization fails on very short clips, use at least a few seconds of audio.
+- If health endpoint stays `warming_up`, allow first model preload to finish.
+- If webhook integration fails, verify backend URL, secret, and backend server availability.
