@@ -1,5 +1,5 @@
-import { DashboardLayout } from '@/components/dashboard/student/DashboardLayout';
 import { RoleProtected } from '@/components/auth/RoleProtected';
+import { DashboardLayout } from '@/components/dashboard/student/DashboardLayout';
 
 export const metadata = {
   title: 'Student Dashboard - Learno',

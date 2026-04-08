@@ -1,101 +1,72 @@
-import { CheckCircle2, Clock, Flame, Award } from 'lucide-react';
-import { useStudentDashboardContext } from './StudentContext';
+"use client";
+
+import { BookOpen, Clock, Flame, Zap } from "lucide-react";
+import { useStudentDashboardContext } from "./StudentContext";
 
 export function StatsSection() {
-  const {
-    completedLessons,
-    allProgress,
-    xp,
-    quizzesSummary,
-    averageProgress,
-    engagementOverview,
-  } = useStudentDashboardContext();
+  const { allProgress, completedLessons, xp } = useStudentDashboardContext();
 
-  const totalMinutes = allProgress.reduce(
-    (sum, lesson) => sum + (lesson.timeSpentMin ?? 0),
-    0,
-  );
-  const focusHours = Math.floor(totalMinutes / 60);
-  const focusMins = totalMinutes % 60;
-  const streak = xp.currentStreak ?? 0;
+  const totalMinutes = allProgress.reduce((sum, lesson) => sum + (lesson.timeSpentMin ?? 0), 0);
+  const studyHours = Math.max(0, Number((totalMinutes / 60).toFixed(1)));
 
-  const stats = [
+  const cards = [
     {
-      title: 'Lessons Completed',
-      value: `${completedLessons}`,
-      change: `${averageProgress}% average progress`,
-      icon: CheckCircle2,
-      iconBg: 'bg-blue-50',
-      iconColor: 'text-blue-500',
-      changeBg: 'bg-green-50 text-green-700 border border-green-100',
-      bar: Math.min(100, averageProgress),
-      barColor: 'bg-blue-500',
-    },
-    {
-      title: 'Focus Time',
-      value: `${focusHours}h ${focusMins}m`,
-      change: `${allProgress.length} lessons tracked`,
-      icon: Clock,
-      iconBg: 'bg-cyan-50',
-      iconColor: 'text-cyan-600',
-      changeBg: 'bg-cyan-50 text-cyan-700 border border-cyan-100',
-      bar: Math.min(100, Math.round(totalMinutes / 5)),
-      barColor: 'bg-cyan-500',
-    },
-    {
-      title: 'Current Streak',
-      value: `${streak} Days`,
-      change: `Focus ${engagementOverview.averageConcentration}%`,
       icon: Flame,
-      iconBg: 'bg-orange-50',
-      iconColor: 'text-orange-500',
-      changeBg: 'bg-orange-50 text-orange-700 border border-orange-100',
-      bar: Math.min(100, streak * 10),
-      barColor: 'bg-orange-400',
+      label: "Day Streak",
+      value: `${Math.max(0, xp.currentStreak ?? 0)}`,
+      unit: "days",
+      color: "#FF8C69",
     },
     {
-      title: 'Average Quiz Score',
-      value: `${quizzesSummary.avgScore}%`,
-      change: `${quizzesSummary.passRate}% pass · ${quizzesSummary.concentration}% concentration`,
-      icon: Award,
-      iconBg: 'bg-indigo-50',
-      iconColor: 'text-indigo-500',
-      changeBg: 'bg-indigo-50 text-indigo-700 border border-indigo-100',
-      bar: Math.min(100, quizzesSummary.avgScore),
-      barColor: 'bg-indigo-500',
+      icon: Zap,
+      label: "XP Earned",
+      value: `${Math.max(0, xp.totalXP ?? 0)}`,
+      unit: "XP",
+      color: "#6FA8DC",
+    },
+    {
+      icon: BookOpen,
+      label: "Lessons Done",
+      value: `${completedLessons}`,
+      unit: "this week",
+      color: "#A7C7E7",
+    },
+    {
+      icon: Clock,
+      label: "Study Time",
+      value: `${studyHours}`,
+      unit: "hrs today",
+      color: "#8FB8E0",
     },
   ];
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      {stats.map((stat) => (
-        <div
-          key={stat.title}
-          className="bg-white border border-gray-200 rounded-xl p-5 flex flex-col gap-3 hover:border-gray-300 transition-colors"
+    <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      {cards.map(({ icon: Icon, label, value, unit, color }) => (
+        <article
+          key={label}
+          className="rounded-2xl p-4"
+          style={{ background: "#FFFFFF", border: "1px solid #D6EAF8" }}
         >
-          <div className="flex items-center justify-between">
-            <div className={`p-2 rounded-lg ${stat.iconBg}`}>
-              <stat.icon size={18} className={stat.iconColor} strokeWidth={2} />
+          <div className="mb-2 flex items-center gap-2">
+            <div
+              className="flex h-8 w-8 items-center justify-center rounded-xl"
+              style={{ background: `${color}22` }}
+            >
+              <Icon size={16} style={{ color }} />
             </div>
-            <span className={`text-[11px] font-medium px-2 py-0.5 rounded-md ${stat.changeBg}`}>
-              {stat.change}
+            <span className="text-xs" style={{ color: "#000000" }}>
+              {label}
             </span>
           </div>
 
-          <div>
-            <p className="text-gray-900 mb-0.5" style={{ fontSize: '1.5rem', fontWeight: 700 }}>
-              {stat.value}
-            </p>
-            <p className="text-xs text-gray-500">{stat.title}</p>
-          </div>
-
-          <div className="h-1 w-full bg-gray-100 rounded-full overflow-hidden mt-auto">
-            <div
-              className={`h-full rounded-full ${stat.barColor}`}
-              style={{ width: `${Math.max(0, Math.min(100, stat.bar))}%` }}
-            />
-          </div>
-        </div>
+          <p className="text-xl font-bold" style={{ color: "#2F3A4A" }}>
+            {value}
+          </p>
+          <p className="text-xs" style={{ color: "#000000" }}>
+            {unit}
+          </p>
+        </article>
       ))}
     </div>
   );

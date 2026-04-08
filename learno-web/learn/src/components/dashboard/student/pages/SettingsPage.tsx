@@ -1,7 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Bell, Loader2, Save, Shield, User } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import type { LucideIcon } from "lucide-react";
+import {
+  Bell,
+  Globe,
+  Loader2,
+  Palette,
+  Save,
+  Shield,
+  User,
+} from "lucide-react";
 import { ApiError, authApi, studentApi } from "@/lib/api";
 import type {
   StudentNotificationSettings,
@@ -11,27 +20,64 @@ import type {
 import { setStoredUser, type StoredUser } from "@/lib/auth/storage";
 import { useStoredAuth } from "@/hooks/useStoredAuth";
 
-function Toggle({
-  checked,
-  onChange,
-}: {
+interface ToggleProps {
   checked: boolean;
   onChange: (value: boolean) => void;
-}) {
+}
+
+function Toggle({ checked, onChange }: ToggleProps) {
   return (
     <button
       type="button"
       onClick={() => onChange(!checked)}
-      className={`relative h-6 w-11 rounded-full transition-colors ${
-        checked ? "bg-[#54C3EF]" : "bg-slate-300"
-      }`}
+      className="relative h-6 w-11 rounded-full transition-colors"
+      style={{ background: checked ? "linear-gradient(90deg, #51B8B8, #6FA8DC)" : "#C2DFF5" }}
     >
       <span
-        className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${
-          checked ? "translate-x-5" : "translate-x-0.5"
-        }`}
+        className="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all"
+        style={{ left: checked ? 22 : 2 }}
       />
     </button>
+  );
+}
+
+interface ToggleRowProps {
+  icon: LucideIcon;
+  label: string;
+  description: string;
+  value: boolean;
+  onChange: (value: boolean) => void;
+}
+
+function ToggleRow({ icon: Icon, label, description, value, onChange }: ToggleRowProps) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-[#EAF4FB] bg-[#F7FBFF] px-4 py-3">
+      <div className="flex items-start gap-3">
+        <div className="rounded-lg bg-[#EAF4FB] p-2">
+          <Icon size={14} className="text-[#6FA8DC]" />
+        </div>
+        <div>
+          <p className="text-sm font-medium text-[#2F3A4A]">{label}</p>
+          <p className="mt-0.5 text-xs text-[#8FB8E0]">{description}</p>
+        </div>
+      </div>
+
+      <Toggle checked={value} onChange={onChange} />
+    </div>
+  );
+}
+
+function Section({ title, icon: Icon, children }: { title: string; icon: LucideIcon; children: React.ReactNode }) {
+  return (
+    <section className="overflow-hidden rounded-2xl border border-[#D6EAF8] bg-white">
+      <header className="flex items-center gap-3 border-b border-[#EAF4FB] px-5 py-4">
+        <div className="rounded-lg border border-[#D6EAF8] bg-[#EAF4FB] p-2">
+          <Icon size={15} className="text-[#6FA8DC]" />
+        </div>
+        <h2 className="text-sm font-semibold text-[#2F3A4A]">{title}</h2>
+      </header>
+      <div className="px-5 py-4">{children}</div>
+    </section>
   );
 }
 
@@ -58,6 +104,15 @@ const defaultProfile: StudentProfile = {
   },
 };
 
+const themeOptions = [
+  { id: "blue", label: "Ocean Blue", gradient: "linear-gradient(135deg, #6FA8DC, #A7C7E7)" },
+  { id: "teal", label: "Teal Mint", gradient: "linear-gradient(135deg, #51B8B8, #A8D8D8)" },
+  { id: "purple", label: "Lavender", gradient: "linear-gradient(135deg, #9B8FDC, #C4B8F0)" },
+  { id: "rose", label: "Rose", gradient: "linear-gradient(135deg, #E07AA0, #F4B8CC)" },
+] as const;
+
+type ThemeOption = (typeof themeOptions)[number]["id"];
+
 export function SettingsPage() {
   const { token, user } = useStoredAuth();
 
@@ -68,17 +123,28 @@ export function SettingsPage() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
-  const [isLoading, setIsLoading] = useState(true);
+  const [theme, setTheme] = useState<ThemeOption>("blue");
+  const [language, setLanguage] = useState("English");
+  const [studyReminders, setStudyReminders] = useState(true);
+  const [compactCards, setCompactCards] = useState(false);
+
+  const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
+  const selectedTheme = useMemo(
+    () => themeOptions.find((option) => option.id === theme) ?? themeOptions[0],
+    [theme],
+  );
+
   useEffect(() => {
     if (!token) {
-      setIsLoading(false);
       return;
     }
+
+    let cancelled = false;
 
     const loadData = async () => {
       setIsLoading(true);
@@ -88,6 +154,10 @@ export function SettingsPage() {
         studentApi.getProfile(),
         studentApi.getSettings(),
       ]);
+
+      if (cancelled) {
+        return;
+      }
 
       if (profileResult.status === "fulfilled") {
         const value = profileResult.value;
@@ -114,17 +184,28 @@ export function SettingsPage() {
         if (reason instanceof ApiError) {
           setError(reason.message);
         } else {
-          setError("Failed to load student settings.");
+          setError("Failed to load settings.");
         }
       }
 
       setIsLoading(false);
     };
 
-    loadData().catch(() => null);
+    const timer = window.setTimeout(() => {
+      loadData().catch(() => null);
+    }, 0);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [token]);
 
   const saveChanges = async () => {
+    if (!token) {
+      return;
+    }
+
     setIsSaving(true);
     setError(null);
     setSuccessMessage(null);
@@ -164,7 +245,7 @@ export function SettingsPage() {
       if (err instanceof ApiError) {
         setError(err.message);
       } else {
-        setError("Failed to save settings.");
+        setError("Could not save settings.");
       }
     } finally {
       setIsSaving(false);
@@ -179,10 +260,12 @@ export function SettingsPage() {
       setError("Please fill all password fields.");
       return;
     }
+
     if (newPassword.length < 8) {
       setError("New password must be at least 8 characters.");
       return;
     }
+
     if (newPassword !== confirmPassword) {
       setError("New password and confirmation do not match.");
       return;
@@ -194,6 +277,7 @@ export function SettingsPage() {
         currentPassword,
         newPassword,
       });
+
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
@@ -211,96 +295,76 @@ export function SettingsPage() {
 
   if (!token) {
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-6">
-        <h1 className="text-xl font-bold text-slate-800">Settings</h1>
-        <p className="mt-2 text-sm text-slate-500">Sign in first to manage your settings.</p>
+      <div className="rounded-xl border border-[#D6EAF8] bg-white p-6">
+        <h1 className="text-xl font-bold text-[#2F3A4A]">Settings</h1>
+        <p className="mt-2 text-sm text-[#8FB8E0]">Sign in to manage your settings.</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-4 max-w-3xl mx-auto pb-20">
-      <div>
-        <h1 className="text-xl font-bold text-slate-800">Settings</h1>
-        <p className="text-sm text-slate-500 mt-1">Manage your student profile, alerts, and password.</p>
-      </div>
+    <div className="mx-auto max-w-4xl space-y-4 pb-20">
+      <header>
+        <h1 className="text-2xl font-bold text-[#2F3A4A]">Settings</h1>
+        <p className="mt-1 text-sm text-[#8FB8E0]">
+          Manage your profile, notification preferences, and account security.
+        </p>
+      </header>
 
       {error ? (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="rounded-lg border border-[#D6EAF8] bg-white px-4 py-3 text-sm text-[#6FA8DC]">
           {error}
         </div>
       ) : null}
 
       {successMessage ? (
-        <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
+        <div className="rounded-lg border border-[#D6EAF8] bg-[#EAF4FB] px-4 py-3 text-sm text-[#4A8CC0]">
           {successMessage}
         </div>
       ) : null}
 
-      <section className="rounded-xl border border-slate-100 bg-white overflow-hidden">
-        <header className="px-5 py-4 border-b border-slate-100 flex items-center gap-3">
-          <div className="h-8 w-8 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-center">
-            <User size={16} className="text-slate-500" />
-          </div>
-          <h2 className="font-semibold text-slate-800">Profile</h2>
-        </header>
-
-        <div className="px-5 py-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+      <Section title="Profile" icon={User}>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div className="md:col-span-2">
-            <label className="mb-1 block text-sm font-medium text-slate-700">Full Name</label>
+            <label className="mb-1 block text-sm font-medium text-[#2F3A4A]">Full Name</label>
             <input
               value={profile.fullName}
               onChange={(event) =>
-                setProfile((prev) => ({ ...prev, fullName: event.target.value }))
+                setProfile((prev) => ({
+                  ...prev,
+                  fullName: event.target.value,
+                }))
               }
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#54C3EF]/30"
+              className="w-full rounded-lg border border-[#D6EAF8] bg-white px-3 py-2 text-sm text-[#2F3A4A] outline-none focus:ring-2 focus:ring-[#EAF4FB]"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">Email</label>
+            <label className="mb-1 block text-sm font-medium text-[#2F3A4A]">Email</label>
             <input
               value={profile.email ?? user?.email ?? ""}
               disabled
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500"
+              className="w-full rounded-lg border border-[#D6EAF8] bg-[#F7FBFF] px-3 py-2 text-sm text-[#8FB8E0]"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">Date of Birth</label>
+            <label className="mb-1 block text-sm font-medium text-[#2F3A4A]">Date of Birth</label>
             <input
               type="date"
               value={profile.dateOfBirth ? profile.dateOfBirth.slice(0, 10) : ""}
               onChange={(event) =>
                 setProfile((prev) => ({
                   ...prev,
-                  dateOfBirth: event.target.value ? event.target.value : null,
+                  dateOfBirth: event.target.value || null,
                 }))
               }
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#54C3EF]/30"
+              className="w-full rounded-lg border border-[#D6EAF8] bg-white px-3 py-2 text-sm text-[#2F3A4A] outline-none focus:ring-2 focus:ring-[#EAF4FB]"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">Avatar URL</label>
-            <input
-              value={profile.profile?.avatarUrl ?? ""}
-              onChange={(event) =>
-                setProfile((prev) => ({
-                  ...prev,
-                  profile: {
-                    avatarUrl: event.target.value,
-                    phone: prev.profile?.phone ?? null,
-                    bio: prev.profile?.bio ?? null,
-                  },
-                }))
-              }
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#54C3EF]/30"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">Phone</label>
+            <label className="mb-1 block text-sm font-medium text-[#2F3A4A]">Phone</label>
             <input
               value={profile.profile?.phone ?? ""}
               onChange={(event) =>
@@ -313,12 +377,30 @@ export function SettingsPage() {
                   },
                 }))
               }
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#54C3EF]/30"
+              className="w-full rounded-lg border border-[#D6EAF8] bg-white px-3 py-2 text-sm text-[#2F3A4A] outline-none focus:ring-2 focus:ring-[#EAF4FB]"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium text-[#2F3A4A]">Avatar URL</label>
+            <input
+              value={profile.profile?.avatarUrl ?? ""}
+              onChange={(event) =>
+                setProfile((prev) => ({
+                  ...prev,
+                  profile: {
+                    avatarUrl: event.target.value,
+                    phone: prev.profile?.phone ?? null,
+                    bio: prev.profile?.bio ?? null,
+                  },
+                }))
+              }
+              className="w-full rounded-lg border border-[#D6EAF8] bg-white px-3 py-2 text-sm text-[#2F3A4A] outline-none focus:ring-2 focus:ring-[#EAF4FB]"
             />
           </div>
 
           <div className="md:col-span-2">
-            <label className="mb-1 block text-sm font-medium text-slate-700">Bio</label>
+            <label className="mb-1 block text-sm font-medium text-[#2F3A4A]">Bio</label>
             <textarea
               rows={3}
               value={profile.profile?.bio ?? ""}
@@ -332,117 +414,193 @@ export function SettingsPage() {
                   },
                 }))
               }
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#54C3EF]/30 resize-none"
+              className="w-full resize-none rounded-lg border border-[#D6EAF8] bg-white px-3 py-2 text-sm text-[#2F3A4A] outline-none focus:ring-2 focus:ring-[#EAF4FB]"
             />
           </div>
         </div>
-      </section>
+      </Section>
 
-      <section className="rounded-xl border border-slate-100 bg-white overflow-hidden">
-        <header className="px-5 py-4 border-b border-slate-100 flex items-center gap-3">
-          <div className="h-8 w-8 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-center">
-            <Bell size={16} className="text-slate-500" />
-          </div>
-          <h2 className="font-semibold text-slate-800">Notifications</h2>
-        </header>
-
-        <div className="px-5 py-4 space-y-3">
-          {[
-            {
-              key: "urgentAlerts" as const,
-              title: "Urgent Alerts",
-              subtitle: "Critical updates from your learning environment",
-            },
-            {
-              key: "environmentWarnings" as const,
-              title: "Environment Warnings",
-              subtitle: "Alerts for focus-impacting conditions",
-            },
-            {
-              key: "sessionSummaries" as const,
-              title: "Session Summaries",
-              subtitle: "Summary notifications after learning sessions",
-            },
-            {
-              key: "weeklyReports" as const,
-              title: "Weekly Reports",
-              subtitle: "Weekly learning digest",
-            },
-            {
-              key: "soundAlerts" as const,
-              title: "Sound Alerts",
-              subtitle: "Enable sounds for real-time notifications",
-            },
-          ].map((item) => (
-            <div
-              key={item.key}
-              className="flex items-center justify-between gap-4 rounded-lg border border-slate-100 bg-slate-50 px-4 py-3"
-            >
-              <div>
-                <p className="text-sm font-medium text-slate-700">{item.title}</p>
-                <p className="text-xs text-slate-500 mt-0.5">{item.subtitle}</p>
-              </div>
-              <Toggle
-                checked={settings[item.key]}
-                onChange={(value) =>
-                  setSettings((prev) => ({ ...prev, [item.key]: value }))
-                }
-              />
-            </div>
-          ))}
+      <Section title="Notifications" icon={Bell}>
+        <div className="space-y-3">
+          <ToggleRow
+            icon={Bell}
+            label="Urgent Alerts"
+            description="Critical updates from your learning environment"
+            value={settings.urgentAlerts}
+            onChange={(value) => setSettings((prev) => ({ ...prev, urgentAlerts: value }))}
+          />
+          <ToggleRow
+            icon={Bell}
+            label="Environment Warnings"
+            description="Attention and focus-impacting warning notifications"
+            value={settings.environmentWarnings}
+            onChange={(value) =>
+              setSettings((prev) => ({ ...prev, environmentWarnings: value }))
+            }
+          />
+          <ToggleRow
+            icon={Bell}
+            label="Session Summaries"
+            description="Summary notifications after each learning session"
+            value={settings.sessionSummaries}
+            onChange={(value) =>
+              setSettings((prev) => ({ ...prev, sessionSummaries: value }))
+            }
+          />
+          <ToggleRow
+            icon={Bell}
+            label="Weekly Reports"
+            description="Weekly digest of your study progress"
+            value={settings.weeklyReports}
+            onChange={(value) => setSettings((prev) => ({ ...prev, weeklyReports: value }))}
+          />
+          <ToggleRow
+            icon={Bell}
+            label="Sound Alerts"
+            description="Audio feedback for real-time alerts"
+            value={settings.soundAlerts}
+            onChange={(value) => setSettings((prev) => ({ ...prev, soundAlerts: value }))}
+          />
         </div>
-      </section>
+      </Section>
 
-      <section className="rounded-xl border border-slate-100 bg-white overflow-hidden">
-        <header className="px-5 py-4 border-b border-slate-100 flex items-center gap-3">
-          <div className="h-8 w-8 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-center">
-            <Shield size={16} className="text-slate-500" />
+      <Section title="App Preferences" icon={Palette}>
+        <div className="space-y-4">
+          <div>
+            <p className="mb-2 text-sm font-medium text-[#2F3A4A]">Theme</p>
+            <div className="flex flex-wrap gap-3">
+              {themeOptions.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => setTheme(option.id)}
+                  className="group"
+                >
+                  <div
+                    className="h-12 w-12 rounded-xl border-2 transition-all"
+                    style={{
+                      background: option.gradient,
+                      borderColor: theme === option.id ? "#2F3A4A" : "transparent",
+                      boxShadow:
+                        theme === option.id ? "0 0 0 2px rgba(111, 168, 220, 0.25)" : "none",
+                    }}
+                  />
+                  <p
+                    className="mt-1 text-[11px] font-medium"
+                    style={{ color: theme === option.id ? "#2F3A4A" : "#8FB8E0" }}
+                  >
+                    {option.label}
+                  </p>
+                </button>
+              ))}
+            </div>
           </div>
-          <h2 className="font-semibold text-slate-800">Password</h2>
-        </header>
 
-        <div className="px-5 py-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="rounded-lg border border-[#EAF4FB] bg-[#F7FBFF] p-3">
+              <label className="mb-1 block text-sm font-medium text-[#2F3A4A]">Language</label>
+              <div className="inline-flex items-center gap-2 rounded-lg border border-[#D6EAF8] bg-white px-2.5 py-2">
+                <Globe size={14} className="text-[#6FA8DC]" />
+                <select
+                  value={language}
+                  onChange={(event) => setLanguage(event.target.value)}
+                  className="bg-transparent text-sm text-[#2F3A4A] outline-none"
+                >
+                  {[
+                    "English",
+                    "French",
+                    "Spanish",
+                    "German",
+                    "Arabic",
+                    "Chinese",
+                  ].map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div
+              className="rounded-lg border border-[#D6EAF8] p-3"
+              style={{ background: selectedTheme.gradient }}
+            >
+              <p className="text-sm font-semibold text-white">Preview</p>
+              <p className="mt-1 text-xs text-white/90">
+                Current palette: {selectedTheme.label}
+              </p>
+            </div>
+          </div>
+
+          <ToggleRow
+            icon={Palette}
+            label="Study Reminders"
+            description="Prompt reminders before your preferred study window"
+            value={studyReminders}
+            onChange={setStudyReminders}
+          />
+          <ToggleRow
+            icon={Palette}
+            label="Compact Cards"
+            description="Use tighter card spacing in dashboard lists"
+            value={compactCards}
+            onChange={setCompactCards}
+          />
+        </div>
+      </Section>
+
+      <Section title="Security" icon={Shield}>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           <input
             type="password"
             value={currentPassword}
             onChange={(event) => setCurrentPassword(event.target.value)}
             placeholder="Current password"
-            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#54C3EF]/30"
+            className="rounded-lg border border-[#D6EAF8] bg-white px-3 py-2 text-sm text-[#2F3A4A] outline-none focus:ring-2 focus:ring-[#EAF4FB]"
           />
           <input
             type="password"
             value={newPassword}
             onChange={(event) => setNewPassword(event.target.value)}
             placeholder="New password"
-            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#54C3EF]/30"
+            className="rounded-lg border border-[#D6EAF8] bg-white px-3 py-2 text-sm text-[#2F3A4A] outline-none focus:ring-2 focus:ring-[#EAF4FB]"
           />
           <input
             type="password"
             value={confirmPassword}
             onChange={(event) => setConfirmPassword(event.target.value)}
-            placeholder="Confirm new password"
-            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#54C3EF]/30"
+            placeholder="Confirm password"
+            className="rounded-lg border border-[#D6EAF8] bg-white px-3 py-2 text-sm text-[#2F3A4A] outline-none focus:ring-2 focus:ring-[#EAF4FB]"
           />
-
-          <button
-            type="button"
-            onClick={() => void changePassword()}
-            disabled={isChangingPassword}
-            className="md:col-span-3 inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-          >
-            {isChangingPassword ? <Loader2 size={15} className="animate-spin" /> : <Shield size={15} />}
-            Update Password
-          </button>
         </div>
-      </section>
+
+        <button
+          type="button"
+          onClick={() => void changePassword()}
+          disabled={isChangingPassword}
+          className="mt-3 inline-flex items-center justify-center gap-2 rounded-lg border border-[#D6EAF8] bg-[#EAF4FB] px-4 py-2 text-sm font-semibold text-[#4A8CC0] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {isChangingPassword ? (
+            <Loader2 size={15} className="animate-spin" />
+          ) : (
+            <Shield size={15} />
+          )}
+          Update Password
+        </button>
+      </Section>
 
       <button
         type="button"
-        onClick={saveChanges}
+        onClick={() => void saveChanges()}
         disabled={isLoading || isSaving}
-        className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#54C3EF] px-4 py-3 text-sm font-semibold text-white hover:bg-[#38b6e8] disabled:cursor-not-allowed disabled:opacity-60"
+        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#51B8B8] to-[#6FA8DC] px-4 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {isLoading || isSaving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+        {isLoading || isSaving ? (
+          <Loader2 size={15} className="animate-spin" />
+        ) : (
+          <Save size={15} />
+        )}
         Save Settings
       </button>
     </div>

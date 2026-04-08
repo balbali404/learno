@@ -1179,16 +1179,16 @@ export function AttentionTracker({ onClose, onSessionSummary }: AttentionTracker
     );
   }
 
-  return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.8, x: 20 }}
-      animate={{ opacity: 1, scale: 1, x: 0 }}
-      exit={{ opacity: 0, scale: 0.8 }}
-      drag
-      dragMomentum={false}
-      className="fixed bottom-6 left-6 z-[60] select-none cursor-move"
-      style={{ touchAction: "none" }}
-    >
+   return (
+     <motion.div
+       initial={{ opacity: 0, scale: 0.8, x: 20 }}
+       animate={{ opacity: 1, scale: 1, x: 0 }}
+       exit={{ opacity: 0, scale: 0.8 }}
+       drag
+       dragMomentum={false}
+       className="fixed bottom-6 left-[calc(var(--student-sidebar-width,240px)+6px)] z-[60] select-none cursor-move"
+       style={{ touchAction: "none" }}
+     >
       {minimized ? (
         <motion.button
           whileHover={{ scale: 1.05 }}

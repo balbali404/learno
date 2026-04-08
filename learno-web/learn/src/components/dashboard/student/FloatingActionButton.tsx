@@ -1,94 +1,55 @@
+"use client";
+
 import { useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { Plus, BookOpen, Target, Brain, Pencil, X } from "lucide-react";
 import Link from "next/link";
-import { useRealtimeDashboard } from "@/components/dashboard/shared/RealtimeDashboardProvider";
-import { formatBadgeCount } from "@/lib/dashboard/format";
+import { usePathname } from "next/navigation";
+import { BookOpen, Brain, Plus, Settings, Target, X } from "lucide-react";
+
+const actions = [
+  { href: "/student/lessons", label: "My Lessons", icon: BookOpen },
+  { href: "/student/quizzes", label: "Brain Challenge", icon: Brain },
+  { href: "/student/progress", label: "Progress", icon: Target },
+  { href: "/student/settings", label: "Settings", icon: Settings },
+];
 
 export function FloatingActionButton() {
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const { studentStats } = useRealtimeDashboard();
 
-  const actions = [
-    {
-      icon: Target,
-      label: `Focus Mode (${formatBadgeCount(studentStats.streakDays, 999)}d streak)`,
-      color: "bg-blue-500 hover:bg-blue-600",
-      shadow: "shadow-blue-200",
-      href: "/student/focus",
-    },
-    {
-      icon: BookOpen,
-      label: `Quick Lesson (${formatBadgeCount(studentStats.inProgressLessons, 999)})`,
-      color: "bg-teal-500 hover:bg-teal-600",
-      shadow: "shadow-teal-200",
-      href: "/student/lessons",
-    },
-    {
-      icon: Brain,
-      label: `Brain Challenge (${formatBadgeCount(studentStats.quizzesCount, 999)})`,
-      color: "bg-violet-500 hover:bg-violet-600",
-      shadow: "shadow-violet-200",
-      href: "/student/quizzes",
-    },
-    {
-      icon: Pencil,
-      label: "Take Notes",
-      color: "bg-amber-500 hover:bg-amber-600",
-      shadow: "shadow-amber-200",
-      href: "/student/lessons",
-    },
-  ];
+  if (pathname.startsWith("/student/focus")) {
+    return null;
+  }
 
   return (
     <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-2">
-      {/* Action items */}
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="flex flex-col items-end gap-2"
-          >
-            {actions.map((action, i) => (
-              <motion.div
-                key={action.label}
-                initial={{ opacity: 0, y: 12, scale: 0.9 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 6, scale: 0.9 }}
-                transition={{ delay: i * 0.05, duration: 0.2 }}
-                className="flex items-center gap-2"
-              >
-                {/* Label */}
-                <div className="bg-gray-900 text-white text-xs font-medium px-3 py-1.5 rounded-lg shadow-sm whitespace-nowrap">
-                  {action.label}
-                </div>
+      {open ? (
+        <div className="mb-1 flex flex-col items-end gap-2">
+          {actions.map(({ href, label, icon: Icon }) => (
+            <Link
+              key={label}
+              href={href}
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium shadow-lg transition-transform hover:scale-105"
+              style={{
+                background: "#FFFFFF",
+                color: "#2F3A4A",
+                border: "1px solid #C2DFF5",
+              }}
+            >
+              <Icon size={15} style={{ color: "#51B8B8" }} />
+              {label}
+            </Link>
+          ))}
+        </div>
+      ) : null}
 
-                {/* Icon button */}
-                <Link
-                  href={action.href}
-                  className={`w-10 h-10 rounded-xl ${action.color} text-white flex items-center justify-center shadow-md ${action.shadow} transition-colors`}
-                >
-                  <action.icon size={17} strokeWidth={2} />
-                </Link>
-              </motion.div>
-            ))}
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Main FAB */}
       <button
-        onClick={() => setOpen((o) => !o)}
-        className="w-12 h-12 rounded-xl bg-blue-500 hover:bg-blue-600 text-white flex items-center justify-center shadow-lg shadow-blue-200 transition-colors"
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        className="flex h-[52px] w-[52px] items-center justify-center rounded-full shadow-xl transition-transform hover:scale-105"
+        style={{ background: "linear-gradient(135deg, #51B8B8, #A7C7E7)" }}
       >
-        <motion.div
-          animate={{ rotate: open ? 45 : 0 }}
-          transition={{ duration: 0.25 }}
-        >
-          {open ? <X size={20} strokeWidth={2.5} /> : <Plus size={20} strokeWidth={2.5} />}
-        </motion.div>
+        {open ? <X size={20} color="white" /> : <Plus size={22} color="white" />}
       </button>
     </div>
   );

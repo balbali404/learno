@@ -11,6 +11,9 @@ export interface BrainChallengeInput {
   isCorrect: boolean;
   xpEarned: number;
   durationSec?: number;
+  engagementScore?: number;
+  concentrationScore?: number;
+  source?: "BRAIN_CHALLENGE" | "FOCUS_MODE" | "QUIZ";
 }
 
 interface StudentDashboardState {
@@ -143,41 +146,89 @@ export function useStudentDashboard() {
     setState((current) => ({ ...current, isLoading: true, error: null }));
 
     try {
-      const [dashboard, quizStats, achievements, progress, engagement] = await Promise.all([
-        studentApi.getDashboard(),
-        studentApi.getQuizStats(),
-        studentApi.getAchievements(),
-        studentApi.getProgress(),
-        studentApi.getEngagement(30),
-      ]);
+      const [dashboardResult, quizStatsResult, achievementsResult, progressResult, engagementResult] =
+        await Promise.allSettled([
+          studentApi.getDashboard(),
+          studentApi.getQuizStats(),
+          studentApi.getAchievements(),
+          studentApi.getProgress(),
+          studentApi.getEngagement(30),
+        ]);
 
-      setState({
-        xp: normalizeXP(dashboard.xp),
-        recentProgress: dashboard.recentProgress ?? [],
-        availableLessonsCount: dashboard.availableLessonsCount ?? 0,
-        quizzesSummary: {
-          attempts: quizStats.summary.attempts ?? 0,
-          completedAttempts: quizStats.summary.completedAttempts ?? 0,
-          avgScore: quizStats.summary.avgScore ?? 0,
-          bestScore: quizStats.summary.bestScore ?? 0,
-          passRate: quizStats.summary.passRate ?? 0,
-          engagement: quizStats.summary.engagement ?? 0,
-          concentration: quizStats.summary.concentration ?? 0,
-        },
-        engagementOverview: {
-          averageEngagement: engagement.overview.averageEngagement ?? 0,
-          averageConcentration: engagement.overview.averageConcentration ?? 0,
-          focusConsistency: engagement.overview.focusConsistency ?? 0,
-          chaptersCompleted: engagement.overview.chaptersCompleted ?? 0,
-          studyMinutes: engagement.overview.studyMinutes ?? 0,
-        },
-        recentQuizResults: quizStats.recentResults ?? [],
-        newAchievements: dashboard.newAchievements ?? [],
-        achievements: achievements ?? [],
-        allProgress: progress ?? [],
+      const results = [
+        dashboardResult,
+        quizStatsResult,
+        achievementsResult,
+        progressResult,
+        engagementResult,
+      ] as const;
+
+      const hasAnySuccess = results.some((result) => result.status === 'fulfilled');
+
+      if (!hasAnySuccess) {
+        const firstFailed = results.find(
+          (result): result is PromiseRejectedResult => result.status === 'rejected',
+        );
+
+        throw firstFailed?.reason ?? new Error('Failed to load student dashboard data.');
+      }
+
+      setState((current) => ({
+        ...current,
+        xp:
+          dashboardResult.status === 'fulfilled'
+            ? normalizeXP(dashboardResult.value.xp)
+            : current.xp,
+        recentProgress:
+          dashboardResult.status === 'fulfilled'
+            ? dashboardResult.value.recentProgress ?? []
+            : current.recentProgress,
+        availableLessonsCount:
+          dashboardResult.status === 'fulfilled'
+            ? dashboardResult.value.availableLessonsCount ?? 0
+            : current.availableLessonsCount,
+        quizzesSummary:
+          quizStatsResult.status === 'fulfilled'
+            ? {
+                attempts: quizStatsResult.value.summary.attempts ?? 0,
+                completedAttempts: quizStatsResult.value.summary.completedAttempts ?? 0,
+                avgScore: quizStatsResult.value.summary.avgScore ?? 0,
+                bestScore: quizStatsResult.value.summary.bestScore ?? 0,
+                passRate: quizStatsResult.value.summary.passRate ?? 0,
+                engagement: quizStatsResult.value.summary.engagement ?? 0,
+                concentration: quizStatsResult.value.summary.concentration ?? 0,
+              }
+            : current.quizzesSummary,
+        engagementOverview:
+          engagementResult.status === 'fulfilled'
+            ? {
+                averageEngagement: engagementResult.value.overview.averageEngagement ?? 0,
+                averageConcentration:
+                  engagementResult.value.overview.averageConcentration ?? 0,
+                focusConsistency: engagementResult.value.overview.focusConsistency ?? 0,
+                chaptersCompleted: engagementResult.value.overview.chaptersCompleted ?? 0,
+                studyMinutes: engagementResult.value.overview.studyMinutes ?? 0,
+              }
+            : current.engagementOverview,
+        recentQuizResults:
+          quizStatsResult.status === 'fulfilled'
+            ? quizStatsResult.value.recentResults ?? []
+            : current.recentQuizResults,
+        newAchievements:
+          dashboardResult.status === 'fulfilled'
+            ? dashboardResult.value.newAchievements ?? []
+            : current.newAchievements,
+        achievements:
+          achievementsResult.status === 'fulfilled'
+            ? achievementsResult.value ?? []
+            : current.achievements,
+        allProgress:
+          progressResult.status === 'fulfilled'
+            ? progressResult.value ?? []
+            : current.allProgress,
         isLoading: false,
         error: null,
-      });
+      }));
     } catch (error) {
       if (error instanceof ApiError) {
         setState((current) => ({
@@ -216,6 +267,13 @@ export function useStudentDashboard() {
           currentStreak: response.currentStreak,
           dailyXPEarned: (current.xp.dailyXPEarned ?? 0) + response.xpEarned,
         }),
+        engagementOverview: {
+          ...current.engagementOverview,
+          averageEngagement:
+            response.averageEngagement ?? current.engagementOverview.averageEngagement,
+          averageConcentration:
+            response.averageConcentration ?? current.engagementOverview.averageConcentration,
+        },
       }));
 
       return response;

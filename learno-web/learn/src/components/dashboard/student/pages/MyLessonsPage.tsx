@@ -1,771 +1,667 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Image from "next/image";
-import { AnimatePresence, motion } from "motion/react";
 import {
+  Brain,
+  CheckCircle2,
+  ChevronLeft,
+  Eye,
+  Filter,
+  Loader2,
+  Play,
   Search,
   Star,
-  Clock,
-  Zap,
-  BookOpen,
-  TrendingUp,
-  Play,
-  LayoutGrid,
-  List,
-  Loader2,
-  RefreshCcw,
+  X,
 } from "lucide-react";
-import { ApiError, studentApi } from "@/lib/api";
-import type { LessonChapter, LessonItem } from "@/lib/api/types";
 import { toast } from "sonner";
+import { ApiError, studentApi } from "@/lib/api";
+import type { LessonItem } from "@/lib/api/types";
 import { useStudentDashboardContext } from "../StudentContext";
-import { LessonDetail } from "../lessons/LessonDetail";
-import { getSubjectVisual } from "../lessons/lessonTheme";
-import type {
-  Lesson as LegacyLesson,
-  Chapter as LegacyChapter,
-  LessonBlock as LegacyLessonBlock,
-} from "../data/lessonsData";
 
-type ViewMode = "grid" | "list";
-
-const SUBJECTS = ["All", "Biology", "Mathematics", "History", "Physics", "English"];
-const DIFFICULTIES = ["All", "Beginner", "Intermediate", "Advanced"];
-
-const RELATIVE_TIME = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-
-function toDifficultyLabel(value?: string): LegacyLesson["difficulty"] {
-  if (value === "BEGINNER") return "Beginner";
-  if (value === "ADVANCED") return "Advanced";
-  return "Intermediate";
+interface LessonCardItem {
+  id: string;
+  title: string;
+  subject: string;
+  durationMin: number;
+  progress: number;
+  description: string;
+  tags: string[];
+  xp: number;
 }
 
-function toDifficultyApi(value: string): "BEGINNER" | "INTERMEDIATE" | "ADVANCED" | undefined {
-  if (value === "Beginner") return "BEGINNER";
-  if (value === "Intermediate") return "INTERMEDIATE";
-  if (value === "Advanced") return "ADVANCED";
-  return undefined;
+interface LessonDetailChapter {
+  id: string;
+  title: string;
+  durationMin: number;
+  xpReward: number;
+  summary: string | null;
+  completed: boolean;
 }
 
-function toRelativeDate(dateLike?: string | null): string {
-  if (!dateLike) return "Not started";
-  const target = new Date(dateLike);
-  if (Number.isNaN(target.getTime())) return "Recently";
-
-  const now = Date.now();
-  const diffMs = target.getTime() - now;
-  const abs = Math.abs(diffMs);
-
-  const minutes = Math.round(diffMs / (1000 * 60));
-  if (abs < 1000 * 60 * 60) return RELATIVE_TIME.format(minutes, "minute");
-
-  const hours = Math.round(diffMs / (1000 * 60 * 60));
-  if (abs < 1000 * 60 * 60 * 24) return RELATIVE_TIME.format(hours, "hour");
-
-  const days = Math.round(diffMs / (1000 * 60 * 60 * 24));
-  if (abs < 1000 * 60 * 60 * 24 * 30) return RELATIVE_TIME.format(days, "day");
-
-  const months = Math.round(diffMs / (1000 * 60 * 60 * 24 * 30));
-  return RELATIVE_TIME.format(months, "month");
+interface LessonDetailItem extends LessonCardItem {
+  chapters: LessonDetailChapter[];
+  completedChapterIds: string[];
+  isCompleted: boolean;
+  rating: number | null;
 }
 
-function parseKeyPoints(value: unknown): string[] {
-  if (!value) return [];
+const subjectAccents: Record<string, { bg: string; text: string; border: string }> = {
+  Biology: { bg: "#EAF4FB", text: "#51B8B8", border: "#D6EAF8" },
+  Mathematics: { bg: "#EAF4FB", text: "#6FA8DC", border: "#D6EAF8" },
+  History: { bg: "#EAF4FB", text: "#8FB8E0", border: "#D6EAF8" },
+  Physics: { bg: "#EAF4FB", text: "#6FA8DC", border: "#D6EAF8" },
+  English: { bg: "#EAF4FB", text: "#A7C7E7", border: "#D6EAF8" },
+  General: { bg: "#EAF4FB", text: "#6FA8DC", border: "#D6EAF8" },
+};
 
-  if (Array.isArray(value)) {
-    return value
-      .map((item) => (typeof item === "string" ? item.trim() : ""))
-      .filter((item) => item.length > 0);
-  }
-
-  if (typeof value === "string") {
-    return value
-      .split(/\r?\n|•|-/)
-      .map((item) => item.trim())
-      .filter((item) => item.length > 0);
-  }
-
-  return [];
-}
-
-function parseParagraphs(content?: string): string[] {
-  if (!content) return [];
-
-  return content
-    .split(/\n\n+/)
-    .map((paragraph) => paragraph.trim())
-    .filter((paragraph) => paragraph.length > 0);
-}
-
-function mapChapterBlocks(chapter: LessonChapter): LegacyLessonBlock[] {
-  const blocks: LegacyLessonBlock[] = [];
-
-  if (chapter.summary) {
-    blocks.push({
-      type: "callout",
-      icon: "💡",
-      title: "Summary",
-      text: chapter.summary,
-      color: "sky",
-    });
-  }
-
-  if (chapter.keyInsight) {
-    blocks.push({
-      type: "callout",
-      icon: "🎯",
-      title: "Key Insight",
-      text: chapter.keyInsight,
-      color: "teal",
-    });
-  }
-
-  const points = parseKeyPoints(chapter.keyPoints);
-  if (points.length > 0) {
-    blocks.push({ type: "heading", text: "Key Points" });
-    blocks.push({ type: "list", items: points });
-  }
-
-  const paragraphs = parseParagraphs(chapter.content);
-  if (paragraphs.length > 0) {
-    blocks.push({ type: "heading", text: chapter.title });
-    paragraphs.forEach((paragraph) => {
-      blocks.push({ type: "paragraph", text: paragraph });
-    });
-  }
-
-  if (blocks.length === 0) {
-    blocks.push({
-      type: "paragraph",
-      text: "Lesson content will appear here once your teacher publishes the chapter text.",
-    });
-  }
-
-  return blocks;
-}
-
-function parseKeyTerms(value: LessonItem["keyVocabulary"]): Array<{ term: string; definition: string }> {
-  return (value ?? [])
-    .map((entry) => {
-      if (typeof entry === "string") {
-        return { term: entry, definition: "" };
-      }
-
-      if (!entry || typeof entry !== "object") {
-        return null;
-      }
-
-      const term = String(entry.term ?? "").trim();
-      const definition = String(entry.definition ?? "").trim();
-      if (!term) return null;
-
-      return { term, definition };
-    })
-    .filter((item): item is { term: string; definition: string } => item !== null)
-    .slice(0, 6);
-}
-
-function toLegacyLesson(
-  detail: LessonItem,
-  listItem?: LessonItem,
-): { lesson: LegacyLesson; chapterRewards: Record<string, number> } {
-  const subject = detail.subject?.name ?? listItem?.subject?.name ?? "General";
-  const visual = getSubjectVisual(subject);
-
-  const detailChapters = (detail.chapters ?? []).slice().sort((a, b) => a.chapterNumber - b.chapterNumber);
-  const listChapters = (listItem?.chapters ?? []).slice().sort((a, b) => a.chapterNumber - b.chapterNumber);
-  const chaptersSource = detailChapters.length > 0 ? detailChapters : listChapters;
-  const lessonTotalMinutes = detail.totalDurationMin ?? listItem?.totalDurationMin ?? 0;
-  const sharedChapterMinutes = Math.max(
-    1,
-    Math.round((lessonTotalMinutes || 5 * Math.max(1, chaptersSource.length)) / Math.max(1, chaptersSource.length)),
-  );
-
-  const completedIds = new Set(
-    (detail.studentProgress?.completedChapterIds ?? listItem?.studentProgress?.completedChapterIds ?? [])
-      .filter((id): id is string => typeof id === "string" && id.length > 0),
-  );
-
-  const chapterRewards: Record<string, number> = {};
-  const mappedChapters: LegacyChapter[] = chaptersSource.map((chapter) => {
-    chapterRewards[chapter.id] = Math.max(5, chapter.xpReward ?? 10);
-
-    return {
-      id: chapter.id,
-      title: chapter.title,
-      duration:
-        chapter.durationMin ??
-        Math.max(1, Math.round((chapter.readingTimeSec ?? sharedChapterMinutes * 60) / 60)),
-      completed: completedIds.has(chapter.id),
-      content: mapChapterBlocks(chapter),
-    };
-  });
-
-  const keyTerms = parseKeyTerms(detail.keyVocabulary ?? listItem?.keyVocabulary);
-
-  const keyPoints =
-    (detail.learningObjectives ?? listItem?.learningObjectives ?? []).slice(0, 6)
-      .filter((item): item is string => typeof item === "string" && item.trim().length > 0);
-
-  const progressFromApi =
-    detail.studentProgress?.progressPercent ??
-    listItem?.studentProgress?.progressPercent ??
-    0;
-
-  const fallbackProgress =
-    mappedChapters.length > 0
-      ? Math.round((mappedChapters.filter((chapter) => chapter.completed).length / mappedChapters.length) * 100)
-      : 0;
-
-  const progress = Math.max(progressFromApi, fallbackProgress);
-
-  const totalDuration =
-    detail.totalDurationMin ??
-    listItem?.totalDurationMin ??
-    mappedChapters.reduce((sum, chapter) => sum + chapter.duration, 0);
-
-  const lesson: LegacyLesson = {
-    id: detail.id,
-    title: detail.title,
-    subject,
-    emoji: visual.emoji,
-    gradient: visual.gradient,
-    cardGradient: visual.cardGradient,
-    accentBg: visual.accentBg,
-    accentText: visual.accentText,
-    accentBorder: visual.accentBorder,
-    progress,
-    totalDuration,
-    lastStudied: toRelativeDate(listItem?.createdAt ?? detail.createdAt),
-    difficulty: toDifficultyLabel(detail.difficulty),
-    xp: detail.totalXP ?? listItem?.totalXP ?? 100,
-    rating: detail.rating ?? listItem?.rating ?? 0,
-    totalStudents: detail.studentsEnrolled ?? listItem?.studentsEnrolled ?? 0,
-    summary:
-      detail.description ??
-      listItem?.description ??
-      "Work chapter by chapter and complete the full lesson to maximize XP gains.",
-    keyPoints:
-      keyPoints.length > 0
-        ? keyPoints
-        : [
-            "Read each chapter carefully before completion.",
-            "Use Focus Mode to avoid distractions.",
-            "Finish all chapters to complete the lesson.",
-          ],
-    keyTerms:
-      keyTerms.length > 0
-        ? keyTerms
-        : [
-            { term: "Progress", definition: "Your chapter completion percentage for this lesson." },
-            { term: "Chapter XP", definition: "XP earned each time you complete a chapter." },
-            { term: "Completion", definition: "All chapters must be completed to finish the lesson." },
-          ],
-    chapters:
-      mappedChapters.length > 0
-        ? mappedChapters
-        : [
-            {
-              id: `${detail.id}-chapter-1`,
-              title: "Lesson Overview",
-              duration: 5,
-              completed: false,
-              content: [
-                {
-                  type: "paragraph",
-                  text: "This lesson is available, but chapter content is not yet ready.",
-                },
-              ],
-            },
-          ],
-  };
+function mapLesson(item: LessonItem): LessonCardItem {
+  const subject = item.subject?.name ?? "General";
+  const objectives =
+    item.learningObjectives
+      ?.filter((entry) => typeof entry === "string" && entry.trim().length > 0)
+      .slice(0, 3) ?? [];
 
   return {
-    lesson,
-    chapterRewards,
+    id: item.id,
+    title: item.title,
+    subject,
+    durationMin: item.totalDurationMin ?? 20,
+    progress: Math.max(0, Math.min(100, item.studentProgress?.progressPercent ?? 0)),
+    description:
+      item.description ??
+      "Open this lesson to read chapter summaries and continue your progress.",
+    tags: objectives.length > 0 ? objectives : [subject, "Lesson", "Practice"],
+    xp: item.totalXP ?? 35,
   };
 }
 
-function LessonCard({
-  lesson,
-  onOpen,
-  viewMode,
-  isOpening,
-}: {
-  lesson: LessonItem;
-  onOpen: () => void;
-  viewMode: ViewMode;
-  isOpening: boolean;
-}) {
-  const subject = lesson.subject?.name ?? "General";
-  const visual = getSubjectVisual(subject);
-  const progress = lesson.studentProgress?.progressPercent ?? 0;
-  const totalDuration = lesson.totalDurationMin ?? 0;
-  const totalStudents = lesson.studentsEnrolled ?? lesson._count?.progress ?? 0;
-  const difficulty = toDifficultyLabel(lesson.difficulty);
+function mapLessonDetail(item: LessonItem, rating: number | null): LessonDetailItem {
+  const base = mapLesson(item);
+  const completedChapterIds = item.studentProgress?.completedChapterIds ?? [];
 
-  const difficultyStyle = {
-    Beginner: "bg-green-50 text-green-700 border-green-200",
-    Intermediate: "bg-amber-50 text-amber-700 border-amber-200",
-    Advanced: "bg-red-50 text-red-700 border-red-200",
-  }[difficulty];
+  return {
+    ...base,
+    chapters: (item.chapters ?? []).map((chapter) => ({
+      id: chapter.id,
+      title: chapter.title,
+      durationMin: Math.max(1, chapter.durationMin ?? 5),
+      xpReward: Math.max(5, chapter.xpReward ?? 20),
+      summary: chapter.summary ?? null,
+      completed: completedChapterIds.includes(chapter.id),
+    })),
+    completedChapterIds,
+    isCompleted: Boolean(item.studentProgress?.isCompleted),
+    rating,
+  };
+}
 
-  if (viewMode === "list") {
-    return (
-      <button
-        type="button"
-        onClick={onOpen}
-        className="w-full group bg-white border border-gray-200 rounded-xl p-4 flex items-center gap-4 hover:border-gray-300 hover:shadow-sm transition-all"
-      >
-        <div className={`w-1 self-stretch rounded-full ${visual.barColor} shrink-0`} />
+function formatTimer(totalSec: number) {
+  const minutes = Math.floor(totalSec / 60)
+    .toString()
+    .padStart(2, "0");
+  const seconds = (totalSec % 60).toString().padStart(2, "0");
+  return `${minutes}:${seconds}`;
+}
 
-        <div className="w-14 h-14 rounded-xl overflow-hidden border border-gray-100 shrink-0 relative bg-gray-50">
-          <Image src={visual.coverImage} alt={`${subject} cover`} fill sizes="56px" className="object-cover" />
-        </div>
+function FocusMode({ lesson, onExit }: { lesson: LessonCardItem; onExit: () => void }) {
+  const [focusSec, setFocusSec] = useState(0);
+  const [running, setRunning] = useState(false);
 
-        <div className="flex-1 min-w-0 text-left">
-          <div className="flex items-center gap-2 mb-0.5">
-            <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${difficultyStyle}`}>
-              {difficulty}
-            </span>
-            <span className="text-[11px] text-gray-400">{subject}</span>
-          </div>
-          <p className="text-sm font-semibold text-gray-800 truncate">{lesson.title}</p>
-          <p className="text-xs text-gray-500 truncate mt-0.5">
-            {lesson.description ?? "Open this lesson to view chapters and track progress."}
-          </p>
-        </div>
+  useEffect(() => {
+    if (!running) {
+      return;
+    }
 
-        <div className="flex items-center gap-4 shrink-0">
-          <div className="text-center hidden sm:block">
-            <p className="text-sm font-semibold text-gray-800">{progress}%</p>
-            <p className="text-[10px] text-gray-400">done</p>
-          </div>
-          <div className="w-20 hidden md:block">
-            <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-              <div className={`h-full rounded-full ${visual.barColor}`} style={{ width: `${progress}%` }} />
-            </div>
-            <p className="text-[10px] text-gray-400 mt-1 text-right">{totalDuration}m</p>
-          </div>
-          <span className={`p-2 rounded-lg ${visual.barColor} text-white transition-opacity`}>
-            {isOpening ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} strokeWidth={2} fill="currentColor" />}
-          </span>
-        </div>
-      </button>
-    );
-  }
+    const interval = setInterval(() => {
+      setFocusSec((value) => value + 1);
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [running]);
 
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="w-full text-left group bg-white border border-gray-200 rounded-xl overflow-hidden hover:border-gray-300 hover:shadow-md transition-all flex flex-col"
-    >
-      <div className="relative h-36 border-b border-gray-100 overflow-hidden">
-        <Image
-          src={visual.coverImage}
-          alt={`${subject} lesson cover`}
-          fill
-          sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
-          className="object-cover"
-        />
+    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-[#0D1B2A] px-6">
+      <button
+        type="button"
+        onClick={onExit}
+        className="absolute right-6 top-6 inline-flex items-center gap-2 rounded-full bg-[#1E2D3D] px-4 py-2 text-sm text-[#8FB8E0]"
+      >
+        <X size={14} />
+        Exit Focus
+      </button>
 
-        <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-black/15 to-transparent" />
-        <div className={`absolute top-0 left-0 right-0 h-0.5 ${visual.barColor}`} />
+      <h2 className="max-w-xl text-center text-2xl font-bold text-white">{lesson.title}</h2>
+      <p className="max-w-sm text-center text-sm text-[#6FA8DC]">{lesson.description}</p>
 
-        <div className="absolute top-3 left-3">
-          <span className={`text-[10px] font-medium px-2 py-0.5 rounded-md border bg-white/95 backdrop-blur ${difficultyStyle}`}>
-            {difficulty}
-          </span>
-        </div>
-
-        <div className="absolute top-3 right-3">
-          <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-white/95 border border-gray-200 text-gray-600 flex items-center gap-1">
-            <Star size={8} fill="currentColor" className="text-amber-400" />
-            {lesson.rating && lesson.rating > 0 ? lesson.rating.toFixed(1) : "New"}
-          </span>
-        </div>
-
-        <div className="absolute left-3 bottom-3 inline-flex items-center gap-2 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-slate-700 border border-white/80">
-          <span>{visual.emoji}</span>
-          {subject}
-        </div>
-
-        <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-black/15">
-          <div className={`h-full ${visual.barColor}`} style={{ width: `${progress}%` }} />
-        </div>
+      <div className="font-mono text-6xl font-bold" style={{ color: running ? "#6FA8DC" : "#3D5166" }}>
+        {formatTimer(focusSec)}
       </div>
 
-      <div className="p-4 flex flex-col gap-3 flex-1">
-        <div>
-          <div className="flex items-center justify-between mb-1">
-            <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-md ${visual.badgeColor}`}>
-              {subject}
-            </span>
-            <span className="text-[11px] text-gray-400 flex items-center gap-1">
-              <Clock size={10} strokeWidth={2} /> {totalDuration}m
-            </span>
-          </div>
+      <button
+        type="button"
+        onClick={() => setRunning((value) => !value)}
+        className="rounded-full bg-[#6FA8DC] px-8 py-3 text-sm font-semibold text-white transition-transform hover:scale-105"
+      >
+        {running ? "Pause" : "Start Focus Timer"}
+      </button>
 
-          <h3 className="text-sm font-semibold text-gray-800 leading-snug">{lesson.title}</h3>
-          <p className="text-xs text-gray-500 mt-1 line-clamp-2 leading-relaxed">
-            {lesson.description ?? "Open this lesson to read chapter content and complete progress."}
+      <div className="w-full max-w-sm rounded-2xl border border-[#2A3F55] bg-[#1E2D3D] p-4">
+        <div className="mb-2 flex items-center gap-2">
+          <Eye size={14} className="text-[#6FA8DC]" />
+          <span className="text-xs font-semibold text-[#8FB8E0]">Smart Attention Tracker</span>
+        </div>
+
+        <div className="h-2 rounded-full bg-[#2A3F55]">
+          <div className="h-2 rounded-full bg-[#6FA8DC]" style={{ width: "87%" }} />
+        </div>
+
+        <p className="mt-2 text-xs text-[#6FA8DC]">87% focus score. Keep your steady pace.</p>
+      </div>
+    </div>
+  );
+}
+
+function LessonDetail({
+  lesson,
+  onClose,
+  onFocus,
+  onContinue,
+  isStarting,
+  onCompleteChapter,
+  isCompletingChapterId,
+  onRate,
+  isRating,
+}: {
+  lesson: LessonDetailItem;
+  onClose: () => void;
+  onFocus: () => void;
+  onContinue: () => void;
+  isStarting: boolean;
+  onCompleteChapter: (chapterId: string, durationMin: number) => void;
+  isCompletingChapterId: string | null;
+  onRate: (rating: number) => void;
+  isRating: boolean;
+}) {
+  const accent = subjectAccents[lesson.subject] ?? subjectAccents.General;
+  const completedChapters = lesson.chapters.filter((chapter) => chapter.completed).length;
+
+  return (
+    <section className="rounded-2xl border border-[#D6EAF8] bg-white p-6">
+      <button
+        type="button"
+        onClick={onClose}
+        className="mb-4 inline-flex items-center gap-1 text-xs text-[#6FA8DC] transition-opacity hover:opacity-75"
+      >
+        <ChevronLeft size={14} />
+        Back to lessons
+      </button>
+
+      <div className="mb-4 flex items-center gap-4">
+        <div
+          className="flex h-12 w-12 items-center justify-center rounded-xl text-sm font-semibold"
+          style={{ background: accent.bg, color: accent.text }}
+        >
+          {lesson.subject.slice(0, 2).toUpperCase()}
+        </div>
+
+        <div>
+          <h2 className="text-base font-bold text-[#2F3A4A]">{lesson.title}</h2>
+          <p className="text-xs text-[#8FB8E0]">
+            {lesson.subject} - {lesson.durationMin} min
           </p>
         </div>
 
-        <div className="flex items-center gap-3 text-[11px] text-gray-400">
-          <span className="flex items-center gap-1">
-            <BookOpen size={10} strokeWidth={2} /> {(lesson.chapters ?? []).length} ch.
-          </span>
-          <span className="flex items-center gap-1">
-            <Zap size={10} strokeWidth={2} className="text-amber-400" /> +{lesson.totalXP ?? 0} XP
-          </span>
-          <span className="flex items-center gap-1">
-            <TrendingUp size={10} strokeWidth={2} /> {totalStudents.toLocaleString()}
-          </span>
-        </div>
-
-        <div className="mt-auto">
-          <div className="flex justify-between text-[11px] text-gray-500 mb-1">
-            <span>Progress</span>
-            <span className="font-medium text-gray-700">{progress}%</span>
-          </div>
-          <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden mb-3">
-            <div className={`h-full rounded-full ${visual.barColor}`} style={{ width: `${progress}%` }} />
-          </div>
-        </div>
-
-        <span className={`w-full py-2 rounded-lg text-xs font-medium text-white ${visual.barColor} flex items-center justify-center gap-1.5`}>
-          {isOpening ? (
-            <>
-              <Loader2 size={12} className="animate-spin" /> Opening...
-            </>
-          ) : progress > 0 ? (
-            <>
-              <Play size={12} fill="currentColor" strokeWidth={2} /> Continue
-            </>
-          ) : (
-            <>
-              <Zap size={12} strokeWidth={2} /> Start Lesson
-            </>
-          )}
+        <span className="ml-auto rounded-full bg-[#EAF4FB] px-2 py-0.5 text-xs text-[#6FA8DC]">
+          +{lesson.xp} XP
         </span>
       </div>
-    </button>
+
+      <p className="mb-4 text-sm text-[#2F3A4A]">{lesson.description}</p>
+
+      <div className="mb-4">
+        <div className="mb-1 flex items-center justify-between text-xs text-[#8FB8E0]">
+          <span>Progress</span>
+          <span>{lesson.progress}%</span>
+        </div>
+        <div className="h-2 rounded-full bg-[#EAF4FB]">
+          <div className="h-2 rounded-full bg-[#51B8B8]" style={{ width: `${lesson.progress}%` }} />
+        </div>
+        <p className="mt-1 text-[11px] text-[#8FB8E0]">
+          {completedChapters}/{lesson.chapters.length} chapters completed
+        </p>
+      </div>
+
+      <div className="mb-5 flex flex-wrap gap-2">
+        {lesson.tags.map((tag) => (
+          <span
+            key={tag}
+            className="rounded-full border px-2.5 py-0.5 text-xs"
+            style={{ background: accent.bg, color: accent.text, borderColor: accent.border }}
+          >
+            {tag}
+          </span>
+        ))}
+      </div>
+
+      <div className="mb-5 space-y-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-[#8FB8E0]">Chapters</p>
+
+        {lesson.chapters.length > 0 ? (
+          lesson.chapters.map((chapter, index) => (
+            <div
+              key={chapter.id}
+              className="rounded-lg border border-[#D6EAF8] bg-[#F7FBFF] px-3 py-3"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-[#2F3A4A]">
+                    {index + 1}. {chapter.title}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#8FB8E0]">
+                    {chapter.durationMin} min - +{chapter.xpReward} XP
+                  </p>
+                  {chapter.summary ? (
+                    <p className="mt-1 text-xs text-[#6FA8DC]">{chapter.summary}</p>
+                  ) : null}
+                </div>
+
+                {chapter.completed ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#EAF4FB] px-2 py-1 text-[11px] font-semibold text-[#51B8B8]">
+                    <CheckCircle2 size={12} /> Done
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onCompleteChapter(chapter.id, chapter.durationMin)}
+                    disabled={isCompletingChapterId !== null}
+                    className="rounded-lg border border-[#C2DFF5] bg-white px-3 py-1.5 text-xs font-semibold text-[#4A8CC0] transition-colors hover:bg-[#EAF4FB] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {isCompletingChapterId === chapter.id ? "Saving..." : "Complete"}
+                  </button>
+                )}
+              </div>
+            </div>
+          ))
+        ) : (
+          <div className="rounded-lg border border-dashed border-[#D6EAF8] bg-[#F7FBFF] px-3 py-4 text-xs text-[#8FB8E0]">
+            No chapters available for this lesson.
+          </div>
+        )}
+      </div>
+
+      <div className="mb-5 rounded-lg border border-[#D6EAF8] bg-[#F7FBFF] px-3 py-3">
+        <p className="text-xs font-semibold text-[#2F3A4A]">Rate this lesson</p>
+        <p className="mt-0.5 text-[11px] text-[#8FB8E0]">
+          {lesson.isCompleted
+            ? "Your rating helps improve recommendations."
+            : "Finish all chapters to submit a rating."}
+        </p>
+
+        <div className="mt-2 inline-flex items-center gap-1">
+          {Array.from({ length: 5 }).map((_, index) => {
+            const value = index + 1;
+            const active = (lesson.rating ?? 0) >= value;
+
+            return (
+              <button
+                key={value}
+                type="button"
+                onClick={() => onRate(value)}
+                disabled={!lesson.isCompleted || isRating}
+                className="rounded-md p-1 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Star
+                  size={16}
+                  fill={active ? "#6FA8DC" : "transparent"}
+                  color="#6FA8DC"
+                />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="flex gap-3">
+        <button
+          type="button"
+          onClick={onContinue}
+          disabled={isStarting}
+          className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#51B8B8] py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-65"
+        >
+          {isStarting ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+          Continue Lesson
+        </button>
+
+        <button
+          type="button"
+          onClick={onFocus}
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#C2DFF5] bg-[#EAF4FB] px-4 py-2.5 text-sm font-semibold text-[#51B8B8] transition-opacity hover:opacity-90"
+        >
+          <Brain size={14} />
+          Focus Mode
+        </button>
+      </div>
+    </section>
   );
 }
 
 export function MyLessonsPage() {
-  const { refresh, isLoading: dashboardLoading, error: dashboardError } = useStudentDashboardContext();
+  const { refresh, allProgress } = useStudentDashboardContext();
 
-  const [lessons, setLessons] = useState<LessonItem[]>([]);
-  const [isLoadingLessons, setIsLoadingLessons] = useState(true);
+  const [lessons, setLessons] = useState<LessonCardItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
 
+  const [activeSubject, setActiveSubject] = useState("All");
   const [search, setSearch] = useState("");
-  const [subject, setSubject] = useState("All");
-  const [difficulty, setDifficulty] = useState("All");
-  const [viewMode, setViewMode] = useState<ViewMode>("grid");
 
-  const [selectedLesson, setSelectedLesson] = useState<LegacyLesson | null>(null);
-  const [selectedChapterRewards, setSelectedChapterRewards] = useState<Record<string, number>>({});
-  const [openingLessonId, setOpeningLessonId] = useState<string | null>(null);
+  const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
+  const [selectedLesson, setSelectedLesson] = useState<LessonDetailItem | null>(null);
+  const [isLoadingLessonDetail, setIsLoadingLessonDetail] = useState(false);
+  const [isCompletingChapterId, setIsCompletingChapterId] = useState<string | null>(null);
+  const [isRating, setIsRating] = useState(false);
 
-  const loadLessons = useCallback(
-    async (silent = false) => {
-      if (!silent) setIsLoadingLessons(true);
+  const [focusLesson, setFocusLesson] = useState<LessonCardItem | null>(null);
+  const [isStartingLesson, setIsStartingLesson] = useState(false);
+
+  const loadLessons = useCallback(async () => {
+    setIsLoading(true);
+
+    try {
+      const response = await studentApi.getLessons({ page: 1, limit: 50 });
+      setLessons((response.lessons ?? []).map(mapLesson));
+      setLoadError(null);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setLoadError(error.message);
+      } else {
+        setLoadError("Could not load lessons.");
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  const loadLessonDetail = useCallback(
+    async (lessonId: string) => {
+      setIsLoadingLessonDetail(true);
 
       try {
-        const response = await studentApi.getLessons({
-          page: 1,
-          limit: 50,
-          difficulty: toDifficultyApi(difficulty),
-        });
-        setLessons(response.lessons ?? []);
+        const detail = await studentApi.getLessonDetail(lessonId);
+        const progressRow = allProgress.find((item) => item.lessonId === lessonId);
+        setSelectedLesson(mapLessonDetail(detail, progressRow?.rating ?? null));
         setLoadError(null);
-      } catch (err) {
-        if (err instanceof ApiError) {
-          setLoadError(err.message);
+      } catch (error) {
+        if (error instanceof ApiError) {
+          toast.error(error.message);
         } else {
-          setLoadError("Failed to fetch lessons");
+          toast.error("Could not load lesson details.");
         }
+
+        setSelectedLessonId(null);
+        setSelectedLesson(null);
       } finally {
-        if (!silent) setIsLoadingLessons(false);
+        setIsLoadingLessonDetail(false);
       }
     },
-    [difficulty],
+    [allProgress],
   );
 
   useEffect(() => {
     loadLessons().catch(() => null);
   }, [loadLessons]);
 
-  const filteredLessons = useMemo(() => {
-    return lessons.filter((lesson) => {
-      const lessonSubject = lesson.subject?.name ?? "General";
-
-      if (
-        search &&
-        !lesson.title.toLowerCase().includes(search.toLowerCase()) &&
-        !lessonSubject.toLowerCase().includes(search.toLowerCase())
-      ) {
-        return false;
-      }
-
-      if (subject !== "All" && lessonSubject !== subject) {
-        return false;
-      }
-
-      if (difficulty !== "All" && toDifficultyLabel(lesson.difficulty) !== difficulty) {
-        return false;
-      }
-
-      return true;
-    });
-  }, [lessons, search, subject, difficulty]);
-
-  const stats = useMemo(() => {
-    if (lessons.length === 0) {
-      return {
-        averageProgress: 0,
-        inProgress: 0,
-        completed: 0,
-      };
-    }
-
-    const progressValues = lessons.map((lesson) => lesson.studentProgress?.progressPercent ?? 0);
-    const averageProgress = Math.round(progressValues.reduce((sum, value) => sum + value, 0) / progressValues.length);
-    const completed = progressValues.filter((value) => value >= 100).length;
-    const inProgress = progressValues.filter((value) => value > 0 && value < 100).length;
-
-    return { averageProgress, inProgress, completed };
+  const subjects = useMemo(() => {
+    const options = Array.from(new Set(lessons.map((lesson) => lesson.subject))).sort();
+    return ["All", ...options];
   }, [lessons]);
 
-  const openLesson = async (listLesson: LessonItem) => {
-    setOpeningLessonId(listLesson.id);
+  const filteredLessons = useMemo(() => {
+    return lessons.filter((lesson) => {
+      const matchesSubject = activeSubject === "All" || lesson.subject === activeSubject;
+      const query = search.trim().toLowerCase();
+      const matchesSearch =
+        query.length === 0 ||
+        lesson.title.toLowerCase().includes(query) ||
+        lesson.subject.toLowerCase().includes(query);
+
+      return matchesSubject && matchesSearch;
+    });
+  }, [activeSubject, lessons, search]);
+
+  const completedLessons = useMemo(
+    () => lessons.filter((lesson) => lesson.progress >= 100).length,
+    [lessons],
+  );
+
+  const openLesson = (lessonId: string) => {
+    setSelectedLessonId(lessonId);
+    void loadLessonDetail(lessonId);
+  };
+
+  const closeLesson = () => {
+    setSelectedLessonId(null);
+    setSelectedLesson(null);
+  };
+
+  const startLesson = async (lessonId: string) => {
+    setIsStartingLesson(true);
 
     try {
-      await studentApi.startLesson({ lessonId: listLesson.id });
-      const detail = await studentApi.getLessonDetail(listLesson.id);
+      await studentApi.startLesson({ lessonId });
+      toast.success("Lesson started.");
 
-      const { lesson, chapterRewards } = toLegacyLesson(detail, listLesson);
-      setSelectedLesson(lesson);
-      setSelectedChapterRewards(chapterRewards);
-
-      setLoadError(null);
       await refresh();
-    } catch (err) {
-      if (err instanceof ApiError) {
-        setLoadError(err.message);
-        toast.error(err.message);
+      await loadLessons();
+      await loadLessonDetail(lessonId);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        toast.error(error.message);
       } else {
-        setLoadError("Failed to open lesson");
-        toast.error("Failed to open lesson");
+        toast.error("Could not start lesson right now.");
       }
     } finally {
-      setOpeningLessonId(null);
+      setIsStartingLesson(false);
     }
   };
 
-  const handleDetailProgressSaved = async () => {
-    await loadLessons(true);
-    await refresh();
+  const completeChapter = async (chapterId: string, durationMin: number) => {
+    if (!selectedLesson) {
+      return;
+    }
 
-    if (selectedLesson) {
-      try {
-        const refreshed = await studentApi.getLessonDetail(selectedLesson.id);
-        const listItem = lessons.find((lesson) => lesson.id === selectedLesson.id);
-        const { lesson, chapterRewards } = toLegacyLesson(refreshed, listItem);
-        setSelectedLesson(lesson);
-        setSelectedChapterRewards(chapterRewards);
-      } catch {
-        // keep current lesson in UI if background refresh fails
+    setIsCompletingChapterId(chapterId);
+
+    try {
+      await studentApi.startLesson({ lessonId: selectedLesson.id });
+
+      const response = await studentApi.completeChapter({
+        chapterId,
+        timeSpentMin: Math.max(1, Math.round(durationMin || 5)),
+      });
+
+      if (response.xpEarned > 0) {
+        toast.success(`+${response.xpEarned} XP earned`);
+      } else {
+        toast.success("Chapter saved");
       }
+
+      await refresh();
+      await loadLessons();
+      await loadLessonDetail(selectedLesson.id);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        toast.error(error.message);
+      } else {
+        toast.error("Could not save chapter completion.");
+      }
+    } finally {
+      setIsCompletingChapterId(null);
     }
   };
 
-  if (selectedLesson) {
-    return (
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="overflow-hidden rounded-xl border border-gray-200 bg-white min-h-[calc(100vh-10rem)]"
-      >
-        <LessonDetail
-          lesson={selectedLesson}
-          chapterRewards={selectedChapterRewards}
-          onProgressSaved={() => {
-            void handleDetailProgressSaved();
-          }}
-          onBack={() => setSelectedLesson(null)}
-        />
-      </motion.div>
-    );
+  const rateLesson = async (rating: number) => {
+    if (!selectedLesson) {
+      return;
+    }
+
+    if (!selectedLesson.isCompleted) {
+      toast.warning("Complete all chapters before rating this lesson.");
+      return;
+    }
+
+    setIsRating(true);
+
+    try {
+      await studentApi.startLesson({ lessonId: selectedLesson.id });
+      await studentApi.rateLesson({ lessonId: selectedLesson.id, rating });
+
+      setSelectedLesson((current) => (current ? { ...current, rating } : current));
+      toast.success("Rating submitted.");
+
+      await refresh();
+      await loadLessons();
+    } catch (error) {
+      if (error instanceof ApiError) {
+        toast.error(error.message);
+      } else {
+        toast.error("Could not submit your rating.");
+      }
+    } finally {
+      setIsRating(false);
+    }
+  };
+
+  if (focusLesson) {
+    return <FocusMode lesson={focusLesson} onExit={() => setFocusLesson(null)} />;
   }
 
   return (
-    <div className="flex flex-col gap-6 pb-28">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="p-2 bg-blue-50 rounded-lg">
-            <BookOpen size={18} className="text-blue-500" strokeWidth={2} />
-          </div>
-          <div>
-            <h1 className="text-gray-900" style={{ fontWeight: 700, fontSize: "1.25rem" }}>
-              My Lessons
-            </h1>
-            <p className="text-xs text-gray-500 mt-0.5">Open a lesson to read chapter content and complete it chapter-by-chapter.</p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {[
-            { label: "Avg. Progress", value: `${stats.averageProgress}%` },
-            { label: "In Progress", value: `${stats.inProgress}` },
-            { label: "Completed", value: `${stats.completed}` },
-          ].map((item) => (
-            <div key={item.label} className="hidden sm:block text-center bg-white border border-gray-200 rounded-xl px-4 py-2.5">
-              <p className="text-sm font-semibold text-gray-800">{item.value}</p>
-              <p className="text-[10px] text-gray-400">{item.label}</p>
-            </div>
-          ))}
-
-          <button
-            type="button"
-            onClick={async () => {
-              setIsRefreshing(true);
-              await loadLessons(true);
-              await refresh();
-              setIsRefreshing(false);
-            }}
-            disabled={isRefreshing}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-60"
-          >
-            {isRefreshing ? <Loader2 size={14} className="animate-spin" /> : <RefreshCcw size={14} />}
-            Refresh
-          </button>
-        </div>
+    <div className="relative z-10 flex flex-col gap-6 pb-20">
+      <div>
+        <h1 className="text-2xl font-bold text-[#2F3A4A]">My Lessons</h1>
+        <p className="mt-1 text-sm text-[#8FB8E0]">
+          {lessons.length} lessons - {completedLessons} completed
+        </p>
       </div>
 
-      {(loadError || dashboardError) ? (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {loadError ?? dashboardError}
-        </div>
-      ) : null}
-
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[200px] max-w-xs">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" strokeWidth={2} />
+      <div className="flex flex-wrap gap-3">
+        <div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-[#D6EAF8] bg-white px-3 py-2.5">
+          <Search size={15} className="text-[#8FB8E0]" />
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search lessons..."
-            className="w-full pl-9 pr-4 py-2 rounded-lg bg-white border border-gray-200 text-sm text-gray-700 placeholder:text-gray-400 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all"
+            className="flex-1 bg-transparent text-sm text-[#2F3A4A] outline-none placeholder:text-[#A7C7E7]"
           />
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
-          {SUBJECTS.map((item) => (
-            <button
-              key={item}
-              onClick={() => setSubject(item)}
-              className={`shrink-0 text-xs font-medium px-3 py-1.5 rounded-lg border transition-all ${
-                subject === item
-                  ? "bg-blue-500 text-white border-blue-500"
-                  : "bg-white text-gray-600 border-gray-200 hover:border-gray-300 hover:bg-gray-50"
-              }`}
-            >
-              {item}
-            </button>
-          ))}
+        <div className="inline-flex items-center gap-2 rounded-xl border border-[#D6EAF8] bg-white px-3 py-2.5 text-sm text-[#6FA8DC]">
+          <Filter size={15} />
+          Filter
         </div>
+      </div>
 
-        <div className="flex items-center gap-2 ml-auto">
-          <select
-            value={difficulty}
-            onChange={(event) => setDifficulty(event.target.value)}
-            className="text-xs font-medium px-3 py-2 rounded-lg border border-gray-200 bg-white text-gray-600 focus:outline-none focus:border-blue-400 cursor-pointer"
+      <div className="flex flex-wrap gap-2">
+        {subjects.map((subject) => (
+          <button
+            key={subject}
+            type="button"
+            onClick={() => setActiveSubject(subject)}
+            className="rounded-full px-3 py-1.5 text-xs font-medium transition-all"
+            style={{
+              background: activeSubject === subject ? "#51B8B8" : "#FFFFFF",
+              color: activeSubject === subject ? "#FFFFFF" : "#2F3A4A",
+              border: `1px solid ${activeSubject === subject ? "#6FA8DC" : "#D6EAF8"}`,
+            }}
           >
-            {DIFFICULTIES.map((item) => (
-              <option key={item}>{item}</option>
-            ))}
-          </select>
+            {subject}
+          </button>
+        ))}
+      </div>
 
-          <div className="flex items-center bg-white border border-gray-200 rounded-lg p-0.5 gap-0.5">
-            <button
-              onClick={() => setViewMode("grid")}
-              className={`p-1.5 rounded-md transition-all ${
-                viewMode === "grid" ? "bg-blue-500 text-white" : "text-gray-400 hover:text-gray-600"
-              }`}
-            >
-              <LayoutGrid size={14} strokeWidth={2} />
-            </button>
-            <button
-              onClick={() => setViewMode("list")}
-              className={`p-1.5 rounded-md transition-all ${
-                viewMode === "list" ? "bg-blue-500 text-white" : "text-gray-400 hover:text-gray-600"
-              }`}
-            >
-              <List size={14} strokeWidth={2} />
-            </button>
+      {isLoading ? (
+        <div className="rounded-xl border border-[#D6EAF8] bg-white px-4 py-8 text-center text-sm text-[#8FB8E0]">
+          <Loader2 size={16} className="mx-auto mb-2 animate-spin" />
+          Loading lessons...
+        </div>
+      ) : loadError ? (
+        <div className="rounded-xl border border-[#D6EAF8] bg-white px-4 py-8 text-center text-sm text-[#8FB8E0]">
+          {loadError}
+        </div>
+      ) : selectedLessonId ? (
+        isLoadingLessonDetail || !selectedLesson ? (
+          <div className="rounded-xl border border-[#D6EAF8] bg-white px-4 py-8 text-center text-sm text-[#8FB8E0]">
+            <Loader2 size={16} className="mx-auto mb-2 animate-spin" />
+            Loading lesson details...
           </div>
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between -mt-2">
-        <p className="text-xs text-gray-500">
-          <span className="font-semibold text-gray-700">{filteredLessons.length}</span> lesson
-          {filteredLessons.length !== 1 ? "s" : ""} found
-        </p>
-      </div>
-
-      <AnimatePresence mode="wait">
-        {isLoadingLessons || (dashboardLoading && lessons.length === 0) ? (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="flex flex-col items-center justify-center py-16 text-center"
-          >
-            <Loader2 size={28} className="animate-spin text-blue-500 mb-3" />
-            <h3 className="text-lg font-semibold text-gray-700 mb-1">Loading your lessons</h3>
-            <p className="text-sm text-gray-400">Syncing your latest class content...</p>
-          </motion.div>
-        ) : filteredLessons.length === 0 ? (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="flex flex-col items-center justify-center py-20 text-center"
-          >
-            <div className="text-5xl mb-4">🔍</div>
-            <h3 className="text-lg font-semibold text-gray-700 mb-1">No lessons found</h3>
-            <p className="text-sm text-gray-400">Try a different search or filter</p>
-          </motion.div>
         ) : (
-          <div className={viewMode === "grid" ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" : "flex flex-col gap-2"}>
-            {filteredLessons.map((lesson, index) => (
-              <motion.div
+          <LessonDetail
+            lesson={selectedLesson}
+            onClose={closeLesson}
+            onFocus={() => setFocusLesson(selectedLesson)}
+            onContinue={() => void startLesson(selectedLesson.id)}
+            isStarting={isStartingLesson}
+            onCompleteChapter={(chapterId, durationMin) => void completeChapter(chapterId, durationMin)}
+            isCompletingChapterId={isCompletingChapterId}
+            onRate={(rating) => void rateLesson(rating)}
+            isRating={isRating}
+          />
+        )
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {filteredLessons.map((lesson) => {
+            const accent = subjectAccents[lesson.subject] ?? subjectAccents.General;
+
+            return (
+              <button
                 key={lesson.id}
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.04 }}
+                type="button"
+                onClick={() => openLesson(lesson.id)}
+                className="rounded-2xl border border-[#D6EAF8] bg-white p-4 text-left transition-all hover:scale-[1.01] hover:shadow-md"
               >
-                <LessonCard
-                  lesson={lesson}
-                  viewMode={viewMode}
-                  isOpening={openingLessonId === lesson.id}
-                  onOpen={() => {
-                    void openLesson(lesson);
-                  }}
-                />
-              </motion.div>
-            ))}
-          </div>
-        )}
-      </AnimatePresence>
+                <div className="mb-3 flex items-start gap-3">
+                  <div
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[11px] font-semibold"
+                    style={{ background: accent.bg, color: accent.text }}
+                  >
+                    {lesson.subject.slice(0, 2).toUpperCase()}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-bold text-[#2F3A4A]">{lesson.title}</p>
+                    <p className="text-[10px] text-[#8FB8E0]">{lesson.subject}</p>
+                  </div>
+
+                  <span className="text-[10px] text-[#6FA8DC]">+{lesson.xp} XP</span>
+                </div>
+
+                <p className="mb-3 line-clamp-2 text-xs leading-relaxed text-[#8FB8E0]">
+                  {lesson.description}
+                </p>
+
+                <div className="mb-1 flex items-center justify-between text-[11px] text-[#8FB8E0]">
+                  <span>{lesson.durationMin} min</span>
+                  <span>{lesson.progress}%</span>
+                </div>
+
+                <div className="h-1.5 rounded-full bg-[#EAF4FB]">
+                  <div
+                    className="h-1.5 rounded-full"
+                    style={{ width: `${lesson.progress}%`, background: accent.text }}
+                  />
+                </div>
+              </button>
+            );
+          })}
+
+          {filteredLessons.length === 0 ? (
+            <div className="col-span-full rounded-2xl border border-dashed border-[#D6EAF8] bg-white px-4 py-8 text-center text-sm text-[#8FB8E0]">
+              No lessons match your filters.
+            </div>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }

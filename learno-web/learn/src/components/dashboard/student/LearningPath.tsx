@@ -1,73 +1,100 @@
-import { Map, Compass, ArrowRight, Sparkles } from "lucide-react";
+"use client";
 
-const recommendations = [
-  {
-    title: "Continue where you left off",
-    description: "You were reading about the French Revolution. Only 2 pages left — you've got this!",
-    icon: Map,
-    emoji: "🗺️",
-    tag: "In Progress",
-    tagBg: "bg-blue-50 text-blue-700 border-blue-100",
-    iconBg: "bg-blue-50",
-    iconColor: "text-blue-600",
-    btnClass: "bg-blue-500 hover:bg-blue-600 text-white",
-  },
-  {
-    title: "Suggested: Fractions & Decimals",
-    description: "Based on your recent scores, brushing up on this topic will boost your Math grade!",
-    icon: Compass,
-    emoji: "🧭",
-    tag: "Recommended ✨",
-    tagBg: "bg-amber-50 text-amber-700 border-amber-100",
-    iconBg: "bg-amber-50",
-    iconColor: "text-amber-600",
-    btnClass: "bg-amber-500 hover:bg-amber-600 text-white",
-  },
-];
+import { CheckCircle, Lock, TrendingUp } from "lucide-react";
+import { useMemo } from "react";
+import { useStudentDashboardContext } from "./StudentContext";
+
+interface PathStep {
+  title: string;
+  done: boolean;
+  current?: boolean;
+}
+
+function buildPath(progressTitles: string[]): PathStep[] {
+  if (progressTitles.length >= 5) {
+    return [
+      { title: progressTitles[0], done: true },
+      { title: progressTitles[1], done: true },
+      { title: progressTitles[2], done: false, current: true },
+      { title: progressTitles[3], done: false },
+      { title: progressTitles[4], done: false },
+    ];
+  }
+
+  return [
+    { title: "Intro to Cells", done: true },
+    { title: "Photosynthesis", done: true },
+    { title: "Cell Division", done: false, current: true },
+    { title: "Genetics", done: false },
+    { title: "Evolution", done: false },
+  ];
+}
 
 export function LearningPath() {
+  const { allProgress } = useStudentDashboardContext();
+
+  const pathSteps = useMemo(() => {
+    const titles = allProgress
+      .map((item) => item.lesson?.title)
+      .filter((value): value is string => Boolean(value));
+
+    return buildPath(Array.from(new Set(titles)));
+  }, [allProgress]);
+
   return (
-    <section className="bg-white border border-gray-200 rounded-xl p-5 md:p-6">
-      <div className="flex items-center justify-between mb-5">
-        <div className="flex items-center gap-2.5">
-          <div className="p-1.5 bg-blue-50 rounded-lg">
-            <Sparkles size={15} className="text-blue-500" strokeWidth={2} />
-          </div>
-          <p className="text-sm font-semibold text-gray-800">Recommended for You</p>
-        </div>
-        <div className="hidden sm:flex items-center gap-1.5 text-[11px] font-medium text-blue-600 bg-blue-50 px-2.5 py-1 rounded-full border border-blue-100">
-          <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
-          AI-powered
-        </div>
+    <section
+      className="rounded-2xl p-5"
+      style={{ background: "#FFFFFF", border: "1px solid #D6EAF8" }}
+    >
+      <div className="mb-4 flex items-center gap-2">
+        <TrendingUp size={16} style={{ color: "#51B8B8" }} />
+        <span className="text-sm font-bold" style={{ color: "#2F3A4A" }}>
+          Learning Path — Biology
+        </span>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-4">
-        {recommendations.map((rec, i) => (
-          <div
-            key={i}
-            className="flex-1 flex flex-col gap-3 p-4 rounded-xl border border-gray-200 bg-gray-50 hover:border-gray-300 hover:bg-white transition-all"
-          >
-            {/* Header */}
-            <div className="flex items-start gap-3">
-              <div className={`p-2 rounded-lg ${rec.iconBg} shrink-0`}>
-                <rec.icon size={17} className={rec.iconColor} strokeWidth={2} />
-              </div>
-              <div>
-                <span className={`inline-flex text-[10px] font-medium px-2 py-0.5 rounded-md border mb-1.5 ${rec.tagBg}`}>
-                  {rec.tag}
-                </span>
-                <h3 className="text-sm font-semibold text-gray-800 leading-snug">{rec.title}</h3>
-              </div>
+      <div className="flex flex-col gap-2">
+        {pathSteps.map((step, index) => (
+          <div key={step.title + index} className="flex items-center gap-3">
+            <div
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full"
+              style={{
+                background: step.done
+                  ? "#51B8B8"
+                  : step.current
+                    ? "#EAF4FB"
+                    : "#F7FBFF",
+                border: step.current ? "2px solid #51B8B8" : "2px solid #D6EAF8",
+              }}
+            >
+              {step.done ? (
+                <CheckCircle size={14} color="white" />
+              ) : step.current ? (
+                <div className="h-2 w-2 rounded-full" style={{ background: "#51B8B8" }} />
+              ) : (
+                <Lock size={10} style={{ color: "#C2DFF5" }} />
+              )}
             </div>
 
-            <p className="text-xs text-gray-500 leading-relaxed">{rec.description}</p>
-
-            <button
-              className={`mt-auto flex items-center justify-center gap-1.5 text-xs font-medium py-2.5 px-4 rounded-lg transition-colors ${rec.btnClass}`}
+            <span
+              className="text-xs"
+              style={{
+                color: step.done ? "#51B8B8" : step.current ? "#2F3A4A" : "#C2DFF5",
+                fontWeight: step.current ? 600 : 400,
+                textDecoration: step.done ? "line-through" : "none",
+              }}
             >
-              Check it out
-              <ArrowRight size={13} />
-            </button>
+              {step.title}
+            </span>
+
+            {step.current ? (
+              <span
+                className="ml-auto rounded-full px-2 py-0.5 text-[10px]"
+                style={{ background: "#EAF4FB", color: "#51B8B8" }}
+              >
+                In Progress
+              </span>
+            ) : null}
           </div>
         ))}
       </div>
