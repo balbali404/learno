@@ -1,4 +1,4 @@
-# Learno Monorepo
+# Learno
 
 Learno is a Smart Digital Classroom platform composed of three collaborating services.
 
