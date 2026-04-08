@@ -134,17 +134,49 @@ Base URL (default): `http://localhost:8000`
 
 ## Setup
 
-## 1) Prerequisites
+### Prerequisites
 
-- Python 3.10+
+- Python 3.13 (recommended)
 - `ffmpeg` available in PATH
 - Optional GPU for faster transcription
 - Hugging Face access token (for pyannote models)
 - Gemini API key
-- `uvicorn` (ASGI server) for running FastAPI service
+- `uvicorn` installed globally
 - Faster-Whisper model `large-v3-turbo` (downloaded automatically on first run)
 
-## 2) Install dependencies
+## Installation Guide
+
+#### 1. Install Python 3.13
+
+Download and install Python 3.13 from [python.org](https://www.python.org/downloads/) or use a version manager like `pyenv` (Windows: `py` or `pyenv-win`).
+
+#### 2. Install FFmpeg (Windows)
+
+Install FFmpeg using winget:
+
+```powershell
+winget install ffmpeg
+```
+
+After installation, verify it's available in PATH:
+
+```powershell
+ffmpeg -version
+```
+
+#### 3. Install Uvicorn Globally
+
+```bash
+pip install "uvicorn[standard]"
+```
+
+Or upgrade:
+
+```bash
+pip install --upgrade "uvicorn[standard]"
+```
+
+#### 4. Install All Dependencies
 
 ```bash
 python -m venv .venv
@@ -154,15 +186,15 @@ pip install -r requirements.txt
 pip install "uvicorn[standard]"
 ```
 
-Optional explicit model warmup (recommended):
+#### 5. Model Warmup (Optional but Recommended)
+
+Preload the Faster-Whisper model to reduce first request latency:
 
 ```bash
 python -c "from transcription.transcribe import preload_whisper_model; preload_whisper_model('large-v3-turbo')"
 ```
 
-This preloads the recommended Faster-Whisper model so first request latency is reduced.
-
-## 3) Configure tokens and integration values
+### Configure tokens and integration values
 
 Current code expects these values:
 - `HF_TOKEN` for diarization/embeddings
@@ -177,16 +209,10 @@ Recommended (production): move all secrets to environment variables and remove h
 
 ## How to Run
 
-## FastAPI service mode (recommended for full integration)
+### FastAPI service mode (recommended for full integration)
 
 ```bash
 uvicorn api:app --reload --port 8000
-```
-
-## CLI mode (single audio file)
-
-```bash
-python main.py "path/to/audio.wav" --whisper base --intro 60
 ```
 
 Useful flags:
@@ -225,7 +251,7 @@ Important result fields include:
 
 ## Module and Function Map
 
-## Core orchestration
+### Core orchestration
 - `main.py`: `main`, `process_audio_cli`, `launch_streamlit`
 - `api.py`:
   - recorder class: `LocalBackgroundRecorder`
@@ -233,7 +259,7 @@ Important result fields include:
   - alerts/webhook: `add_alert`, `send_to_express_webhook`
   - scheduling helpers: `check_upcoming_session`, `auto_start_countdown`, `auto_stop_session`
 
-## Diarization package (`diarization/`)
+### Diarization package (`diarization/`)
 - `pipeline.py`: model preload and cache
 - `diarization.py`: `run_diarization`, `iter_segments`
 - `embeddings.py`: `extract_embedding`, `compute_cluster_embeddings`
@@ -241,11 +267,11 @@ Important result fields include:
 - `metrics.py`: talk ratios, silence detection, advanced engagement metrics
 - `session.py`: `process_session` end-to-end pipeline
 
-## Transcription package (`transcription/`)
+### Transcription package (`transcription/`)
 - `transcribe.py`: `get_whisper_model`, `preload_whisper_model`, `transcribe_teacher_audio`
 - `transcript_pdf.py`: `save_teacher_transcript_pdf`
 
-## Gemini package (`gemini/`)
+### Gemini package (`gemini/`)
 - `prompts.py`: prompt construction
 - `lesson_pdf.py`: Gemini call + lesson PDF builder
 - `lesson_json.py`: robust JSON extraction and lesson chapter generation
@@ -258,7 +284,7 @@ Important result fields include:
 
 ---
 
-## Known Limitations and Notes
+### Known Limitations and Notes
 
 - Session store in `api.py` is in-memory; restart clears active session state.
 - `main.py --streamlit` references `app.py`; verify/create that file before using this mode.
