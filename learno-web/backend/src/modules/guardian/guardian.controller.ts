@@ -91,7 +91,7 @@ export const createStudent = async (req: Request, res: Response, next: NextFunct
     const generatedPassword = generatePassword(12);
     const hashedPassword = await bcrypt.hash(generatedPassword, SALT_ROUNDS);
 
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx: typeof prisma) => {
       // 1. Create the student user (with schoolId set)
       const student = await tx.user.create({
         data: {
@@ -101,6 +101,14 @@ export const createStudent = async (req: Request, res: Response, next: NextFunct
           role: "STUDENT",
           dateOfBirth: new Date(dateOfBirth),
           schoolId,
+        },
+      });
+
+      await tx.studentNeuroProfile.create({
+        data: {
+          studentId: student.id,
+          activeCondition: "DEFAULT",
+          sourceNotes: "Initialized at student account creation",
         },
       });
 

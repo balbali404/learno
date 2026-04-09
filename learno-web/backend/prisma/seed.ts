@@ -110,7 +110,84 @@ async function main() {
     },
   });
 
-  // 8. Link Guardian to Students
+  // 8. Seed neuro condition catalog
+  const neuroConditions: Array<{ code: "ADHD" | "ASD" | "DYSLEXIA" | "DYSCALCULIA" | "ANXIETY" | "DEPRESSION" | "DEFAULT"; label: string; description: string }> = [
+    {
+      code: "DEFAULT",
+      label: "Default",
+      description: "Neutral default profile until any diagnostic test result is recorded.",
+    },
+    {
+      code: "ADHD",
+      label: "ADHD",
+      description: "Attention and executive-function support profile.",
+    },
+    {
+      code: "ASD",
+      label: "ASD",
+      description: "Autism-support profile with sensory-friendly pacing and visuals.",
+    },
+    {
+      code: "DYSLEXIA",
+      label: "Dyslexia",
+      description: "Reading-support profile.",
+    },
+    {
+      code: "DYSCALCULIA",
+      label: "Dyscalculia",
+      description: "Numeracy-support profile.",
+    },
+    {
+      code: "ANXIETY",
+      label: "Anxiety",
+      description: "Low-stimulation and reassurance-oriented profile.",
+    },
+    {
+      code: "DEPRESSION",
+      label: "Depression",
+      description: "Warm-tone motivation and low-overload profile.",
+    },
+  ];
+
+  for (const condition of neuroConditions) {
+    await prisma.neuroCondition.upsert({
+      where: { code: condition.code },
+      update: {
+        label: condition.label,
+        description: condition.description,
+        isActive: true,
+      },
+      create: {
+        code: condition.code,
+        label: condition.label,
+        description: condition.description,
+      },
+    });
+  }
+
+  console.log("✅ Neuro condition catalog seeded");
+
+  // 9. Link Guardian to Students and create default neuro profiles
+  await prisma.studentNeuroProfile.upsert({
+    where: { studentId: student1.id },
+    update: { activeCondition: "DEFAULT", sourceNotes: "Seed default profile" },
+    create: {
+      studentId: student1.id,
+      activeCondition: "DEFAULT",
+      sourceNotes: "Seed default profile",
+    },
+  });
+
+  await prisma.studentNeuroProfile.upsert({
+    where: { studentId: student2.id },
+    update: { activeCondition: "DEFAULT", sourceNotes: "Seed default profile" },
+    create: {
+      studentId: student2.id,
+      activeCondition: "DEFAULT",
+      sourceNotes: "Seed default profile",
+    },
+  });
+
   await prisma.guardianStudent.upsert({
     where: {
       guardianId_studentId: { guardianId: guardian.id, studentId: student1.id },
@@ -129,7 +206,7 @@ async function main() {
 
   console.log(`✅ Users created (1 School Admin, 2 Teachers, 1 Guardian, 2 Students)`);
 
-  // 9. Create Subjects
+  // 10. Create Subjects
   const mathSubject = await prisma.subject.upsert({
     where: { schoolId_name: { schoolId: school.id, name: "Mathematics" } },
     update: {},

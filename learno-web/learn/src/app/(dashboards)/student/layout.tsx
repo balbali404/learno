@@ -1,5 +1,7 @@
 import { RoleProtected } from '@/components/auth/RoleProtected';
 import { DashboardLayout } from '@/components/dashboard/student/DashboardLayout';
+import { ThemeProvider } from '@/components/ThemeProvider';
+import { getStudentCondition } from '@/lib/getStudentCondition';
 
 export const metadata = {
   title: 'Student Dashboard - Learno',
@@ -7,14 +9,18 @@ export const metadata = {
     'Learno Student Portal - track lessons, progress, focus, and quizzes.',
 };
 
-export default function StudentLayout({
+export default async function StudentLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const condition = await getStudentCondition();
+
   return (
     <RoleProtected allowedRoles={['STUDENT']}>
-      <DashboardLayout>{children}</DashboardLayout>
+      <ThemeProvider condition={condition}>
+        <DashboardLayout>{children}</DashboardLayout>
+      </ThemeProvider>
     </RoleProtected>
   );
 }

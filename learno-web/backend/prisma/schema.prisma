@@ -79,18 +79,18 @@ enum ChapterStatus {
 }
 
 enum LessonStatus {
-  DRAFT       // AI-generated, waiting for teacher approval
-  APPROVED    // Teacher approved, visible to students
-  REJECTED    // Teacher rejected
-  ARCHIVED    // No longer active
+  DRAFT // AI-generated, waiting for teacher approval
+  APPROVED // Teacher approved, visible to students
+  REJECTED // Teacher rejected
+  ARCHIVED // No longer active
 }
 
 enum AchievementCategory {
-  LEARNING      // Complete lessons, chapters
-  STREAK        // Daily login streaks
-  MASTERY       // Subject mastery
-  ENGAGEMENT    // Time spent, interactions
-  MILESTONE     // XP milestones
+  LEARNING // Complete lessons, chapters
+  STREAK // Daily login streaks
+  MASTERY // Subject mastery
+  ENGAGEMENT // Time spent, interactions
+  MILESTONE // XP milestones
 }
 
 enum AlertSeverity {
@@ -107,6 +107,30 @@ enum LearnoAlertType {
   SESSION_ENDED
   PROCESSING_COMPLETE
   RECORDING_RECEIVED
+}
+
+enum NeuroConditionCode {
+  ADHD
+  ASD
+  DYSLEXIA
+  DYSCALCULIA
+  ANXIETY
+  DEPRESSION
+  DEFAULT
+}
+
+enum NeuroTestLifecycle {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum NeuroAssignmentStatus {
+  ASSIGNED
+  IN_PROGRESS
+  SUBMITTED
+  REVIEWED
+  CANCELLED
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -147,16 +171,23 @@ model User {
   timetableEntries Timetable[] @relation("TeacherTimetable")
 
   // student relations
-  enrollment StudentClass?      @relation("StudentEnrollment")
-  diagnoses  StudentDiagnosis[] @relation("StudentDiagnosis")
-  aiAlerts   AiAlert[]          @relation("StudentAlert")
+  enrollment                StudentClass?                 @relation("StudentEnrollment")
+  diagnoses                 StudentDiagnosis[]            @relation("StudentDiagnosis")
+  aiAlerts                  AiAlert[]                     @relation("StudentAlert")
+  neuroProfile              StudentNeuroProfile?          @relation("StudentNeuroProfile")
+  neuroAssignmentsAsStudent NeuroTestAssignment[]         @relation("NeuroAssignmentStudent")
+  neuroAssignmentsAsTeacher NeuroTestAssignment[]         @relation("NeuroAssignmentTeacher")
+  neuroAttempts             NeuroTestAttempt[]            @relation("NeuroAttemptStudent")
+  reviewedNeuroAttempts     NeuroTestAttempt[]            @relation("NeuroAttemptReviewer")
+  neuroConditionHistory     StudentNeuroConditionRecord[] @relation("StudentNeuroConditionHistory")
+  diagnosedNeuroConditions  StudentNeuroConditionRecord[] @relation("NeuroConditionTeacher")
 
   // student learning relations
-  lessonProgress   StudentLessonProgress[]
-  chapterProgress  StudentChapterProgress[]
-  focusSessions    StudentFocusSession[]
-  achievements     StudentAchievement[]
-  studentXP        StudentXP?
+  lessonProgress  StudentLessonProgress[]
+  chapterProgress StudentChapterProgress[]
+  focusSessions   StudentFocusSession[]
+  achievements    StudentAchievement[]
+  studentXP       StudentXP?
 
   // guardian ↔ student many-to-many
   guardiansOf GuardianStudent[] @relation("GuardianSide")
@@ -217,10 +248,11 @@ model Class {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  school     School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  timetables Timetable[]
-  students   StudentClass[]
-  sessions   Session[]
+  school           School                @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  timetables       Timetable[]
+  students         StudentClass[]
+  sessions         Session[]
+  neuroAssignments NeuroTestAssignment[]
 
   @@index([schoolId])
   @@map("classes")
@@ -311,6 +343,159 @@ model StudentDiagnosis {
 
   @@index([studentId])
   @@map("student_diagnoses")
+}
+
+/// Canonical neuro-adaptive condition dictionary used by tests & theming
+model NeuroCondition {
+  id          String             @id @default(cuid())
+  code        NeuroConditionCode @unique
+  label       String
+  description String?            @db.Text
+  isActive    Boolean            @default(true) @map("is_active")
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+
+  tests            NeuroTest[]
+  studentProfiles  StudentNeuroProfile[]
+  conditionHistory StudentNeuroConditionRecord[]
+
+  @@map("neuro_conditions")
+}
+
+/// Definition of one neuro test template (questions JSON filled later)
+model NeuroTest {
+  id              String             @id @default(cuid())
+  key             String             @unique
+  title           String
+  description     String?            @db.Text
+  instructionText String?            @map("instruction_text") @db.Text
+  targetCondition NeuroConditionCode @map("target_condition")
+  lifecycle       NeuroTestLifecycle @default(DRAFT)
+  version         Int                @default(1)
+  configJson      Json?              @map("config_json")
+  questionSetJson Json?              @map("question_set_json")
+  scoringJson     Json?              @map("scoring_json")
+  estimatedMin    Int?               @map("estimated_min")
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @updatedAt @map("updated_at")
+
+  condition   NeuroCondition        @relation(fields: [targetCondition], references: [code], onDelete: Restrict)
+  assignments NeuroTestAssignment[]
+  attempts    NeuroTestAttempt[]
+
+  @@index([targetCondition])
+  @@index([lifecycle])
+  @@map("neuro_tests")
+}
+
+/// Teacher assignment of a specific test to a specific student
+model NeuroTestAssignment {
+  id                  String                @id @default(cuid())
+  testId              String                @map("test_id")
+  studentId           String                @map("student_id")
+  assignedByTeacherId String                @map("assigned_by_teacher_id")
+  classId             String?               @map("class_id")
+  status              NeuroAssignmentStatus @default(ASSIGNED)
+  visibleToStudent    Boolean               @default(true) @map("visible_to_student")
+  dueAt               DateTime?             @map("due_at")
+  notes               String?               @db.Text
+  assignedAt          DateTime              @default(now()) @map("assigned_at")
+  startedAt           DateTime?             @map("started_at")
+  submittedAt         DateTime?             @map("submitted_at")
+  reviewedAt          DateTime?             @map("reviewed_at")
+  createdAt           DateTime              @default(now()) @map("created_at")
+  updatedAt           DateTime              @updatedAt @map("updated_at")
+
+  test                    NeuroTest                     @relation(fields: [testId], references: [id], onDelete: Cascade)
+  student                 User                          @relation("NeuroAssignmentStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  assignedByTeacher       User                          @relation("NeuroAssignmentTeacher", fields: [assignedByTeacherId], references: [id], onDelete: Restrict)
+  class                   Class?                        @relation(fields: [classId], references: [id], onDelete: SetNull)
+  attempts                NeuroTestAttempt[]
+  profileSources          StudentNeuroProfile[]         @relation("ProfileSourceAssignment")
+  conditionHistorySources StudentNeuroConditionRecord[] @relation("HistorySourceAssignment")
+
+  @@index([studentId, status])
+  @@index([assignedByTeacherId])
+  @@index([classId])
+  @@map("neuro_test_assignments")
+}
+
+/// Student submission/attempt for an assigned neuro test
+model NeuroTestAttempt {
+  id                  String              @id @default(cuid())
+  assignmentId        String              @map("assignment_id")
+  testId              String              @map("test_id")
+  studentId           String              @map("student_id")
+  startedAt           DateTime?           @map("started_at")
+  completedAt         DateTime?           @map("completed_at")
+  durationSec         Int?                @map("duration_sec")
+  answersJson         Json?               @map("answers_json")
+  score               Float?              @map("score")
+  analysisJson        Json?               @map("analysis_json")
+  inferredCondition   NeuroConditionCode? @map("inferred_condition")
+  confidence          Float?              @map("confidence")
+  reviewedByTeacherId String?             @map("reviewed_by_teacher_id")
+  reviewerNotes       String?             @map("reviewer_notes") @db.Text
+  createdAt           DateTime            @default(now()) @map("created_at")
+  updatedAt           DateTime            @updatedAt @map("updated_at")
+
+  assignment              NeuroTestAssignment           @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  test                    NeuroTest                     @relation(fields: [testId], references: [id], onDelete: Cascade)
+  student                 User                          @relation("NeuroAttemptStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  reviewedByTeacher       User?                         @relation("NeuroAttemptReviewer", fields: [reviewedByTeacherId], references: [id], onDelete: SetNull)
+  profileSources          StudentNeuroProfile[]         @relation("ProfileSourceAttempt")
+  conditionHistorySources StudentNeuroConditionRecord[] @relation("HistorySourceAttempt")
+
+  @@index([assignmentId])
+  @@index([studentId, createdAt])
+  @@index([inferredCondition])
+  @@map("neuro_test_attempts")
+}
+
+/// Current condition used by the dashboard theme for each student
+model StudentNeuroProfile {
+  id                 String             @id @default(cuid())
+  studentId          String             @unique @map("student_id")
+  activeCondition    NeuroConditionCode @default(DEFAULT) @map("active_condition")
+  confidence         Float?             @map("confidence")
+  sourceAssignmentId String?            @map("source_assignment_id")
+  sourceAttemptId    String?            @map("source_attempt_id")
+  sourceNotes        String?            @map("source_notes") @db.Text
+  updatedByTeacherId String?            @map("updated_by_teacher_id")
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
+
+  student          User                 @relation("StudentNeuroProfile", fields: [studentId], references: [id], onDelete: Cascade)
+  condition        NeuroCondition       @relation(fields: [activeCondition], references: [code], onDelete: Restrict)
+  sourceAssignment NeuroTestAssignment? @relation("ProfileSourceAssignment", fields: [sourceAssignmentId], references: [id], onDelete: SetNull)
+  sourceAttempt    NeuroTestAttempt?    @relation("ProfileSourceAttempt", fields: [sourceAttemptId], references: [id], onDelete: SetNull)
+
+  @@index([activeCondition])
+  @@map("student_neuro_profiles")
+}
+
+/// Audit log of every condition change for each student
+model StudentNeuroConditionRecord {
+  id                   String             @id @default(cuid())
+  studentId            String             @map("student_id")
+  condition            NeuroConditionCode
+  confidence           Float?             @map("confidence")
+  sourceAssignmentId   String?            @map("source_assignment_id")
+  sourceAttemptId      String?            @map("source_attempt_id")
+  sourceType           String?            @map("source_type")
+  notes                String?            @db.Text
+  diagnosedByTeacherId String?            @map("diagnosed_by_teacher_id")
+  diagnosedAt          DateTime           @default(now()) @map("diagnosed_at")
+
+  student            User                 @relation("StudentNeuroConditionHistory", fields: [studentId], references: [id], onDelete: Cascade)
+  conditionRef       NeuroCondition       @relation(fields: [condition], references: [code], onDelete: Restrict)
+  sourceAssignment   NeuroTestAssignment? @relation("HistorySourceAssignment", fields: [sourceAssignmentId], references: [id], onDelete: SetNull)
+  sourceAttempt      NeuroTestAttempt?    @relation("HistorySourceAttempt", fields: [sourceAttemptId], references: [id], onDelete: SetNull)
+  diagnosedByTeacher User?                @relation("NeuroConditionTeacher", fields: [diagnosedByTeacherId], references: [id], onDelete: SetNull)
+
+  @@index([studentId, diagnosedAt])
+  @@index([condition])
+  @@map("student_neuro_condition_records")
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -621,35 +806,35 @@ model Lesson {
   subjectId String? @map("subject_id")
 
   // Lesson metadata
-  title           String
-  description     String?            @db.Text
-  difficulty      DifficultyLevel    @default(INTERMEDIATE)
-  gradeLevel      Int?               @map("grade_level") // e.g. 10 for Grade 10
-  ageGroup        String?            @map("age_group") // e.g. "14-16"
+  title       String
+  description String?         @db.Text
+  difficulty  DifficultyLevel @default(INTERMEDIATE)
+  gradeLevel  Int?            @map("grade_level") // e.g. 10 for Grade 10
+  ageGroup    String?         @map("age_group") // e.g. "14-16"
 
   // Draft/Approval Status — lessons come from AI as DRAFT, teacher must approve
-  status          LessonStatus       @default(DRAFT)
-  approvedBy      String?            @map("approved_by") // teacherId who approved
-  approvedAt      DateTime?          @map("approved_at")
-  rejectionReason String?            @map("rejection_reason") @db.Text
+  status          LessonStatus @default(DRAFT)
+  approvedBy      String?      @map("approved_by") // teacherId who approved
+  approvedAt      DateTime?    @map("approved_at")
+  rejectionReason String?      @map("rejection_reason") @db.Text
 
   // Duration & XP
-  totalDurationMin Int      @default(0) @map("total_duration_min") // Total estimated minutes
-  totalXP          Int      @default(100) @map("total_xp")
-  
+  totalDurationMin Int @default(0) @map("total_duration_min") // Total estimated minutes
+  totalXP          Int @default(100) @map("total_xp")
+
   // Stats
-  rating           Float    @default(0) // Average rating from students
-  ratingCount      Int      @default(0) @map("rating_count")
-  studentsEnrolled Int      @default(0) @map("students_enrolled")
-  completionRate   Float    @default(0) @map("completion_rate") // % of students who completed
+  rating           Float @default(0) // Average rating from students
+  ratingCount      Int   @default(0) @map("rating_count")
+  studentsEnrolled Int   @default(0) @map("students_enrolled")
+  completionRate   Float @default(0) @map("completion_rate") // % of students who completed
 
   // Generated files
   pdfPath  String? @map("pdf_path")
   jsonPath String? @map("json_path")
 
   // Learning objectives and vocabulary (from AI)
-  learningObjectives Json? @map("learning_objectives")
-  keyVocabulary      Json? @map("key_vocabulary")
+  learningObjectives Json?   @map("learning_objectives")
+  keyVocabulary      Json?   @map("key_vocabulary")
   subjectColor       String? @map("subject_color") // e.g. "#2DD4BF"
   language           String? // e.g. "EN", "AR", "FR"
 
@@ -660,8 +845,8 @@ model Lesson {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   // Relations
-  session  Session? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
-  subject  Subject? @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  session  Session?                @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  subject  Subject?                @relation(fields: [subjectId], references: [id], onDelete: SetNull)
   chapters Chapter[]
   progress StudentLessonProgress[]
 
@@ -679,19 +864,19 @@ model Chapter {
   lessonId String @map("lesson_id")
 
   // Chapter metadata
-  chapterNumber Int    @map("chapter_number") // Order: 1, 2, 3...
+  chapterNumber Int     @map("chapter_number") // Order: 1, 2, 3...
   title         String
-  content       String @db.Text // Full chapter content (markdown or plain text)
+  content       String  @db.Text // Full chapter content (markdown or plain text)
   summary       String? @db.Text // Brief summary
 
   // Duration & XP
-  durationMin     Int @default(5) @map("duration_min") // Estimated minutes to read
-  readingTimeSec  Int @default(120) @map("reading_time_sec") // e.g. "2s reading"
-  xpReward        Int @default(30) @map("xp_reward")
+  durationMin    Int @default(5) @map("duration_min") // Estimated minutes to read
+  readingTimeSec Int @default(120) @map("reading_time_sec") // e.g. "2s reading"
+  xpReward       Int @default(30) @map("xp_reward")
 
   // Key learning points
-  keyInsight   String? @map("key_insight") @db.Text // "A human body replaces 330 billion cells..."
-  keyPoints    Json?   @map("key_points") // Array of bullet points
+  keyInsight String? @map("key_insight") @db.Text // "A human body replaces 330 billion cells..."
+  keyPoints  Json?   @map("key_points") // Array of bullet points
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -711,12 +896,12 @@ model StudentLessonProgress {
   lessonId  String @map("lesson_id")
 
   // Progress tracking
-  chaptersCompleted Int      @default(0) @map("chapters_completed")
-  progressPercent   Int      @default(0) @map("progress_percent") // 0-100
-  xpEarned          Int      @default(0) @map("xp_earned")
-  
+  chaptersCompleted Int @default(0) @map("chapters_completed")
+  progressPercent   Int @default(0) @map("progress_percent") // 0-100
+  xpEarned          Int @default(0) @map("xp_earned")
+
   // Time tracking
-  timeSpentMin Int @default(0) @map("time_spent_min")
+  timeSpentMin   Int       @default(0) @map("time_spent_min")
   lastAccessedAt DateTime? @map("last_accessed_at")
 
   // Completion
@@ -746,11 +931,11 @@ model StudentChapterProgress {
   studentId String @map("student_id")
   chapterId String @map("chapter_id")
 
-  status        ChapterStatus @default(NOT_STARTED)
-  xpEarned      Int           @default(0) @map("xp_earned")
-  timeSpentMin  Int           @default(0) @map("time_spent_min")
-  engagementScore Int?        @map("engagement_score")
-  concentrationScore Int?     @map("concentration_score")
+  status             ChapterStatus @default(NOT_STARTED)
+  xpEarned           Int           @default(0) @map("xp_earned")
+  timeSpentMin       Int           @default(0) @map("time_spent_min")
+  engagementScore    Int?          @map("engagement_score")
+  concentrationScore Int?          @map("concentration_score")
 
   startedAt   DateTime? @map("started_at")
   completedAt DateTime? @map("completed_at")
@@ -775,10 +960,10 @@ model StudentFocusSession {
 
   source             String? @default("FOCUS_MODE")
   subject            String?
-  xpEarned           Int @default(0) @map("xp_earned")
-  durationSec        Int @default(0) @map("duration_sec")
-  engagementScore    Int @default(0) @map("engagement_score")
-  concentrationScore Int @default(0) @map("concentration_score")
+  xpEarned           Int     @default(0) @map("xp_earned")
+  durationSec        Int     @default(0) @map("duration_sec")
+  engagementScore    Int     @default(0) @map("engagement_score")
+  concentrationScore Int     @default(0) @map("concentration_score")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -800,24 +985,24 @@ model StudentXP {
   studentId String @unique @map("student_id")
 
   // XP & Level
-  totalXP      Int @default(0) @map("total_xp")
-  currentLevel Int @default(1) @map("current_level")
+  totalXP       Int @default(0) @map("total_xp")
+  currentLevel  Int @default(1) @map("current_level")
   xpToNextLevel Int @default(100) @map("xp_to_next_level")
 
   // Streaks
-  currentStreak    Int      @default(0) @map("current_streak") // Consecutive days
-  longestStreak    Int      @default(0) @map("longest_streak")
+  currentStreak    Int       @default(0) @map("current_streak") // Consecutive days
+  longestStreak    Int       @default(0) @map("longest_streak")
   lastActivityDate DateTime? @map("last_activity_date")
 
   // Subject mastery (JSON: { "Biology": 75, "Physics": 60 })
   subjectMastery Json? @map("subject_mastery")
 
   // Daily goals
-  dailyGoalXP        Int @default(50) @map("daily_goal_xp")
-  dailyXPEarned      Int @default(0) @map("daily_xp_earned")
-  dailyLessonsTarget Int @default(1) @map("daily_lessons_target")
-  dailyLessonsDone   Int @default(0) @map("daily_lessons_done")
-  averageEngagement  Int @default(0) @map("average_engagement")
+  dailyGoalXP          Int @default(50) @map("daily_goal_xp")
+  dailyXPEarned        Int @default(0) @map("daily_xp_earned")
+  dailyLessonsTarget   Int @default(1) @map("daily_lessons_target")
+  dailyLessonsDone     Int @default(0) @map("daily_lessons_done")
+  averageEngagement    Int @default(0) @map("average_engagement")
   averageConcentration Int @default(0) @map("average_concentration")
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -839,13 +1024,13 @@ model Achievement {
   category    AchievementCategory
 
   // Unlock criteria
-  xpRequired       Int? @map("xp_required") // e.g. 1000 XP milestone
-  lessonsRequired  Int? @map("lessons_required") // e.g. Complete 10 lessons
-  streakRequired   Int? @map("streak_required") // e.g. 7 day streak
-  subjectId        String? @map("subject_id") // For subject-specific achievements
+  xpRequired      Int?    @map("xp_required") // e.g. 1000 XP milestone
+  lessonsRequired Int?    @map("lessons_required") // e.g. Complete 10 lessons
+  streakRequired  Int?    @map("streak_required") // e.g. 7 day streak
+  subjectId       String? @map("subject_id") // For subject-specific achievements
 
   // Rewards
-  xpReward Int @default(50) @map("xp_reward")
+  xpReward Int     @default(50) @map("xp_reward")
   badge    String? // Badge image URL
 
   // Display
@@ -866,9 +1051,9 @@ model StudentAchievement {
   studentId     String @map("student_id")
   achievementId String @map("achievement_id")
 
-  unlockedAt DateTime  @default(now()) @map("unlocked_at")
-  xpAwarded  Int       @default(0) @map("xp_awarded")
-  isNew      Boolean   @default(true) @map("is_new") // For "New!" badge in UI
+  unlockedAt DateTime @default(now()) @map("unlocked_at")
+  xpAwarded  Int      @default(0) @map("xp_awarded")
+  isNew      Boolean  @default(true) @map("is_new") // For "New!" badge in UI
 
   student     User        @relation(fields: [studentId], references: [id], onDelete: Cascade)
   achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
