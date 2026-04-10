@@ -1,0 +1,126 @@
+{
+  "timestamp": 1775864603.4928458,
+  "audio_file": "C:\\Users\\user\\Desktop\\learno\\learno-ai\\recordings\\cmnt2n68_20260411_cmnt2tig_seed-cla_004318.wav",
+  "prepared_wav_file": "C:\\Users\\user\\Desktop\\learno\\learno-ai\\recordings\\cmnt2n68_20260411_cmnt2tig_seed-cla_004318.wav",
+  "teacher_label": "SPEAKER_00",
+  "teacher_ratio": 1.0,
+  "student_ratio": 0.0,
+  "teacher_minutes": 0.2,
+  "student_minutes": 0.0,
+  "silence_gaps": [],
+  "alert_flags": {
+    "teacher_dominating": true,
+    "long_silence_found": false,
+    "longest_silence_sec": 0
+  },
+  "segments": [
+    {
+      "raw_speaker": "SPEAKER_00",
+      "role": "teacher",
+      "start": 1.72,
+      "end": 11.2,
+      "duration": 9.48
+    },
+    {
+      "raw_speaker": "SPEAKER_00",
+      "role": "teacher",
+      "start": 11.84,
+      "end": 11.98,
+      "duration": 0.14
+    }
+  ],
+  "advanced_metrics": {
+    "engagement_score": {
+      "score": 43.0,
+      "band": "low",
+      "components": {
+        "talk_balance": 0.0,
+        "wait_time": 40.0,
+        "interruptions": 100.0,
+        "overlap": 100.0,
+        "turn_taking": 0.0,
+        "silence": 100.0
+      }
+    },
+    "turn_taking": {
+      "turn_sequence": "T",
+      "teacher_turns": 2,
+      "student_turns": 0,
+      "transition_counts": {},
+      "teacher_to_teacher_ratio": 1.0,
+      "balanced_dialogue": false,
+      "merged_turns": [
+        {
+          "speaker_label": "SPEAKER_00",
+          "start": 1.7185,
+          "end": 11.2022,
+          "duration": 9.4838,
+          "role": "teacher"
+        },
+        {
+          "speaker_label": "SPEAKER_00",
+          "start": 11.8435,
+          "end": 11.9785,
+          "duration": 0.135,
+          "role": "teacher"
+        }
+      ]
+    },
+    "wait_times": {
+      "avg_teacher_to_student_wait": 0.0,
+      "avg_student_to_teacher_wait": 0.0,
+      "teacher_to_student_count": 0,
+      "student_to_teacher_count": 0,
+      "teacher_short_wait_ratio": 0.0
+    },
+    "interruptions": {},
+    "session_phases": {
+      "phase_count": 1,
+      "labels": {
+        "instruction": 1
+      }
+    },
+    "speaking_pace": {
+      "teacher_avg_pace_proxy": 3.48,
+      "student_avg_pace_proxy": 0.0,
+      "teacher_fast_segment_ratio": 0.0,
+      "teacher_consistently_fast": false
+    },
+    "energy": {
+      "teacher_avg_dbfs": -45.46,
+      "student_avg_dbfs": 0.0,
+      "low_energy_zone_count": 0,
+      "high_energy_zone_count": 0
+    },
+    "overlap": {
+      "overlap_event_count": 0,
+      "overlap_total_sec": 0.0,
+      "overlap_ratio": 0.0,
+      "counts_by_type": {}
+    }
+  },
+  "role_mapping": {
+    "SPEAKER_00": "teacher"
+  },
+  "cluster_scores": {
+    "SPEAKER_00": 0.7235932946205139
+  },
+  "similarity_threshold": 0.6735932946205139,
+  "rich_segments": [
+    {
+      "raw_speaker": "SPEAKER_00",
+      "role": "teacher",
+      "start": 1.72,
+      "end": 11.2,
+      "duration": 9.48
+    },
+    {
+      "raw_speaker": "SPEAKER_00",
+      "role": "teacher",
+      "start": 11.84,
+      "end": 11.98,
+      "duration": 0.14
+    }
+  ],
+  "teacher_recap_path": "C:\\Users\\user\\Desktop\\learno\\learno-ai\\recordings\\cmnt2n68_20260411_cmnt2tig_seed-cla_004318_teacher_recap.wav"
+}

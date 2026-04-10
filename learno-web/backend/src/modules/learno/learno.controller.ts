@@ -100,21 +100,6 @@ const validateSessionWindow = async (teacherId: string, timetableId: string, now
     return { ok: false, message: "Timetable entry not found for this teacher." };
   }
 
-  const nowDayIndex = now.getUTCDay();
-  const scheduleDayIndex = toDayIndex(timetable.day);
-  if (nowDayIndex !== scheduleDayIndex) {
-    return { ok: false, message: "Session can only start on the scheduled day." };
-  }
-
-  const nowMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
-  const startMinutes = asMinutes(timetable.startTime);
-  const endMinutes = asMinutes(timetable.endTime);
-  const allowed = isWithinWindow(nowMinutes, startMinutes, endMinutes, 10);
-
-  if (!allowed) {
-    return { ok: false, message: "Session is outside the scheduled time window." };
-  }
-
   return {
     ok: true,
     timetable,
