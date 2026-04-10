@@ -127,124 +127,152 @@ def build_lesson_pdf(
     audio_file: str,
     out_path: str = "gemini_structured_lesson.pdf"
 ) -> str:
-    """Generate a structured lesson PDF using Gemini API."""
-    # Register Arabic font
+    """Deprecated - use build_lesson_pdf_from_json instead."""
+    raise NotImplementedError("Use generate_lesson_pdf_and_json() which uses build_lesson_pdf_from_json()")
+
+
+def build_lesson_pdf_from_json(
+    lesson_data: dict,
+    detected_lang: str = "en",
+    out_path: str = "lesson.pdf"
+) -> str:
+    """Generate a modern beautiful PDF from lesson JSON data."""
     _register_arabic_font()
-
-    system_prompt, user_prompt, session_name, detected_lang = build_lesson_prompt(
-        whisper_result, audio_file
-    )
-
-    print("Calling Gemini API to generate structured lesson...")
-    lesson_text = call_gemini_api(system_prompt, user_prompt)
-    print(f"Received {len(lesson_text)} characters from Gemini")
-
-    # Detect if content is Arabic
-    is_ar = _is_arabic(lesson_text) or (detected_lang and detected_lang.lower().startswith("ar"))
-    text_align = TA_RIGHT if is_ar else TA_JUSTIFY
+    
+    is_ar = detected_lang.lower().startswith("ar") or _is_arabic(lesson_data.get("title", ""))
+    text_align = TA_RIGHT if is_ar else TA_LEFT
     font_name = _ARABIC_FONT_NAME if is_ar else "Helvetica"
     font_name_bold = f"{_ARABIC_FONT_NAME}-Bold" if is_ar else "Helvetica-Bold"
-
-    # Build PDF
+    
+    process = _clean_arabic if is_ar else lambda x: _clean(x)
+    
+    # Subject color
+    subject_color = lesson_data.get("subjectColor", "#2DD4BF")
+    
     doc = SimpleDocTemplate(
         out_path, pagesize=A4,
-        leftMargin=22*mm, rightMargin=22*mm,
-        topMargin=22*mm, bottomMargin=22*mm,
+        leftMargin=18*mm, rightMargin=18*mm,
+        topMargin=15*mm, bottomMargin=15*mm,
     )
     styles = getSampleStyleSheet()
-
+    
+    # Modern styles
     S = {}
-    S["title"] = ParagraphStyle("LTitle", parent=styles["Title"],
-        fontSize=22, textColor=colors.HexColor("#1E3A6E"),
-        fontName=font_name_bold if is_ar else "Helvetica-Bold",
-        spaceAfter=4, alignment=TA_CENTER)
-    S["subtitle"] = ParagraphStyle("LSub", parent=styles["Normal"],
-        fontSize=10, textColor=colors.HexColor("#555555"),
-        fontName=font_name,
-        alignment=TA_CENTER, spaceAfter=2)
-    S["section"] = ParagraphStyle("LSec", parent=styles["Heading1"],
-        fontSize=13, textColor=colors.HexColor("#1E3A6E"),
-        fontName=font_name_bold if is_ar else "Helvetica-Bold",
-        spaceBefore=10, spaceAfter=3, leading=16,
-        alignment=text_align)
-    S["subsection"] = ParagraphStyle("LSubSec", parent=styles["Heading2"],
-        fontSize=11, textColor=colors.HexColor("#2E5FAA"),
-        fontName=font_name_bold if is_ar else "Helvetica-Bold",
-        spaceBefore=6, spaceAfter=2, leading=14,
-        alignment=text_align)
-    S["body"] = ParagraphStyle("LBody", parent=styles["Normal"],
-        fontSize=10, leading=15, spaceAfter=4,
-        fontName=font_name,
-        alignment=text_align)
-    S["bullet"] = ParagraphStyle("LBull", parent=styles["Normal"],
-        fontSize=10, leading=14, spaceAfter=2,
-        fontName=font_name,
-        leftIndent=14, bulletIndent=0,
-        alignment=text_align)
-
-    # Choose text processor based on language
-    process = _clean_arabic if is_ar else _clean
-
+    S["header_bg"] = ParagraphStyle("HeaderBg", backgroundColor=colors.HexColor(subject_color),
+        spaceBefore=0, spaceAfter=0, padding=8*mm)
+    S["title"] = ParagraphStyle("Title", fontSize=26, textColor=colors.HexColor("#1E3A6E"),
+        fontName=font_name_bold, spaceAfter=2, alignment=TA_CENTER)
+    S["subtitle"] = ParagraphStyle("Sub", fontSize=11, textColor=colors.HexColor("#666666"),
+        fontName=font_name, alignment=TA_CENTER, spaceAfter=6)
+    S["section"] = ParagraphStyle("Sec", fontSize=14, textColor=colors.HexColor(subject_color),
+        fontName=font_name_bold, spaceBefore=12, spaceAfter=4)
+    S["subsection"] = ParagraphStyle("SubSec", fontSize=12, textColor=colors.HexColor("#2E5FAA"),
+        fontName=font_name_bold, spaceBefore=8, spaceAfter=2)
+    S["body"] = ParagraphStyle("Body", fontSize=10, leading=16, spaceAfter=4,
+        fontName=font_name, alignment=text_align)
+    S["bullet"] = ParagraphStyle("Bullet", fontSize=10, leading=14, spaceAfter=2,
+        fontName=font_name, leftIndent=12, alignment=text_align)
+    S["chapter_num"] = ParagraphStyle("ChapNum", fontSize=24, textColor=colors.HexColor(subject_color),
+        fontName=font_name_bold, spaceAfter=2)
+    S["chapter_title"] = ParagraphStyle("ChapTitle", fontSize=14, textColor=colors.HexColor("#1E3A6E"),
+        fontName=font_name_bold, spaceAfter=4)
+    S["chapter_content"] = ParagraphStyle("ChapContent", fontSize=10, leading=16, spaceAfter=8,
+        fontName=font_name, alignment=text_align)
+    S["vocab_term"] = ParagraphStyle("VocabTerm", fontSize=11, textColor=colors.HexColor("#1E3A6E"),
+        fontName=font_name_bold, spaceBefore=6, spaceAfter=1)
+    S["vocab_def"] = ParagraphStyle("VocabDef", fontSize=10, leading=14, spaceAfter=4,
+        fontName=font_name, alignment=text_align)
+    S["objective"] = ParagraphStyle("Obj", fontSize=10, leading=14, spaceAfter=3,
+        fontName=font_name, leftIndent=8, alignment=text_align)
+    S["xp_badge"] = ParagraphStyle("XP", fontSize=9, textColor=colors.HexColor("#FF6B35"),
+        fontName=font_name_bold, alignment=TA_CENTER)
+    S["duration"] = ParagraphStyle("Dur", fontSize=9, textColor=colors.HexColor("#666666"),
+        fontName=font_name, alignment=TA_CENTER)
+    
     story = []
-    story.append(Paragraph(_reshape_arabic("Learno - AI Structured Lesson") if is_ar else "Learno - AI Structured Lesson", S["title"]))
-    story.append(Paragraph(
-        f"Session: {session_name} &nbsp;&nbsp;|&nbsp;&nbsp; Language: {detected_lang} &nbsp;&nbsp;|&nbsp;&nbsp; Generated: {time.strftime('%Y-%m-%d %H:%M')}",
-        S["subtitle"]
-    ))
+    
+    # Header with logo
+    story.append(Paragraph("🎓 Learno", ParagraphStyle("Logo", fontSize=18, textColor=colors.HexColor(subject_color), fontName=font_name_bold, alignment=TA_LEFT)))
     story.append(Spacer(1, 3*mm))
-    story.append(HRFlowable(width="100%", thickness=1.5, color=colors.HexColor("#1E3A6E")))
+    
+    # Title and metadata
+    title = process(lesson_data.get("title", "Lesson"))
+    story.append(Paragraph(title, S["title"]))
+    
+    subject = process(lesson_data.get("subject", ""))
+    desc = process(lesson_data.get("description", ""))
+    story.append(Paragraph(f"<b>{subject}</b> · {lesson_data.get('difficulty', '')}", S["subtitle"]))
+    if desc:
+        story.append(Paragraph(desc, S["subtitle"]))
+    
+    # Duration and XP
+    duration = lesson_data.get("totalDurationMin", 0)
+    xp = lesson_data.get("totalXP", 0)
+    story.append(Paragraph(f"⏱️ {duration} min &nbsp;&nbsp; 🏆 {xp} XP", ParagraphStyle("Meta", fontSize=10, textColor=colors.HexColor("#888888"), alignment=TA_CENTER, spaceAfter=8)))
+    
+    story.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor(subject_color)))
     story.append(Spacer(1, 4*mm))
-
-    # Parse lines
-    lines = lesson_text.split("\n")
-    SECTION_RE = re.compile(r'^([A-Z][A-Z &/\-]{3,}):(.*)$')
-    SUBSEC_RE = re.compile(r'^\s{2,4}([A-Za-z][^:]{2,40}):\s*(.*)$')
-    # Arabic section pattern: lines that look like headers in Arabic
-    AR_SECTION_RE = re.compile(r'^[\u0600-\u06FF][\u0600-\u06FF\s]{3,}:\s*(.*)$')
-
-    for line in lines:
-        raw = line.rstrip()
-        if not raw:
-            story.append(Spacer(1, 2*mm))
-            continue
-
-        m_sec = SECTION_RE.match(raw)
-        m_sub = SUBSEC_RE.match(raw)
-        m_ar_sec = AR_SECTION_RE.match(raw) if is_ar else None
-
-        if m_sec:
-            label = process(m_sec.group(1))
-            rest = process(m_sec.group(2))
-            story.append(Spacer(1, 2*mm))
-            story.append(Paragraph(label, S["section"]))
-            if rest:
-                story.append(Paragraph(rest, S["body"]))
-        elif m_ar_sec:
-            # Arabic section header
-            parts = raw.split(":", 1)
-            label = process(parts[0])
-            rest = process(parts[1]) if len(parts) > 1 else ""
-            story.append(Spacer(1, 2*mm))
-            story.append(Paragraph(label, S["section"]))
-            if rest:
-                story.append(Paragraph(rest, S["body"]))
-        elif m_sub and not m_sec:
-            label = process(m_sub.group(1))
-            rest = process(m_sub.group(2))
-            story.append(Paragraph(label, S["subsection"]))
-            if rest:
-                story.append(Paragraph(rest, S["body"]))
-        elif raw.strip().startswith(("-", "*")):
-            text = process(raw.strip().lstrip("-* "))
-            bullet_char = "• " if is_ar else "* "
-            story.append(Paragraph(f"{bullet_char}{text}", S["bullet"]))
-        elif raw.strip() and raw.strip()[0].isdigit() and len(raw.strip()) > 1 and raw.strip()[1] in ".):" :
-            text = process(raw.strip())
-            story.append(Paragraph(f"&nbsp;&nbsp;&nbsp;{text}", S["body"]))
-        else:
-            story.append(Paragraph(process(raw.strip()), S["body"]))
-
+    
+    # Learning Objectives
+    objectives = lesson_data.get("learningObjectives", [])
+    if objectives:
+        story.append(Paragraph("🎯 " + ("أهداف التعلم" if is_ar else "Learning Objectives"), S["section"]))
+        for obj in objectives:
+            story.append(Paragraph(f"• {process(obj)}", S["objective"]))
+    
+    # Key Vocabulary
+    vocab = lesson_data.get("keyVocabulary", [])
+    if vocab:
+        story.append(Paragraph("📚 " + ("المفردات الأساسية" if is_ar else "Key Vocabulary"), S["section"]))
+        for v in vocab:
+            term = process(v.get("term", ""))
+            definition = process(v.get("definition", ""))
+            story.append(Paragraph(term, S["vocab_term"]))
+            story.append(Paragraph(definition, S["vocab_def"]))
+    
+    # Chapters
+    chapters = lesson_data.get("chapters", [])
+    for ch in chapters:
+        story.append(Spacer(1, 6*mm))
+        story.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#DDDDDD")))
+        story.append(Spacer(1, 4*mm))
+        
+        ch_num = ch.get("chapterNumber", 1)
+        ch_title = process(ch.get("title", f"Chapter {ch_num}"))
+        ch_duration = ch.get("durationMin", 0)
+        ch_xp = ch.get("xpReward", 0)
+        
+        story.append(Paragraph(f"{ch_num}. {ch_title}", S["chapter_title"]))
+        story.append(Paragraph(f"⏱️ {ch_duration} min · 🏆 {ch_xp} XP", S["duration"]))
+        
+        # Key insight
+        insight = ch.get("keyInsight", "")
+        if insight:
+            insight_text = "💡 " + process(insight)
+            story.append(Paragraph(insight_text, ParagraphStyle("Insight", fontSize=10, textColor=colors.HexColor("#FF6B35"), fontName=font_name, spaceBefore=4, spaceAfter=4, alignment=text_align)))
+        
+        # Key points
+        key_points = ch.get("keyPoints", [])
+        if key_points:
+            story.append(Paragraph("• " + ("نقاط أساسية" if is_ar else "Key Points") + ": " + ", ".join([process(p) for p in key_points]), S["bullet"]))
+        
+        # Content
+        content = process(ch.get("content", ""))
+        if content:
+            story.append(Paragraph(content, S["chapter_content"]))
+        
+        # Summary
+        summary = ch.get("summary", "")
+        if summary:
+            summary_label = "ملخص" if is_ar else "Summary"
+            story.append(Paragraph(f"<b>{summary_label}:</b> {process(summary)}", ParagraphStyle("Summary", fontSize=10, textColor=colors.HexColor("#666666"), fontName=font_name, spaceBefore=4, alignment=text_align)))
+    
+    # Footer
+    story.append(Spacer(1, 10*mm))
+    story.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#DDDDDD")))
+    story.append(Paragraph(f"Generated by Learno AI · {time.strftime('%Y-%m-%d')}", ParagraphStyle("Footer", fontSize=8, textColor=colors.HexColor("#999999"), alignment=TA_CENTER, spaceBefore=4)))
+    
     doc.build(story)
     size_kb = os.path.getsize(out_path) // 1024
-    print(f"✅ Structured lesson PDF saved -> {out_path}  [{size_kb} KB]")
+    print(f"✅ Lesson PDF from JSON saved -> {out_path} [{size_kb} KB]")
     return out_path

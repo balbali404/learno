@@ -3,11 +3,11 @@
 # =====================================================
 # Core numerical/audio stack
 # =====================================================
-numpy>=1.21.0
-torch>=2.0.0
-torchaudio>=2.0.0
-soundfile>=0.10.0
-sounddevice>=0.4.0
+#numpy>=1.21.0
+#torch>=2.0.0
+#torchaudio>=2.0.0
+#soundfile>=0.10.0
+#sounddevice>=0.4.0
 
 # Optional local microphone backend used by test_mic.py
 pyaudio>=0.2.14

@@ -8,6 +8,7 @@ LESSON_SYSTEM_PROMPT = (
     "You are an expert educational content designer specializing in creating comprehensive student revision guides.\n"
     "Your task is to transform raw classroom transcripts into detailed, student-friendly lesson documents for self-study and review.\n"
     "Your output must be in the SAME LANGUAGE as the transcript (auto-detected).\n"
+    "If the teacher speaks Arabic, write everything in Arabic. If French, write in French, etc.\n"
     "Always produce clean structured text - no markdown symbols like **, ##, or *.\n"
     "Use SECTION labels in UPPERCASE followed by a colon on their own line.\n"
     "Write in a clear, engaging, educational tone aimed directly at the student.\n"
@@ -21,6 +22,7 @@ LESSON_JSON_SYSTEM_PROMPT = (
     "CRITICAL: You must output ONLY valid JSON - no markdown, no explanations, no text before or after.\n"
     "CRITICAL: Do NOT include trailing commas in arrays or objects.\n"
     "CRITICAL: Escape all special characters in strings (newlines as \\n, quotes as \\\").\n"
+    "CRITICAL: Output content in the SAME LANGUAGE as the transcript - if the teacher speaks Arabic, write everything in Arabic. If French, write in French, etc.\n"
     "Adapt content complexity and vocabulary to the student's grade level.\n"
     "Each chapter should be self-contained and progressively build understanding."
 )
@@ -138,12 +140,14 @@ TARGET AUDIENCE:
 - Difficulty: {difficulty}
 - {complexity_guide}
 
+LANGUAGE: Write everything in the SAME LANGUAGE as the transcript ({detected_lang}). This is CRITICAL.
+
 OUTPUT FORMAT (respond with ONLY this JSON structure, no other text):
 {{
-  "title": "Clear descriptive lesson title",
-  "subject": "Subject name (e.g., Biology, Physics, Mathematics)",
+  "title": "Clear descriptive lesson title (write in {detected_lang} language)",
+  "subject": "Subject name (write in {detected_lang} language, e.g., Biology, Physics, Mathematics)",
   "subjectColor": "#HexColor appropriate for subject",
-  "description": "2-3 sentence engaging description of what students will learn",
+  "description": "2-3 sentence engaging description of what students will learn (write in {detected_lang} language)",
   "difficulty": "{difficulty}",
   "gradeLevel": {grade_level},
   "ageGroup": "{age-1}-{age+1}",
@@ -152,13 +156,13 @@ OUTPUT FORMAT (respond with ONLY this JSON structure, no other text):
   "chapters": [
     {{
       "chapterNumber": 1,
-      "title": "Chapter title - clear and engaging",
-      "content": "Full chapter content written for the target age group. Include explanations, examples, and engaging language. 200-400 words per chapter.",
-      "summary": "1-2 sentence chapter summary",
+      "title": "Chapter title - clear and engaging (write in {detected_lang} language)",
+      "content": "Full chapter content written for the target age group in {detected_lang} language. Include explanations, examples, and engaging language. 200-400 words per chapter.",
+      "summary": "1-2 sentence chapter summary (write in {detected_lang} language)",
       "durationMin": 5,
       "readingTimeSec": 120,
       "xpReward": 30,
-      "keyInsight": "One memorable fact or insight from this chapter",
+      "keyInsight": "One memorable fact or insight from this chapter (write in {detected_lang} language)",
       "keyPoints": ["Key point 1", "Key point 2", "Key point 3"]
     }}
   ],
@@ -167,6 +171,11 @@ OUTPUT FORMAT (respond with ONLY this JSON structure, no other text):
   ],
   "learningObjectives": ["Objective 1", "Objective 2", "Objective 3"]
 }}
+
+LANGUAGE REQUIREMENTS:
+- ALL text fields (title, subject, description, chapters content, summary, keyInsight, keyPoints) must be in {detected_lang}
+- Do NOT mix languages - write ONLY in the transcript language
+- This includes the subject name - use the {detected_lang} name (e.g., "الرياضيات" for Arabic, "Mathématiques" for French)
 
 SUBJECT COLOR SUGGESTIONS:
 - Biology/Life Sciences: "#2DD4BF" (teal)
@@ -180,12 +189,13 @@ SUBJECT COLOR SUGGESTIONS:
 GUIDELINES:
 1. Create 3-5 chapters that progressively build understanding
 2. Each chapter should have ONE key insight - a memorable "wow" fact
-3. Use {detected_lang} language throughout
-4. XP rewards should total 100-150 for the whole lesson
-5. Duration estimates should be realistic (3-8 min per chapter)
-6. Content should be engaging and age-appropriate
-7. NO trailing commas in JSON arrays or objects
-8. Keep all text on single lines (no literal newlines inside strings)
+3. CRITICAL: Output content in {detected_lang} language ONLY - same as the transcript
+4. CRITICAL: Write ALL text fields (title, subject, description, chapter content, summaries, keyInsight) in {detected_lang} language
+5. XP rewards should total 100-150 for the whole lesson
+6. Duration estimates should be realistic (3-8 min per chapter)
+7. Content should be engaging and age-appropriate
+8. NO trailing commas in JSON arrays or objects
+9. Keep all text on single lines (no literal newlines inside strings)
 
 --- TRANSCRIPT ---
 {timed_transcript}

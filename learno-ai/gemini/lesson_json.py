@@ -366,8 +366,6 @@ def generate_lesson_pdf_and_json(
             "lessonData": {...}
         }
     """
-    from .lesson_pdf import build_lesson_pdf
-    
     # Generate JSON first to get the AI-detected subject/title
     temp_json_path = os.path.join(output_dir, "temp_lesson.json")
     lesson_data = generate_lesson_json(
@@ -378,7 +376,7 @@ def generate_lesson_pdf_and_json(
         class_id=class_id,
         subject_id=subject_id,
         grade_level=grade_level,
-        out_json_path=None,  # Don't save yet
+        out_json_path=None,
     )
     
     # Build filename from AI-detected subject and title
@@ -386,19 +384,18 @@ def generate_lesson_pdf_and_json(
     lesson_title = lesson_data.get("title", "")
     date_str = datetime.now().strftime("%Y%m%d_%H%M")
     
-    # Clean names for filename (remove special chars)
     safe_subject = "".join(c if c.isalnum() or c in " -" else "" for c in subject_name).strip().replace(" ", "_")[:30]
     safe_title = "".join(c if c.isalnum() or c in " -" else "" for c in lesson_title).strip().replace(" ", "_")[:40]
     
-    # Build descriptive filename: Subject_Title_Date
     if safe_title and safe_title != safe_subject:
         base_name = f"{safe_subject}_{safe_title}_{date_str}"
     else:
         base_name = f"{safe_subject}_{date_str}"
     
-    # Generate PDF with descriptive name
+    # Generate PDF FROM JSON data (same content as JSON)
     pdf_path = os.path.join(output_dir, f"{base_name}_Lesson.pdf")
-    build_lesson_pdf(whisper_result, audio_file, out_path=pdf_path)
+    from .lesson_pdf import build_lesson_pdf_from_json
+    build_lesson_pdf_from_json(lesson_data, detected_lang=lesson_data.get("language", "en"), out_path=pdf_path)
     
     # Save JSON with descriptive name
     json_path = os.path.join(output_dir, f"{base_name}_Lesson.json")
@@ -406,11 +403,8 @@ def generate_lesson_pdf_and_json(
         json.dump(lesson_data, f, indent=2, ensure_ascii=False)
     print(f"Lesson JSON saved -> {json_path}")
     
-    # Add paths to lesson data
     lesson_data["pdfPath"] = pdf_path
     lesson_data["jsonPath"] = json_path
-    
-    # Mark as draft (needs teacher approval)
     lesson_data["status"] = "DRAFT"
     lesson_data["approvedAt"] = None
     
