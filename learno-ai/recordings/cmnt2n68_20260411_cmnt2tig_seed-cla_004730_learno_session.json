@@ -1,0 +1,168 @@
+{
+  "timestamp": 1775864859.8428047,
+  "audio_file": "C:\\Users\\user\\Desktop\\learno\\learno-ai\\recordings\\cmnt2n68_20260411_cmnt2tig_seed-cla_004730.wav",
+  "prepared_wav_file": "C:\\Users\\user\\Desktop\\learno\\learno-ai\\recordings\\cmnt2n68_20260411_cmnt2tig_seed-cla_004730.wav",
+  "teacher_label": "SPEAKER_00",
+  "teacher_ratio": 1.0,
+  "student_ratio": 0.0,
+  "teacher_minutes": 0.2,
+  "student_minutes": 0.0,
+  "silence_gaps": [],
+  "alert_flags": {
+    "teacher_dominating": true,
+    "long_silence_found": false,
+    "longest_silence_sec": 0
+  },
+  "segments": [
+    {
+      "raw_speaker": "SPEAKER_00",
+      "role": "teacher",
+      "start": 1.48,
+      "end": 6.21,
+      "duration": 4.73
+    },
+    {
+      "raw_speaker": "SPEAKER_00",
+      "role": "teacher",
+      "start": 6.8,
+      "end": 8.11,
+      "duration": 1.32
+    },
+    {
+      "raw_speaker": "SPEAKER_00",
+      "role": "teacher",
+      "start": 8.79,
+      "end": 10.34,
+      "duration": 1.55
+    },
+    {
+      "raw_speaker": "SPEAKER_00",
+      "role": "teacher",
+      "start": 10.73,
+      "end": 13.14,
+      "duration": 2.41
+    }
+  ],
+  "advanced_metrics": {
+    "engagement_score": {
+      "score": 43.0,
+      "band": "low",
+      "components": {
+        "talk_balance": 0.0,
+        "wait_time": 40.0,
+        "interruptions": 100.0,
+        "overlap": 100.0,
+        "turn_taking": 0.0,
+        "silence": 100.0
+      }
+    },
+    "turn_taking": {
+      "turn_sequence": "T",
+      "teacher_turns": 4,
+      "student_turns": 0,
+      "transition_counts": {},
+      "teacher_to_teacher_ratio": 1.0,
+      "balanced_dialogue": false,
+      "merged_turns": [
+        {
+          "speaker_label": "SPEAKER_00",
+          "start": 1.4822,
+          "end": 6.2072,
+          "duration": 4.725,
+          "role": "teacher"
+        },
+        {
+          "speaker_label": "SPEAKER_00",
+          "start": 6.7978,
+          "end": 8.1141,
+          "duration": 1.3163,
+          "role": "teacher"
+        },
+        {
+          "speaker_label": "SPEAKER_00",
+          "start": 8.7891,
+          "end": 10.3416,
+          "duration": 1.5525,
+          "role": "teacher"
+        },
+        {
+          "speaker_label": "SPEAKER_00",
+          "start": 10.7297,
+          "end": 13.1428,
+          "duration": 2.4131,
+          "role": "teacher"
+        }
+      ]
+    },
+    "wait_times": {
+      "avg_teacher_to_student_wait": 0.0,
+      "avg_student_to_teacher_wait": 0.0,
+      "teacher_to_student_count": 0,
+      "student_to_teacher_count": 0,
+      "teacher_short_wait_ratio": 0.0
+    },
+    "interruptions": {},
+    "session_phases": {
+      "phase_count": 1,
+      "labels": {
+        "instruction": 1
+      }
+    },
+    "speaking_pace": {
+      "teacher_avg_pace_proxy": 3.57,
+      "student_avg_pace_proxy": 0.0,
+      "teacher_fast_segment_ratio": 0.0,
+      "teacher_consistently_fast": false
+    },
+    "energy": {
+      "teacher_avg_dbfs": -44.2,
+      "student_avg_dbfs": 0.0,
+      "low_energy_zone_count": 1,
+      "high_energy_zone_count": 1
+    },
+    "overlap": {
+      "overlap_event_count": 0,
+      "overlap_total_sec": 0.0,
+      "overlap_ratio": 0.0,
+      "counts_by_type": {}
+    }
+  },
+  "role_mapping": {
+    "SPEAKER_00": "teacher"
+  },
+  "cluster_scores": {
+    "SPEAKER_00": 0.9987087845802307
+  },
+  "similarity_threshold": 0.9487087845802307,
+  "rich_segments": [
+    {
+      "raw_speaker": "SPEAKER_00",
+      "role": "teacher",
+      "start": 1.48,
+      "end": 6.21,
+      "duration": 4.73
+    },
+    {
+      "raw_speaker": "SPEAKER_00",
+      "role": "teacher",
+      "start": 6.8,
+      "end": 8.11,
+      "duration": 1.32
+    },
+    {
+      "raw_speaker": "SPEAKER_00",
+      "role": "teacher",
+      "start": 8.79,
+      "end": 10.34,
+      "duration": 1.55
+    },
+    {
+      "raw_speaker": "SPEAKER_00",
+      "role": "teacher",
+      "start": 10.73,
+      "end": 13.14,
+      "duration": 2.41
+    }
+  ],
+  "teacher_recap_path": "C:\\Users\\user\\Desktop\\learno\\learno-ai\\recordings\\cmnt2n68_20260411_cmnt2tig_seed-cla_004730_teacher_recap.wav"
+}
