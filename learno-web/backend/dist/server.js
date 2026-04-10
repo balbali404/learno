@@ -14,6 +14,7 @@ import messageRoutes from "./modules/message/message.routes.js";
 import learnoRoutes from "./modules/learno/learno.routes.js";
 import studentRoutes from "./modules/student/student.routes.js";
 import adminRoutes from "./modules/admin/admin.routes.js";
+import neuroRoutes from "./modules/neuro/neuro.routes.js";
 import { initSocket } from "./core/socket.js";
 const app = express();
 const httpServer = createServer(app);
@@ -39,6 +40,7 @@ app.use("/api/messages", messageRoutes);
 app.use("/api/learno", learnoRoutes);
 app.use("/api/student", studentRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/neuro", neuroRoutes);
 // ── Health check ────────────────────────────────────
 app.get("/api/health", (_req, res) => {
     res.json({

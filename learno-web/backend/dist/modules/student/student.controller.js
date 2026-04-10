@@ -1206,7 +1206,7 @@ export const getLessonEngagement = async (req, res) => {
 export const getStudentDashboard = async (req, res) => {
     try {
         const studentId = req.user.id;
-        const [studentXP, recentProgress, newAchievements, availableLessons] = await Promise.all([
+        const [studentXP, recentProgress, newAchievements, availableLessons, neuroProfile] = await Promise.all([
             ensureStudentXP(studentId),
             // Recent lesson progress
             prisma.studentLessonProgress.findMany({
@@ -1235,12 +1235,35 @@ export const getStudentDashboard = async (req, res) => {
             prisma.lesson.count({
                 where: { status: "APPROVED", isPublished: true },
             }),
+            prisma.studentNeuroProfile.findUnique({
+                where: { studentId },
+                select: {
+                    activeCondition: true,
+                    confidence: true,
+                    updatedAt: true,
+                },
+            }),
         ]);
+        const conditionMap = {
+            ADHD: "adhd",
+            ASD: "asd",
+            DYSLEXIA: "dyslexia",
+            DYSCALCULIA: "dyscalculia",
+            ANXIETY: "anxiety",
+            DEPRESSION: "depression",
+            DEFAULT: "default",
+        };
         res.json({
             xp: studentXP,
             recentProgress,
             newAchievements,
             availableLessonsCount: availableLessons,
+            neuro: {
+                condition: conditionMap[neuroProfile?.activeCondition ?? "DEFAULT"] ?? "default",
+                rawCondition: neuroProfile?.activeCondition ?? "DEFAULT",
+                confidence: neuroProfile?.confidence ?? null,
+                updatedAt: neuroProfile?.updatedAt ?? null,
+            },
         });
     }
     catch (error) {
@@ -1263,6 +1286,13 @@ export const getStudentProfile = async (req, res) => {
                 createdAt: true,
                 school: { select: { id: true, name: true } },
                 profile: true,
+                neuroProfile: {
+                    select: {
+                        activeCondition: true,
+                        confidence: true,
+                        updatedAt: true,
+                    },
+                },
             },
         });
         if (!user) {
@@ -1270,7 +1300,23 @@ export const getStudentProfile = async (req, res) => {
             return;
         }
         const age = calculateAge(user.dateOfBirth);
-        res.json({ ...user, age });
+        const conditionMap = {
+            ADHD: "adhd",
+            ASD: "asd",
+            DYSLEXIA: "dyslexia",
+            DYSCALCULIA: "dyscalculia",
+            ANXIETY: "anxiety",
+            DEPRESSION: "depression",
+            DEFAULT: "default",
+        };
+        const normalizedCondition = conditionMap[user.neuroProfile?.activeCondition ?? "DEFAULT"] ?? "default";
+        res.json({
+            ...user,
+            age,
+            condition: normalizedCondition,
+            neuroCondition: normalizedCondition,
+            neuroRawCondition: user.neuroProfile?.activeCondition ?? "DEFAULT",
+        });
     }
     catch (error) {
         console.error("getStudentProfile error:", error);

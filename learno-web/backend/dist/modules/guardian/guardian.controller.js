@@ -80,6 +80,13 @@ export const createStudent = async (req, res, next) => {
                     schoolId,
                 },
             });
+            await tx.studentNeuroProfile.create({
+                data: {
+                    studentId: student.id,
+                    activeCondition: "DEFAULT",
+                    sourceNotes: "Initialized at student account creation",
+                },
+            });
             // 2. Create enrollment with PENDING status
             const enrollment = await tx.studentClass.create({
                 data: {

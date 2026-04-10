@@ -369,6 +369,13 @@ export const createStudent = async (req, res) => {
                     schoolId,
                 },
             });
+            await tx.studentNeuroProfile.create({
+                data: {
+                    studentId: student.id,
+                    activeCondition: "DEFAULT",
+                    sourceNotes: "Initialized at student account creation",
+                },
+            });
             // 2. Create approved enrollment (teacher creates = auto-approved)
             const enrollment = await tx.studentClass.create({
                 data: {
