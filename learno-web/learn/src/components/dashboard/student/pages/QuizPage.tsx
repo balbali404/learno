@@ -30,60 +30,6 @@ interface QuizTemplate {
   questions: QuizQuestion[];
 }
 
-const FALLBACK_QUIZZES: QuizTemplate[] = [
-  {
-    id: "bio-quick",
-    title: "Cell Biology Quick Check",
-    subject: "Biology",
-    xpReward: 60,
-    questions: [
-      {
-        id: "bio-1",
-        question: "What is the powerhouse of the cell?",
-        options: ["Nucleus", "Mitochondria", "Ribosome", "Cytoplasm"],
-        correctAnswer: 1,
-      },
-      {
-        id: "bio-2",
-        question: "DNA is mainly stored in which organelle?",
-        options: ["Golgi", "Nucleus", "Lysosome", "Membrane"],
-        correctAnswer: 1,
-      },
-      {
-        id: "bio-3",
-        question: "Ribosomes are responsible for:",
-        options: ["Protein synthesis", "Energy storage", "Cell division", "Digestion"],
-        correctAnswer: 0,
-      },
-    ],
-  },
-  {
-    id: "math-quick",
-    title: "Algebra Warmup",
-    subject: "Mathematics",
-    xpReward: 70,
-    questions: [
-      {
-        id: "math-1",
-        question: "Solve: 2x + 6 = 14",
-        options: ["x = 2", "x = 3", "x = 4", "x = 5"],
-        correctAnswer: 2,
-      },
-      {
-        id: "math-2",
-        question: "Simplify: (x^2)^3",
-        options: ["x^5", "x^6", "x^8", "x^9"],
-        correctAnswer: 1,
-      },
-      {
-        id: "math-3",
-        question: "Slope of y = 4x - 1 is:",
-        options: ["-1", "0", "1", "4"],
-        correctAnswer: 3,
-      },
-    ],
-  },
-];
 
 const SUBJECT_DECOYS = ["Biology", "Mathematics", "History", "Physics", "English", "General"];
 
@@ -256,9 +202,9 @@ export function QuizPage() {
 
       if (lessonsResult.status === "fulfilled") {
         const templates = buildQuizTemplatesFromLessons(lessonsResult.value.lessons ?? []);
-        setQuizTemplates(templates.length > 0 ? templates : FALLBACK_QUIZZES);
+        setQuizTemplates(templates);
       } else {
-        setQuizTemplates(FALLBACK_QUIZZES);
+        setQuizTemplates([]);
       }
 
       if (lessonsResult.status === "rejected" && statsResult.status === "rejected") {
@@ -276,7 +222,7 @@ export function QuizPage() {
 
     loadCatalog().catch(() => {
       if (!cancelled) {
-        setQuizTemplates(FALLBACK_QUIZZES);
+        setQuizTemplates([]);
         setCatalogError("Could not load quiz catalog right now.");
         setIsLoadingCatalog(false);
       }
@@ -436,26 +382,32 @@ export function QuizPage() {
         ) : null}
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {quizTemplates.map((quiz) => (
-            <div key={quiz.id} className="rounded-xl border border-[#D6EAF8] bg-white p-5">
-              <p className="text-xs text-[#8FB8E0]">{quiz.subject}</p>
-              <h3 className="mt-0.5 text-sm font-semibold text-[#2F3A4A]">{quiz.title}</h3>
-
-              <div className="mt-3 flex items-center justify-between text-xs text-[#8FB8E0]">
-                <span>{quiz.questions.length} questions</span>
-                <span className="font-semibold text-[#4A8CC0]">+{quiz.xpReward} XP max</span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => startQuiz(quiz)}
-                disabled={isLoadingCatalog}
-                className="mt-4 w-full rounded-lg bg-gradient-to-br from-[#A7C7E7] to-[#6FA8DC] px-3 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90"
-              >
-                Start Quiz
-              </button>
+          {quizTemplates.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[#D6EAF8] bg-white px-4 py-6 text-center text-sm text-[#8FB8E0]">
+              No quizzes available yet. Complete lessons to unlock quizzes.
             </div>
-          ))}
+          ) : (
+            quizTemplates.map((quiz) => (
+              <div key={quiz.id} className="rounded-xl border border-[#D6EAF8] bg-white p-5">
+                <p className="text-xs text-[#8FB8E0]">{quiz.subject}</p>
+                <h3 className="mt-0.5 text-sm font-semibold text-[#2F3A4A]">{quiz.title}</h3>
+
+                <div className="mt-3 flex items-center justify-between text-xs text-[#8FB8E0]">
+                  <span>{quiz.questions.length} questions</span>
+                  <span className="font-semibold text-[#4A8CC0]">+{quiz.xpReward} XP max</span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => startQuiz(quiz)}
+                  disabled={isLoadingCatalog}
+                  className="mt-4 w-full rounded-lg bg-gradient-to-br from-[#A7C7E7] to-[#6FA8DC] px-3 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+                >
+                  Start Quiz
+                </button>
+              </div>
+            ))
+          )}
         </div>
       </div>
     );

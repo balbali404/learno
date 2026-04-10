@@ -196,6 +196,11 @@ const resolveFastApiBaseUrl = (): string => {
   return raw.endsWith("/") ? raw.slice(0, -1) : raw;
 };
 
+const resolveFastApiAnalyzeUrl = (): string => {
+  const raw = process.env.FASTAPI_ANALYZE_URL || process.env.FASTAPI_URL || "http://localhost:8000";
+  return raw.endsWith("/") ? raw.slice(0, -1) : raw;
+};
+
 const loadStudentRows = async (schoolId: string | null): Promise<StudentRow[]> => {
   const students = await prisma.user.findMany({
     where: {
@@ -465,6 +470,15 @@ const mapAlertTypeLabel = (alertType: string): string => {
   if (alertType === "TEACHER_DOMINATING") {
     return "Talk Balance";
   }
+  if (alertType === "SESSION_MISSED") {
+    return "Missed";
+  }
+  if (alertType === "SESSION_STARTED") {
+    return "Session";
+  }
+  if (alertType === "SESSION_ENDED") {
+    return "Session";
+  }
   if (alertType === "RECORDING_RECEIVED") {
     return "Recording";
   }
@@ -639,6 +653,42 @@ const buildEnvironmentTrend = (
     });
 };
 
+const computeEnvironmentSnapshot = (
+  latestSession: {
+    engagementScore: number | null;
+    silenceCount: number | null;
+  } | null,
+  activeSessions: number,
+) => {
+  const now = new Date();
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const dayRatio = minutes / 1440;
+  const daylight = Math.max(0, Math.sin(Math.PI * dayRatio));
+  const pulse = Math.sin(Date.now() / 180000);
+
+  const engagement = clamp(latestSession?.engagementScore ?? 72, 30, 100);
+  const silenceCount = latestSession?.silenceCount ?? 1;
+
+  const noise = clamp(
+    Math.round(38 + (100 - engagement) * 0.25 + silenceCount * 2 + activeSessions * 3 + pulse * 4),
+    35,
+    90,
+  );
+
+  const co2Base = 550 + activeSessions * 140 + Math.round(120 * (1 - daylight));
+  const co2 = clamp(Math.round(co2Base + pulse * 35), 450, 1500);
+
+  const lightBase = 25 + daylight * 65 + activeSessions * 2;
+  const light = clamp(Math.round(lightBase + pulse * 3), 15, 100);
+
+  return {
+    noise,
+    co2,
+    light,
+    updatedAt: now.toISOString(),
+  };
+};
+
 const buildAttentionByClass = (
   sessions: Array<{
     class: { name: string } | null;
@@ -702,6 +752,7 @@ export const getDashboard = async (req: Request, res: Response): Promise<void> =
       teacherRows,
       alertRows,
       studentRows,
+      activeSessionsCount,
     ] = await Promise.all([
       prisma.user.findUnique({
         where: { id: req.user!.id },
@@ -751,10 +802,18 @@ export const getDashboard = async (req: Request, res: Response): Promise<void> =
       loadTeacherRows(schoolId),
       loadAlertRows(schoolId, 10),
       loadStudentRows(schoolId),
+      prisma.session.count({
+        where: {
+          ...getSessionScope(schoolId),
+          status: { in: ["RECORDING", "WAITING_UPLOAD", "PROCESSING"] },
+        },
+      }),
     ]);
 
     const weeklyTrend = buildWeeklyTrend(completedSessions);
     const environmentTrend = buildEnvironmentTrend(completedSessions);
+    const latestSession = completedSessions[0] ?? null;
+    const environmentSnapshot = computeEnvironmentSnapshot(latestSession, activeSessionsCount);
     const attentionByClass = buildAttentionByClass(completedSessions);
 
     const totalStudentsTrend = previousWeekStudents > 0
@@ -869,6 +928,7 @@ export const getDashboard = async (req: Request, res: Response): Promise<void> =
       analytics: {
         engagementTrend: weeklyTrend,
         environmentTrend,
+        environmentSnapshot,
         attentionByClass,
       },
       teachers: teacherRows.slice(0, 8),
@@ -2029,5 +2089,70 @@ export const stopSessionAsAdmin = async (req: Request, res: Response): Promise<v
   } catch (error) {
     console.error("stopSessionAsAdmin error:", error);
     res.status(500).json({ message: "Failed to stop session" });
+  }
+};
+
+export const analyzeSessionAsAdmin = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const schoolId = getScopeSchoolId(req);
+    const sessionId = req.params.sessionId as string;
+
+    const session = await prisma.session.findUnique({
+      where: { id: sessionId },
+      include: {
+        teacher: { select: { schoolId: true } },
+        class: { select: { schoolId: true } },
+      },
+    });
+
+    if (!session) {
+      res.status(404).json({ message: "Session not found." });
+      return;
+    }
+
+    if (schoolId) {
+      const inScope = session.teacher.schoolId === schoolId || session.class?.schoolId === schoolId;
+      if (!inScope) {
+        res.status(404).json({ message: "Session not found in your school scope." });
+        return;
+      }
+    }
+
+    const fastApiBase = resolveFastApiAnalyzeUrl();
+    let analysisPayload: any = null;
+    let warning: string | null = null;
+
+    try {
+      const response = await fetch(`${fastApiBase}/session/analyze`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          session_id: session.id,
+          session_json_path: session.sessionJsonPath ?? undefined,
+        }),
+      });
+
+      if (!response.ok) {
+        warning = "FastAPI analyze endpoint returned an error.";
+      } else {
+        analysisPayload = await response.json().catch(() => null);
+      }
+    } catch {
+      warning = "FastAPI could not be reached for analysis.";
+    }
+
+    if (!analysisPayload?.analysis) {
+      res.status(502).json({ message: "Analysis unavailable.", warning });
+      return;
+    }
+
+    res.json({
+      success: true,
+      analysis: analysisPayload.analysis,
+      warning,
+    });
+  } catch (error) {
+    console.error("analyzeSessionAsAdmin error:", error);
+    res.status(500).json({ message: "Failed to analyze session" });
   }
 };

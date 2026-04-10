@@ -348,6 +348,9 @@ export function DashboardOverview() {
               addFeed('info', payload.message ?? 'Session auto-stopped.');
               loadData().catch(() => null);
               break;
+            case 'session_missed':
+              addFeed('warning', payload.message ?? 'Scheduled session missed.');
+              break;
             case 'session_extended':
               addFeed('success', payload.message ?? 'Session extended.');
               break;
@@ -415,9 +418,13 @@ export function DashboardOverview() {
         courseName,
         scheduledDurationMinutes: 60,
         autoStart: false,
+        now: new Date().toISOString(),
       });
 
-      addFeed('success', `Session started (${response.session.id.slice(0, 8)}...).`);
+      const fastApiNote = response.fastApiForwarded === false
+        ? ` (${response.warning ?? 'FastAPI not reachable'})`
+        : '';
+      addFeed('success', `Session started (${response.session.id.slice(0, 8)}...)${fastApiNote}.`);
       await loadData();
     } catch (err) {
       if (err instanceof ApiError) {

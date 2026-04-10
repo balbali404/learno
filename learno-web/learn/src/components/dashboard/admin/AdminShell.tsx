@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Header } from './Header';
@@ -29,6 +30,7 @@ const pageMeta: Record<string, { title: string; subtitle: string }> = {
 export function AdminShell({ children }: AdminShellProps) {
   const pathname = usePathname();
   const { adminStats } = useRealtimeDashboard();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const meta = pageMeta[pathname] ?? pageMeta['/admin'];
 
   const subtitleByPath: Record<string, string> = {
@@ -97,9 +99,9 @@ export function AdminShell({ children }: AdminShellProps) {
         fontFamily: "'Inter', 'Segoe UI', system-ui, sans-serif",
       }}
     >
-      <Sidebar />
+      <Sidebar sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} />
       <div className="flex-1 flex flex-col min-w-0">
-        <Header title={meta.title} subtitle={subtitle} />
+        <Header title={meta.title} subtitle={subtitle} onOpenSidebar={() => setSidebarOpen(true)} />
 
         <div className="border-b border-[#ECEEF4] bg-white px-7 py-2">
           <div className="flex items-center gap-2 overflow-x-auto">

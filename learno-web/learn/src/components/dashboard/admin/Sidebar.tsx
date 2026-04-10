@@ -15,6 +15,7 @@ import {
   Brain,
   Activity,
   LogOut,
+  X,
 } from 'lucide-react';
 import { authApi } from '@/lib/api';
 import { useStoredAuth } from '@/hooks/useStoredAuth';
@@ -48,7 +49,12 @@ function isRouteActive(pathname: string, to: string, exact?: boolean) {
   return pathname.startsWith(to);
 }
 
-export function Sidebar() {
+interface SidebarProps {
+  sidebarOpen: boolean;
+  setSidebarOpen: (open: boolean) => void;
+}
+
+export function Sidebar({ sidebarOpen, setSidebarOpen }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { user } = useStoredAuth();
@@ -134,31 +140,50 @@ export function Sidebar() {
   );
 
   return (
-    <aside
-      className="w-60 h-screen sticky top-0 bg-white flex flex-col flex-shrink-0 overflow-hidden"
-      style={{ borderRight: '1px solid #ECEEF4' }}
-    >
+    <>
+      {sidebarOpen ? (
+        <div
+          className="fixed inset-0 z-20 bg-black/40 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      ) : null}
+
+      <aside
+        className={`fixed lg:sticky top-0 z-30 w-60 h-screen bg-white flex flex-col flex-shrink-0 overflow-hidden transition-transform duration-300 ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        }`}
+        style={{ borderRight: '1px solid #ECEEF4' }}
+      >
       <div
-        className="px-5 py-5 flex items-center gap-3"
+        className="px-5 py-5 flex items-center justify-between"
         style={{ borderBottom: '1px solid #ECEEF4' }}
       >
-        <div
-          className="w-8 h-8 rounded-lg flex items-center justify-center"
-          style={{ background: '#81D4FA' }}
-        >
-          <Brain className="w-4 h-4" style={{ color: '#0D47A1' }} />
-        </div>
-        <div>
-          <span
-            className="text-slate-800"
-            style={{ fontWeight: 700, fontSize: '1rem', letterSpacing: '-0.3px' }}
+        <div className="flex items-center gap-3">
+          <div
+            className="w-8 h-8 rounded-lg flex items-center justify-center"
+            style={{ background: '#BFDBFE' }}
           >
-            Learno
-          </span>
-          <p className="text-slate-400" style={{ fontSize: '11px', marginTop: '-1px' }}>
-            School Admin
-          </p>
+            <Brain className="w-4 h-4" style={{ color: '#1E3A8A' }} />
+          </div>
+          <div>
+            <span
+              className="text-slate-800"
+              style={{ fontWeight: 700, fontSize: '1rem', letterSpacing: '-0.3px' }}
+            >
+              Learno
+            </span>
+            <p className="text-slate-400" style={{ fontSize: '11px', marginTop: '-1px' }}>
+              School Admin
+            </p>
+          </div>
         </div>
+        <button
+          type="button"
+          onClick={() => setSidebarOpen(false)}
+          className="lg:hidden text-slate-400 hover:text-slate-700"
+        >
+          <X className="w-4 h-4" />
+        </button>
       </div>
 
       <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
@@ -172,44 +197,45 @@ export function Sidebar() {
           const active = isRouteActive(pathname, to, exact);
 
           return (
-            <Link
-              key={label}
-              href={to}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-150 no-underline ${
-                active ? 'text-slate-700' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-700'
-              }`}
-              style={{ background: active ? '#E1F5FE' : 'transparent' }}
-            >
-              <Icon
-                className="flex-shrink-0 transition-colors"
-                style={{
-                  width: '18px',
-                  height: '18px',
-                  color: active ? '#0277BD' : undefined,
-                }}
-              />
+              <Link
+                key={label}
+                href={to}
+                onClick={() => setSidebarOpen(false)}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-150 no-underline ${
+                  active ? 'text-slate-700' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-700'
+                }`}
+                style={{ background: active ? '#DBEAFE' : 'transparent' }}
+              >
+                <Icon
+                  className="flex-shrink-0 transition-colors"
+                  style={{
+                    width: '18px',
+                    height: '18px',
+                    color: active ? '#1D4ED8' : undefined,
+                  }}
+                />
               <span className="flex-1 text-left" style={{ fontSize: '13.5px', fontWeight: active ? 600 : 500 }}>
                 {label}
               </span>
-              {badge ? (
-                <span
-                  className="text-xs px-1.5 py-0.5 rounded-full"
-                  style={{
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    background: active ? '#81D4FA' : '#F1F5F9',
-                    color: active ? '#0D47A1' : '#64748B',
-                  }}
-                >
-                  {badge}
-                </span>
-              ) : null}
-              {active ? (
-                <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: '#81D4FA' }} />
-              ) : null}
-            </Link>
-          );
-        })}
+                {badge ? (
+                  <span
+                    className="text-xs px-1.5 py-0.5 rounded-full"
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      background: active ? '#BFDBFE' : '#F1F5F9',
+                      color: active ? '#1E3A8A' : '#64748B',
+                    }}
+                  >
+                    {badge}
+                  </span>
+                ) : null}
+                {active ? (
+                <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: '#93C5FD' }} />
+                ) : null}
+              </Link>
+            );
+          })}
       </nav>
 
       <div
@@ -218,19 +244,20 @@ export function Sidebar() {
       >
         <Link
           href="/admin/settings"
+          onClick={() => setSidebarOpen(false)}
           className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-150 no-underline ${
             pathname === '/admin/settings'
               ? 'text-slate-700'
               : 'text-slate-500 hover:bg-slate-50 hover:text-slate-700'
           }`}
-          style={{ background: pathname === '/admin/settings' ? '#E1F5FE' : 'transparent' }}
+          style={{ background: pathname === '/admin/settings' ? '#DBEAFE' : 'transparent' }}
         >
           <Settings
             className="flex-shrink-0 transition-colors"
             style={{
               width: '18px',
               height: '18px',
-              color: pathname === '/admin/settings' ? '#0277BD' : undefined,
+              color: pathname === '/admin/settings' ? '#1D4ED8' : undefined,
             }}
           />
           <span style={{ fontSize: '13.5px', fontWeight: pathname === '/admin/settings' ? 600 : 500 }}>
@@ -248,7 +275,7 @@ export function Sidebar() {
         </button>
 
         <div className="mt-1 mx-1 p-3 rounded-xl bg-slate-50 flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-full bg-[#54C3EF] flex items-center justify-center flex-shrink-0 text-xs font-bold text-white">
+          <div className="w-8 h-8 rounded-full bg-[#3B82F6] flex items-center justify-center flex-shrink-0 text-xs font-bold text-white">
             {userInitials}
           </div>
           <div className="min-w-0">
@@ -262,6 +289,7 @@ export function Sidebar() {
         </div>
       </div>
     </aside>
+    </>
   );
 }
 

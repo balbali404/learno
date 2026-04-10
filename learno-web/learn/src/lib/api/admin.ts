@@ -33,6 +33,12 @@ export interface AdminDashboardResponse {
       co2: number;
       light: number;
     }>;
+    environmentSnapshot?: {
+      noise: number;
+      co2: number;
+      light: number;
+      updatedAt: string;
+    };
     attentionByClass: Array<{
       class: string;
       score: number;
@@ -322,6 +328,21 @@ export interface AdminSessionDetail {
   }>;
 }
 
+export interface AdminSessionAnalysis {
+  sessionId: string;
+  engagementScore?: number | null;
+  engagementBand?: string | null;
+  summary?: string | null;
+  stressScore?: number | null;
+  stressBand?: string | null;
+  stressSummary?: string | null;
+  alerts?: Array<{
+    type: string;
+    severity: "INFO" | "WARNING" | "CRITICAL" | string;
+    message: string;
+  }>;
+}
+
 export interface AdminStartSessionInput {
   teacherId: string;
   timetableId?: string;
@@ -411,5 +432,14 @@ export const adminApi = {
       method: "POST",
       body: input,
     });
+  },
+
+  analyzeSession(sessionId: string) {
+    return apiRequest<{ success: boolean; analysis: AdminSessionAnalysis; warning?: string | null }>(
+      `/admin/sessions/${sessionId}/analyze`,
+      {
+        method: "POST",
+      },
+    );
   },
 };

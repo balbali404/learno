@@ -8,9 +8,10 @@ import { formatBadgeCount } from '@/lib/dashboard/format';
 interface HeaderProps {
   title: string;
   subtitle?: string;
+  onOpenSidebar?: () => void;
 }
 
-export function Header({ title, subtitle }: HeaderProps) {
+export function Header({ title, subtitle, onOpenSidebar }: HeaderProps) {
   const { adminStats } = useRealtimeDashboard();
 
   return (
@@ -30,6 +31,15 @@ export function Header({ title, subtitle }: HeaderProps) {
       </div>
 
       <div className="flex items-center gap-3">
+        <button
+          type="button"
+          className="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-500"
+          aria-label="Open sidebar"
+          onClick={onOpenSidebar}
+        >
+          <span className="sr-only">Open sidebar</span>
+          <span className="w-4 h-4 rounded-sm border border-slate-400" />
+        </button>
         <div className="hidden lg:flex items-center gap-2">
           <span
             className="rounded-full px-2.5 py-1"

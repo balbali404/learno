@@ -6,7 +6,40 @@ import {
   Sparkles, Volume2, VolumeX, Maximize2, Minimize2,
   Zap, FileText, Lock
 } from "lucide-react";
-import type { Lesson, Chapter, LessonBlock } from "../data/lessonsData";
+type LessonBlock =
+  | { type: "heading"; text: string }
+  | { type: "paragraph"; text: string }
+  | { type: "list"; items: string[] }
+  | { type: "callout"; icon: string; title: string; text: string; color: string }
+  | { type: "keyterm"; term: string; definition: string }
+  | { type: "diagram"; label: string; nodes: string[]; color: string };
+
+interface Chapter {
+  id: string;
+  title: string;
+  duration: number;
+  content: LessonBlock[];
+  completed: boolean;
+}
+
+interface Lesson {
+  id: string;
+  title: string;
+  subject: string;
+  emoji: string;
+  gradient: string;
+  cardGradient: string;
+  accentBorder: string;
+  accentText: string;
+  accentBg: string;
+  difficulty: "Beginner" | "Intermediate" | "Advanced";
+  rating: number;
+  keyPoints: string[];
+  keyTerms: Array<{ term: string; definition: string }>;
+  chapters: Chapter[];
+  progress: number;
+  xp?: number;
+}
 import { AttentionTracker } from "./AttentionTracker";
 import { studentApi } from "@/lib/api";
 import { toast } from "sonner";

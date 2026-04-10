@@ -10,6 +10,7 @@ Architecture:
 """
 
 import os
+import math
 import sys
 import json
 import asyncio
@@ -196,6 +197,11 @@ class StopSessionRequest(BaseModel):
     session_id: str
     reason: Optional[str] = "manual"
 
+class AnalyzeSessionRequest(BaseModel):
+    """Request to summarize a processed session."""
+    session_id: str
+    session_json_path: Optional[str] = None
+
 class WebhookPayload(BaseModel):
     """Payload sent TO Express.js webhook."""
     event: str
@@ -272,6 +278,7 @@ class TeacherConnectionManager:
         self.teacher_connections: Dict[str, WebSocket] = {}  # teacher_id -> websocket
         self.teacher_sessions: Dict[str, str] = {}  # teacher_id -> active session_id
         self.session_timers: Dict[str, asyncio.Task] = {}  # session_id -> auto-stop task
+        self.pending_auto_start: Dict[str, str] = {}  # teacher_id -> timetable_id
         
     async def connect(self, websocket: WebSocket, teacher_id: str):
         await websocket.accept()
@@ -305,6 +312,22 @@ class TeacherConnectionManager:
     def clear_active_session(self, teacher_id: str):
         if teacher_id in self.teacher_sessions:
             del self.teacher_sessions[teacher_id]
+
+    def set_pending_auto_start(self, teacher_id: str, timetable_id: str):
+        self.pending_auto_start[teacher_id] = timetable_id
+
+    def clear_pending_auto_start(self, teacher_id: str):
+        if teacher_id in self.pending_auto_start:
+            del self.pending_auto_start[teacher_id]
+
+    def has_pending_auto_start(self, teacher_id: str, timetable_id: str) -> bool:
+        return self.pending_auto_start.get(teacher_id) == timetable_id
+
+    async def send_alert(self, teacher_id: str, message: str, alert_type: str = "alert"):
+        await self.send_to_teacher(teacher_id, {
+            "type": alert_type,
+            "message": message,
+        })
 
 teacher_manager = TeacherConnectionManager()
 
@@ -369,6 +392,10 @@ async def check_upcoming_session(teacher_id: str) -> Optional[Dict[str, Any]]:
 
 async def auto_start_countdown(teacher_id: str, timetable_entry: Dict[str, Any]):
     """Send countdown alerts and auto-start session."""
+    timetable_id = timetable_entry.get("id")
+    if timetable_id:
+        teacher_manager.set_pending_auto_start(teacher_id, timetable_id)
+
     # Send initial alert
     await teacher_manager.send_to_teacher(teacher_id, {
         "type": "auto_start_alert",
@@ -380,6 +407,12 @@ async def auto_start_countdown(teacher_id: str, timetable_entry: Dict[str, Any])
     # Countdown from 5 to 1
     for i in range(5, 0, -1):
         await asyncio.sleep(1)
+        if timetable_id and not teacher_manager.has_pending_auto_start(teacher_id, timetable_id):
+            await teacher_manager.send_to_teacher(teacher_id, {
+                "type": "auto_start_cancelled",
+                "message": "Auto-start cancelled",
+            })
+            return
         await teacher_manager.send_to_teacher(teacher_id, {
             "type": "auto_start_countdown",
             "countdown": i - 1,
@@ -413,12 +446,27 @@ async def auto_start_countdown(teacher_id: str, timetable_entry: Dict[str, Any])
                     "session_id": result.get("session", {}).get("id"),
                     "message": "Session started automatically!"
                 })
+                await send_to_express_webhook(WebhookPayload(
+                    event="alert",
+                    session_id=result.get("session", {}).get("id") or session_id,
+                    timestamp=datetime.utcnow().isoformat(),
+                    data={
+                        "alert_type": "session_started",
+                        "session_id": result.get("session", {}).get("id") or session_id,
+                        "message": "Session auto-started by timetable.",
+                        "severity": "info",
+                        "data": {"auto_start": True}
+                    }
+                ))
     except Exception as e:
         await teacher_manager.send_to_teacher(teacher_id, {
             "type": "auto_start_failed",
             "error": str(e),
             "message": "Failed to auto-start session"
         })
+    finally:
+        if timetable_id:
+            teacher_manager.clear_pending_auto_start(teacher_id)
 
 async def auto_stop_session(session_id: str, teacher_id: str, duration_minutes: int):
     """Background task to auto-stop session after scheduled duration."""
@@ -758,7 +806,9 @@ async def process_audio_background(session_id: str, audio_path: str, session_dat
 
         # Check for alerts
         json_data = session_result.get("json", {})
+        session_json_path = session_result.get("json_path")
         alert_flags = json_data.get("alert_flags", {})
+        advanced_metrics = json_data.get("advanced_metrics", {})
 
         if alert_flags.get("teacher_dominating"):
             await add_alert(
@@ -876,7 +926,7 @@ async def process_audio_background(session_id: str, audio_path: str, session_dat
 
         # Build final result - matches Prisma Session model
         # Extract engagement score (object -> int + band)
-        engagement_obj = json_data.get("advanced_metrics", {}).get("engagement_score", {})
+        engagement_obj = advanced_metrics.get("engagement_score", {}) if isinstance(advanced_metrics, dict) else {}
         engagement_score = engagement_obj.get("score", 0) if isinstance(engagement_obj, dict) else 0
         engagement_band = engagement_obj.get("band", "unknown") if isinstance(engagement_obj, dict) else "unknown"
 
@@ -921,6 +971,11 @@ async def process_audio_background(session_id: str, audio_path: str, session_dat
             "advicePdfPath": advice_pdf_path,
             "adviceSummary": advice_summary,
             "adviceText": advice_text,
+
+            # Session analysis helpers
+            "sessionJsonPath": session_json_path,
+            "advancedMetrics": advanced_metrics,
+            "alertFlags": alert_flags,
 
             # Lesson data for student dashboard (chapters, XP, etc.)
             "lessonData": lesson_data,
@@ -1340,6 +1395,268 @@ async def list_sessions():
     }
 
 # -----------------------------------------------------------------------------
+# Session Analysis (Admin trigger)
+# -----------------------------------------------------------------------------
+
+def _summarize_engagement(score: Optional[float], band: Optional[str]) -> str:
+    if score is None:
+        return "Engagement score unavailable."
+    score_value = float(score)
+    if band:
+        return f"Engagement is {band} ({score_value:.1f}/100)."
+    if score_value >= 75:
+        return f"Engagement is high ({score_value:.1f}/100)."
+    if score_value >= 50:
+        return f"Engagement is moderate ({score_value:.1f}/100)."
+    return f"Engagement is low ({score_value:.1f}/100)."
+
+
+def _summarize_stress(score: Optional[float], band: Optional[str]) -> str:
+    if score is None:
+        return "Stress indicators unavailable."
+    score_value = float(score)
+    if band:
+        return f"Stress indicators are {band} ({score_value:.1f}/100)."
+    if score_value >= 70:
+        return f"Stress indicators are high ({score_value:.1f}/100)."
+    if score_value >= 45:
+        return f"Stress indicators are moderate ({score_value:.1f}/100)."
+    return f"Stress indicators are low ({score_value:.1f}/100)."
+
+
+def _safe_float(value: Any, default: float = 0.0) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return default
+    if math.isnan(number) or math.isinf(number):
+        return default
+    return number
+
+
+def _pick_value(payload: Dict[str, Any], *keys: str) -> Any:
+    for key in keys:
+        if key in payload:
+            return payload.get(key)
+    return None
+
+
+async def check_missed_session(teacher_id: str) -> Optional[Dict[str, Any]]:
+    """Check for a session that ended within 10 minutes without auto start."""
+    timetable = await fetch_teacher_timetable(teacher_id)
+    if not timetable:
+        return None
+
+    now = datetime.now()
+    current_minutes = now.hour * 60 + now.minute
+    current_day = now.strftime("%A").upper()
+
+    for entry in timetable:
+        entry_day = entry.get("day", "").upper()
+        if entry_day != current_day:
+            continue
+
+        end_minutes = parse_time_to_minutes(entry.get("endTime", ""))
+        if end_minutes < 0:
+            continue
+
+        diff = current_minutes - end_minutes
+        if 0 <= diff <= 10:
+            return entry
+
+    return None
+
+
+async def notify_session_missed(teacher_id: str, timetable_entry: Dict[str, Any]):
+    try:
+        await teacher_manager.send_to_teacher(teacher_id, {
+            "type": "session_missed",
+            "message": "A scheduled session just ended without starting.",
+            "timetable": timetable_entry,
+        })
+    except Exception:
+        pass
+
+    session_id = f"missed_{teacher_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+
+    await send_to_express_webhook(WebhookPayload(
+        event="alert",
+        session_id=session_id,
+        timestamp=datetime.utcnow().isoformat(),
+        data={
+            "alert_type": "session_missed",
+            "session_id": session_id,
+            "message": "Scheduled session missed (auto start did not occur).",
+            "severity": "warning",
+            "data": {
+                "timetable_id": timetable_entry.get("id"),
+                "class_id": timetable_entry.get("classId"),
+                "subject_id": timetable_entry.get("subjectId"),
+            },
+        },
+    ))
+
+
+def _collect_alerts(metrics: Dict[str, Any], alert_flags: Dict[str, Any]) -> List[Dict[str, Any]]:
+    alerts: List[Dict[str, Any]] = []
+    if alert_flags.get("teacher_dominating"):
+        alerts.append({
+            "type": "TEACHER_DOMINATING",
+            "severity": "WARNING",
+            "message": "Teacher talk time dominates the session.",
+        })
+    if alert_flags.get("long_silence_found"):
+        longest = alert_flags.get("longest_silence_sec", 0)
+        alerts.append({
+            "type": "LONG_SILENCE",
+            "severity": "INFO",
+            "message": f"Long silence detected ({longest:.1f}s).",
+        })
+
+    wait_times = metrics.get("wait_times", {}) if isinstance(metrics, dict) else {}
+    if wait_times:
+        avg_wait = wait_times.get("avg_teacher_to_student_wait", 0)
+        if avg_wait >= 6:
+            alerts.append({
+                "type": "SLOW_STUDENT_RESPONSE",
+                "severity": "INFO",
+                "message": f"Average wait time is {avg_wait:.1f}s.",
+            })
+
+    overlap = metrics.get("overlap", {}) if isinstance(metrics, dict) else {}
+    if overlap:
+        overlap_ratio = overlap.get("overlap_ratio", 0)
+        if overlap_ratio >= 0.15:
+            alerts.append({
+                "type": "OVERLAP_CROSSTALK",
+                "severity": "WARNING",
+                "message": "High overlapping speech detected.",
+            })
+
+    pace = metrics.get("speaking_pace", {}) if isinstance(metrics, dict) else {}
+    if pace and pace.get("teacher_consistently_fast"):
+        alerts.append({
+            "type": "FAST_PACING",
+            "severity": "INFO",
+            "message": "Teacher pacing is consistently fast.",
+        })
+
+    return alerts
+
+
+def _compute_stress(metrics: Dict[str, Any]) -> Dict[str, Any]:
+    overlap = metrics.get("overlap", {}) if isinstance(metrics, dict) else {}
+    interruptions = metrics.get("interruptions", {}) if isinstance(metrics, dict) else {}
+    pace = metrics.get("speaking_pace", {}) if isinstance(metrics, dict) else {}
+    energy = metrics.get("energy", {}) if isinstance(metrics, dict) else {}
+    wait_times = metrics.get("wait_times", {}) if isinstance(metrics, dict) else {}
+
+    overlap_ratio = _safe_float(overlap.get("overlap_ratio"))
+    interruptions_count = sum(_safe_float(value) for value in interruptions.values())
+    fast_ratio = _safe_float(pace.get("teacher_fast_segment_ratio"))
+    high_energy_count = _safe_float(energy.get("high_energy_zone_count"))
+    avg_wait = _safe_float(wait_times.get("avg_teacher_to_student_wait"))
+
+    overlap_score = min(overlap_ratio / 0.2, 1.0) * 35.0
+    interruption_score = min(interruptions_count / 8.0, 1.0) * 25.0
+    pace_score = min(fast_ratio, 1.0) * 20.0
+    energy_score = min(high_energy_count / 6.0, 1.0) * 20.0
+
+    score = overlap_score + interruption_score + pace_score + energy_score
+    if avg_wait >= 6.0:
+        score += 5.0
+
+    score = max(0.0, min(100.0, round(score, 1)))
+
+    if score >= 70:
+        band = "high"
+    elif score >= 45:
+        band = "medium"
+    else:
+        band = "low"
+
+    return {
+        "score": score,
+        "band": band,
+        "summary": _summarize_stress(score, band),
+    }
+
+
+def _build_session_analysis(session_payload: Dict[str, Any]) -> Dict[str, Any]:
+    advanced_metrics = session_payload.get("advanced_metrics") or session_payload.get("advancedMetrics") or {}
+    engagement = advanced_metrics.get("engagement_score", {}) if isinstance(advanced_metrics, dict) else {}
+    engagement_score = engagement.get("score") if isinstance(engagement, dict) else None
+    engagement_band = engagement.get("band") if isinstance(engagement, dict) else None
+    alert_flags = session_payload.get("alert_flags") or session_payload.get("alertFlags") or {}
+    if not isinstance(alert_flags, dict):
+        alert_flags = {}
+
+    alerts = _collect_alerts(advanced_metrics, alert_flags)
+    stress = _compute_stress(advanced_metrics)
+
+    talking_balance = advanced_metrics.get("turn_taking", {}).get("teacher_to_teacher_ratio")
+    wait_times = advanced_metrics.get("wait_times", {})
+    interruptions = advanced_metrics.get("interruptions", {})
+    overlap = advanced_metrics.get("overlap", {})
+    pace = advanced_metrics.get("speaking_pace", {})
+
+    analysis = {
+        "sessionId": _pick_value(session_payload, "session_id", "sessionId"),
+        "engagementScore": engagement_score,
+        "engagementBand": engagement_band,
+        "summary": _summarize_engagement(engagement_score, engagement_band),
+        "stressScore": stress["score"],
+        "stressBand": stress["band"],
+        "stressSummary": stress["summary"],
+        "signals": {
+            "teacherRatio": _pick_value(session_payload, "teacher_ratio", "teacherRatio"),
+            "studentRatio": _pick_value(session_payload, "student_ratio", "studentRatio"),
+            "teacherMinutes": _pick_value(session_payload, "teacher_minutes", "teacherMinutes"),
+            "studentMinutes": _pick_value(session_payload, "student_minutes", "studentMinutes"),
+        },
+        "metrics": {
+            "talkBalance": talking_balance,
+            "waitTimes": wait_times,
+            "interruptions": interruptions,
+            "overlap": overlap,
+            "speakingPace": pace,
+            "sessionPhases": advanced_metrics.get("session_phases"),
+            "energy": advanced_metrics.get("energy"),
+        },
+        "alerts": alerts,
+    }
+
+    return analysis
+
+
+@app.post("/session/analyze")
+async def analyze_session(request: AnalyzeSessionRequest):
+    """
+    Analyze a processed session and return a condensed summary.
+    """
+    session_id = request.session_id
+
+    payload: Optional[Dict[str, Any]] = None
+    if request.session_json_path:
+        try:
+            with open(request.session_json_path, "r", encoding="utf-8") as fh:
+                payload = json.load(fh)
+        except Exception as exc:
+            raise HTTPException(404, f"Session JSON not found: {exc}") from exc
+
+    if payload is None:
+        payload = session_results.get(session_id)
+
+    if payload is None:
+        raise HTTPException(404, f"Session {session_id} not found")
+
+    analysis = _build_session_analysis(payload)
+    return {
+        "success": True,
+        "analysis": analysis,
+    }
+
+# -----------------------------------------------------------------------------
 # Real-time WebSocket
 # -----------------------------------------------------------------------------
 
@@ -1409,11 +1726,15 @@ async def teacher_websocket_endpoint(websocket: WebSocket, teacher_id: str):
             # Session starting soon - initiate auto-start
             await websocket.send_json({
                 "type": "upcoming_session",
-                "message": f"You have a session starting now!",
+                "message": "You have a session starting now!",
                 "timetable": upcoming_session
             })
             # Start the countdown in background
             asyncio.create_task(auto_start_countdown(teacher_id, upcoming_session))
+        else:
+            missed_session = await check_missed_session(teacher_id)
+            if missed_session:
+                await notify_session_missed(teacher_id, missed_session)
         
         # Check if teacher has an active session
         active_session_id = teacher_manager.get_active_session(teacher_id)
@@ -1431,6 +1752,18 @@ async def teacher_websocket_endpoint(websocket: WebSocket, teacher_id: str):
             # Handle ping/pong
             if data.get("type") == "ping":
                 await websocket.send_json({"type": "pong"})
+                upcoming = await check_upcoming_session(teacher_id)
+                if upcoming:
+                    await websocket.send_json({
+                        "type": "upcoming_session",
+                        "message": "You have a session starting now!",
+                        "timetable": upcoming,
+                    })
+                    asyncio.create_task(auto_start_countdown(teacher_id, upcoming))
+                else:
+                    missed = await check_missed_session(teacher_id)
+                    if missed:
+                        await notify_session_missed(teacher_id, missed)
             
             # Handle manual session start
             elif data.get("type") == "start_session":
@@ -1454,6 +1787,7 @@ async def teacher_websocket_endpoint(websocket: WebSocket, teacher_id: str):
             
             # Handle cancel auto-start
             elif data.get("type") == "cancel_auto_start":
+                teacher_manager.clear_pending_auto_start(teacher_id)
                 await websocket.send_json({
                     "type": "auto_start_cancelled",
                     "message": "Auto-start cancelled"
@@ -1481,13 +1815,17 @@ async def teacher_websocket_endpoint(websocket: WebSocket, teacher_id: str):
                         "message": f"Session extended by {extend_minutes} minutes"
                     })
             
-            # Check for upcoming sessions
+            # Check for upcoming/missed sessions
             elif data.get("type") == "check_timetable":
                 upcoming = await check_upcoming_session(teacher_id)
+                missed = await check_missed_session(teacher_id)
                 await websocket.send_json({
                     "type": "timetable_check",
-                    "upcoming_session": upcoming
+                    "upcoming_session": upcoming,
+                    "missed_session": missed,
                 })
+                if missed:
+                    await notify_session_missed(teacher_id, missed)
     
     except WebSocketDisconnect:
         teacher_manager.disconnect(teacher_id)

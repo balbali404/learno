@@ -11,6 +11,7 @@ export interface StartSessionInput {
   autoStart?: boolean;
   gradeLevel?: number;
   studentAge?: number;
+  now?: string;
 }
 
 export interface StopSessionInput {
@@ -22,6 +23,8 @@ export const learnoApi = {
   startSession(input: StartSessionInput) {
     return apiRequest<{
       success: boolean;
+      fastApiForwarded?: boolean;
+      warning?: string | null;
       session: {
         id: string;
         status: string;

@@ -21,6 +21,7 @@ const AlertTypeEnum = z.enum([
   "low_engagement",
   "session_started",
   "session_ended",
+  "session_missed",
   "processing_complete",
   "recording_received",
 ]);
@@ -123,6 +124,11 @@ export const ProcessingCompleteDataSchema = z.object({
   advicePdfPath: z.string().optional().nullable(),
   adviceSummary: z.array(z.any()).optional().nullable(),
   adviceText: z.string().optional().nullable(),
+  sessionJsonPath: z.string().optional().nullable(),
+
+  // Advanced metrics payload
+  advancedMetrics: z.record(z.string(), z.any()).optional().nullable(),
+  alertFlags: z.record(z.string(), z.any()).optional().nullable(),
 
   // Lesson data from AI (for student dashboard)
   lessonData: LessonDataSchema.optional().nullable(),
@@ -148,6 +154,7 @@ export const StartSessionSchema = z.object({
   autoStart: z.boolean().default(false),
   gradeLevel: z.number().int().min(1).max(12).default(10),
   studentAge: z.number().int().min(5).max(25).optional(),
+  now: z.string().optional(),
 });
 
 export type StartSessionInput = z.infer<typeof StartSessionSchema>;

@@ -38,17 +38,17 @@ const conditionUiSettings: Record<
   }
 > = {
   default: {
-    fontFamily: 'Inter, system-ui, sans-serif',
+    fontFamily: 'Lexend, "Segoe UI", system-ui, sans-serif',
     dashboardFilter: 'none',
     fontScale: '1',
   },
   adhd: {
-    fontFamily: 'Inter, system-ui, sans-serif',
+    fontFamily: 'Lexend, "Segoe UI", system-ui, sans-serif',
     dashboardFilter: 'saturate(1.08) contrast(1.02)',
     fontScale: '1',
   },
   asd: {
-    fontFamily: 'Inter, system-ui, sans-serif',
+    fontFamily: 'Lexend, "Segoe UI", system-ui, sans-serif',
     dashboardFilter: 'hue-rotate(-14deg) saturate(0.88) contrast(1.03)',
     fontScale: '1',
   },
@@ -63,12 +63,12 @@ const conditionUiSettings: Record<
     fontScale: '1.02',
   },
   anxiety: {
-    fontFamily: 'Inter, system-ui, sans-serif',
+    fontFamily: 'Lexend, "Segoe UI", system-ui, sans-serif',
     dashboardFilter: 'hue-rotate(18deg) saturate(0.9) brightness(1.03)',
     fontScale: '1',
   },
   depression: {
-    fontFamily: 'Inter, system-ui, sans-serif',
+    fontFamily: 'Lexend, "Segoe UI", system-ui, sans-serif',
     dashboardFilter: 'hue-rotate(24deg) saturate(0.84) brightness(1.03)',
     fontScale: '1',
   },

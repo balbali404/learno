@@ -1,8 +1,8 @@
 'use client';
 
 import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, Play, Square, FileText, AlertTriangle } from 'lucide-react';
-import { adminApi } from '@/lib/api/admin';
+import { Activity, Play, Square, FileText, AlertTriangle, BrainCircuit } from 'lucide-react';
+import { adminApi, type AdminSessionAnalysis } from '@/lib/api/admin';
 import { schoolApi } from '@/lib/api/school';
 import { ApiError } from '@/lib/api/http';
 import type { SessionHistoryItem, SessionStatus } from '@/lib/api/types';
@@ -47,10 +47,13 @@ export function SessionsPage() {
 
   const [startTeacherId, setStartTeacherId] = useState('');
   const [stopSessionId, setStopSessionId] = useState('');
+  const [analysisSessionId, setAnalysisSessionId] = useState('');
+  const [analysisResult, setAnalysisResult] = useState<AdminSessionAnalysis | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isActing, setIsActing] = useState(false);
+  const [analysisWarning, setAnalysisWarning] = useState<string | null>(null);
 
   const liveSessions = useMemo(
     () => sessions.filter((session) => session.status === 'RECORDING'),
@@ -148,6 +151,35 @@ export function SessionsPage() {
     }
   };
 
+  const handleAnalyzeSession = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!analysisSessionId) {
+      return;
+    }
+
+    setIsActing(true);
+    setError(null);
+    setActionMessage(null);
+    setAnalysisWarning(null);
+
+    try {
+      const response = await adminApi.analyzeSession(analysisSessionId);
+      setAnalysisResult(response.analysis);
+      if (response.warning) {
+        setAnalysisWarning(response.warning);
+      }
+      setActionMessage('Analysis completed successfully.');
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError('Failed to analyze session.');
+      }
+    } finally {
+      setIsActing(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -221,6 +253,39 @@ export function SessionsPage() {
           </button>
         </form>
 
+        <form
+          onSubmit={handleAnalyzeSession}
+          className="rounded-2xl border border-slate-200 bg-white p-4 xl:col-span-1"
+        >
+          <p className="text-sm font-semibold text-slate-800">Analyze Session</p>
+          <p className="mt-1 text-xs text-slate-500">
+            Run AI analysis from FastAPI for a completed session.
+          </p>
+          <select
+            value={analysisSessionId}
+            onChange={(event) => setAnalysisSessionId(event.target.value)}
+            className="mt-3 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            required
+          >
+            <option value="">Select completed session</option>
+            {sessions
+              .filter((session) => session.status === 'COMPLETED')
+              .map((session) => (
+                <option key={session.id} value={session.id}>
+                  {session.id.slice(0, 8)} - {session.teacher.fullName}
+                </option>
+              ))}
+          </select>
+
+          <button
+            type="submit"
+            disabled={isActing}
+            className="mt-3 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          >
+            <BrainCircuit size={14} /> Analyze
+          </button>
+        </form>
+
         <div className="rounded-2xl border border-slate-200 bg-white p-4 xl:col-span-1">
           <p className="text-sm font-semibold text-slate-800">History Filters</p>
           <div className="mt-3 grid grid-cols-1 gap-3">
@@ -258,9 +323,71 @@ export function SessionsPage() {
         </div>
       ) : null}
 
+      {analysisWarning ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700">
+          {analysisWarning}
+        </div>
+      ) : null}
+
       {error ? (
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
           {error}
+        </div>
+      ) : null}
+
+      {analysisResult ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-semibold text-slate-800">AI Session Analysis</p>
+              <p className="text-xs text-slate-500">
+                Session #{analysisResult.sessionId?.slice(0, 8)}
+              </p>
+            </div>
+            <span className="rounded-full border border-indigo-100 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
+              AI
+            </span>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+            <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+              <p className="text-xs text-slate-500">Engagement</p>
+              <p className="mt-1 text-lg font-semibold text-slate-800">
+                {analysisResult.engagementScore ?? 0}/100
+              </p>
+              <p className="text-xs text-slate-500">{analysisResult.engagementBand ?? 'unknown'}</p>
+            </div>
+            <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+              <p className="text-xs text-slate-500">Stress</p>
+              <p className="mt-1 text-lg font-semibold text-slate-800">
+                {analysisResult.stressScore ?? 0}/100
+              </p>
+              <p className="text-xs text-slate-500">{analysisResult.stressBand ?? 'unknown'}</p>
+            </div>
+            <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+              <p className="text-xs text-slate-500">Summary</p>
+              <p className="mt-1 text-sm text-slate-700">
+                {analysisResult.summary ?? 'No summary available.'}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                {analysisResult.stressSummary ?? ''}
+              </p>
+            </div>
+          </div>
+
+          {analysisResult.alerts && analysisResult.alerts.length > 0 ? (
+            <div className="mt-4 space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Alerts</p>
+              {analysisResult.alerts.map((alert, index) => (
+                <div
+                  key={`${alert.type}-${index}`}
+                  className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-sm text-slate-700"
+                >
+                  <span className="font-semibold">{alert.type}</span> · {alert.message}
+                </div>
+              ))}
+            </div>
+          ) : null}
         </div>
       ) : null}
 
