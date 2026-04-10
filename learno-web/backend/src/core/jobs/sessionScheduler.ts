@@ -173,13 +173,14 @@ const markMissedSession = async (timetable: {
     .create({
       data: {
         sessionId: session.id,
-        alertType: "SESSION_MISSED",
+        alertType: "SESSION_ENDED",
         severity: "WARNING",
         message: "Scheduled session missed.",
         data: {
           timetableId: timetable.id,
           classId: timetable.classId,
           subjectId: timetable.subjectId,
+          missed: true,
         },
       },
     })

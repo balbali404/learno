@@ -1484,7 +1484,7 @@ async def notify_session_missed(teacher_id: str, timetable_entry: Dict[str, Any]
         session_id=session_id,
         timestamp=datetime.utcnow().isoformat(),
         data={
-            "alert_type": "session_missed",
+            "alert_type": "session_ended",
             "session_id": session_id,
             "message": "Scheduled session missed (auto start did not occur).",
             "severity": "warning",
@@ -1492,6 +1492,7 @@ async def notify_session_missed(teacher_id: str, timetable_entry: Dict[str, Any]
                 "timetable_id": timetable_entry.get("id"),
                 "class_id": timetable_entry.get("classId"),
                 "subject_id": timetable_entry.get("subjectId"),
+                "missed": True,
             },
         },
     ))

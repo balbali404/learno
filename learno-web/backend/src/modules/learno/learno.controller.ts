@@ -28,7 +28,6 @@ const ALERT_TYPE_MAP: Record<string, string> = {
   low_engagement: "LOW_ENGAGEMENT",
   session_started: "SESSION_STARTED",
   session_ended: "SESSION_ENDED",
-  session_missed: "SESSION_MISSED",
   processing_complete: "PROCESSING_COMPLETE",
   recording_received: "RECORDING_RECEIVED",
 };
