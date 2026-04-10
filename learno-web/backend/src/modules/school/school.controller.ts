@@ -194,7 +194,7 @@ export const handleEnrollment = async (req: Request, res: Response, next: NextFu
     }
 
     // REJECTED — delete the enrollment and the student account
-    await prisma.$transaction(async (tx: typeof prisma) => {
+    await prisma.$transaction(async (tx) => {
       const studentId = enrollment.studentId;
       await tx.studentClass.delete({ where: { id: enrollmentId } });
       // Optionally keep the student account, or delete it:

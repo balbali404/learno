@@ -75,6 +75,7 @@ Route mounting is defined in `src/server.ts`:
 - `/api/learno`
 - `/api/student`
 - `/api/admin`
+- `/api/neuro`
 
 ### Auth (`src/modules/auth`)
 
@@ -114,6 +115,7 @@ Mixed teacher/student operations:
 - teacher-side lesson draft approve/reject
 - lesson listing/detail
 - student dashboard, XP, progress, quiz stats, engagement
+- adaptive dashboard payload (student neuro condition + focus/concentration metrics)
 - lesson/chapter completion flows
 - achievements and settings
 
@@ -132,6 +134,15 @@ AI integration module:
 - session history/detail/alerts for teacher
 - teacher lesson list/approve/pdf
 - timetable endpoint for FastAPI auto-start logic
+
+### Neuro (`src/modules/neuro`)
+
+Neuro-adaptive operations:
+- condition catalog and theme condition endpoint
+- neuro test definition lifecycle (`DRAFT`/`ACTIVE`/`ARCHIVED`)
+- teacher assignment/review and manual condition override
+- student assignment start/submit flow
+- student condition history audit trail
 
 ### Admin (`src/modules/admin`)
 
@@ -256,6 +267,28 @@ Student actions:
 - `GET /achievements`
 - `GET /achievements/unlocked`
 - `PATCH /achievements/:achievementId/seen`
+
+### Neuro (`/api/neuro`)
+
+Shared read endpoints:
+- `GET /student-condition`
+- `GET /student-condition/:studentId`
+- `GET /students/:studentId/condition-history`
+
+Teacher/admin condition + test management:
+- `GET /conditions`
+- `GET /tests`
+- `POST /tests`
+- `PATCH /tests/:testId`
+- `POST /assignments`
+- `GET /assignments/teacher`
+- `PATCH /attempts/:attemptId/review`
+- `PATCH /students/:studentId/condition`
+
+Student assignment flow:
+- `GET /assignments/me`
+- `PATCH /assignments/:assignmentId/start`
+- `POST /assignments/:assignmentId/submit`
 
 ### Admin (`/api/admin`)
 
@@ -458,6 +491,7 @@ Coverage includes:
 - AI session + alerts + webhook logs
 - lesson/chapter lifecycle and approval status
 - student progress, XP, achievements, focus sessions
+- neuro condition catalog, student neuro profiles, condition history, and neuro tests
 
 Prisma configuration: `prisma.config.ts`
 
@@ -508,6 +542,7 @@ npx tsx prisma/seed.ts
 ```
 
 Seed creates sample users and baseline school/class/timetable data.
+It also seeds multiple students with different neuro conditions (ADHD, ASD, DYSLEXIA, ANXIETY, DEFAULT), plus progress/focus data so the student dashboard and adaptive theme states are visible immediately.
 
 ### 6) Run backend
 

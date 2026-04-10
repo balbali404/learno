@@ -31,6 +31,7 @@ export function Sidebar() {
   const { xp } = useStudentDashboardContext();
 
   const [collapsed, setCollapsed] = useState(false);
+  const [activeCondition, setActiveCondition] = useState("default");
 
   useEffect(() => {
     document.documentElement.style.setProperty(
@@ -42,6 +43,25 @@ export function Sidebar() {
       document.documentElement.style.removeProperty("--student-sidebar-width");
     };
   }, [collapsed]);
+
+  useEffect(() => {
+    const readCondition = () => {
+      const value = document.documentElement.getAttribute("data-student-condition") ?? "default";
+      setActiveCondition(value);
+    };
+
+    readCondition();
+
+    const observer = new MutationObserver(readCondition);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-student-condition"],
+    });
+
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
 
   const currentStreak = Math.max(0, xp.currentStreak ?? 0);
   const currentLevel = Math.max(1, xp.currentLevel ?? 1);
@@ -79,31 +99,47 @@ export function Sidebar() {
       className="fixed left-0 top-0 z-30 hidden h-screen shrink-0 flex-col transition-all duration-300 md:flex"
       style={{
         width: collapsed ? 70 : 240,
-        background: "linear-gradient(180deg, #EAF4FB 0%, #D6EAF8 100%)",
-        borderRight: "1px solid #C2DFF5",
+        background:
+          "linear-gradient(180deg, rgba(var(--student-accent-rgb, 111 168 220), 0.18) 0%, rgba(var(--student-primary-rgb, 44 62 80), 0.08) 100%)",
+        borderRight: "1px solid var(--color-border)",
       }}
     >
       <button
         type="button"
         onClick={() => setCollapsed((value) => !value)}
         className="absolute -right-3 top-6 z-10 flex h-6 w-6 items-center justify-center rounded-full shadow-md transition-all"
-        style={{ background: "#FFFFFF", border: "1px solid #C2DFF5", color: "#51B8B8" }}
+        style={{
+          background: "var(--color-surface)",
+          border: "1px solid var(--color-border)",
+          color: "var(--color-accent)",
+        }}
       >
         {collapsed ? <ChevronRight size={12} /> : <ChevronLeft size={12} />}
       </button>
 
-      <div className="flex items-center gap-3 px-4 py-5" style={{ borderBottom: "1px solid #C2DFF5" }}>
+      <div className="flex items-center gap-3 px-4 py-5" style={{ borderBottom: "1px solid var(--color-border)" }}>
         <div
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
-          style={{ background: "linear-gradient(135deg, #51B8B8, #A7C7E7)" }}
+          style={{ background: "linear-gradient(135deg, var(--color-accent), var(--color-primary))" }}
         >
           <Star size={18} fill="white" color="white" />
         </div>
 
         {!collapsed ? (
-          <span className="text-lg font-bold tracking-tight" style={{ color: "#2F3A4A" }}>
-            Learno
-          </span>
+          <div className="flex min-w-0 flex-col">
+            <span className="text-lg font-bold tracking-tight" style={{ color: "var(--color-text)" }}>
+              Learno
+            </span>
+            <span
+              className="mt-0.5 inline-flex w-fit rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase"
+              style={{
+                background: "rgba(var(--student-accent-rgb, 111 168 220), 0.18)",
+                color: "var(--color-primary)",
+              }}
+            >
+              {activeCondition}
+            </span>
+          </div>
         ) : null}
       </div>
 
@@ -119,8 +155,8 @@ export function Sidebar() {
                 active ? "shadow-sm" : "hover:opacity-80"
               }`}
               style={{
-                background: active ? "#FFFFFF" : "transparent",
-                color: active ? "#51B8B8" : "#2F3A4A",
+                background: active ? "var(--color-surface)" : "transparent",
+                color: active ? "var(--color-accent)" : "var(--color-text)",
                 fontWeight: active ? 600 : 400,
               }}
             >
@@ -135,15 +171,15 @@ export function Sidebar() {
         <div className="px-3 pb-3">
           <div
             className="rounded-xl p-4"
-            style={{ background: "#FFFFFF", border: "1px solid #D6EAF8" }}
+            style={{ background: "var(--color-surface)", border: "1px solid var(--color-border)" }}
           >
             <div className="mb-3 flex items-center gap-2">
               <span className="text-base">🔥</span>
               <div>
-                <p className="text-sm font-semibold" style={{ color: "#2F3A4A" }}>
+                <p className="text-sm font-semibold" style={{ color: "var(--color-text)" }}>
                   {currentStreak}-day streak!
                 </p>
-                <p className="text-xs" style={{ color: "#51B8B8" }}>
+                <p className="text-xs" style={{ color: "var(--color-accent)" }}>
                   Keep it up 🚀
                 </p>
               </div>
@@ -154,11 +190,21 @@ export function Sidebar() {
                 <div key={day + index} className="flex flex-1 flex-col items-center gap-1">
                   <div
                     className="h-1.5 w-full rounded-full"
-                    style={{ background: index < currentStreak ? "#51B8B8" : "#D6EAF8" }}
+                    style={{
+                      background:
+                        index < currentStreak
+                          ? "var(--color-accent)"
+                          : "rgba(var(--student-primary-rgb, 44 62 80), 0.12)",
+                    }}
                   />
                   <span
                     className="text-[9px] font-medium"
-                    style={{ color: index < currentStreak ? "#51B8B8" : "#C2DFF5" }}
+                    style={{
+                      color:
+                        index < currentStreak
+                          ? "var(--color-accent)"
+                          : "rgba(var(--student-primary-rgb, 44 62 80), 0.4)",
+                    }}
                   >
                     {day}
                   </span>
@@ -169,26 +215,29 @@ export function Sidebar() {
 
           <div
             className="mt-2 rounded-xl p-4"
-            style={{ background: "#FFFFFF", border: "1px solid #D6EAF8" }}
+            style={{ background: "var(--color-surface)", border: "1px solid var(--color-border)" }}
           >
             <div className="mb-2 flex items-center justify-between">
               <div className="flex items-center gap-1.5">
-                <Zap size={14} style={{ color: "#51B8B8" }} />
-                <span className="text-xs font-semibold" style={{ color: "#2F3A4A" }}>
+                <Zap size={14} style={{ color: "var(--color-accent)" }} />
+                <span className="text-xs font-semibold" style={{ color: "var(--color-text)" }}>
                   Level {currentLevel}
                 </span>
               </div>
-              <span className="text-xs" style={{ color: "#51B8B8" }}>
+              <span className="text-xs" style={{ color: "var(--color-accent)" }}>
                 {currentXP} / {nextLevelXP} XP
               </span>
             </div>
 
-            <div className="h-2 w-full rounded-full" style={{ background: "#D6EAF8" }}>
+            <div
+              className="h-2 w-full rounded-full"
+              style={{ background: "rgba(var(--student-primary-rgb, 44 62 80), 0.12)" }}
+            >
               <div
                 className="h-2 rounded-full transition-all"
                 style={{
                   width: `${xpProgress}%`,
-                  background: "linear-gradient(90deg, #51B8B8, #A7C7E7)",
+                  background: "linear-gradient(90deg, var(--color-accent), var(--color-primary))",
                 }}
               />
             </div>
@@ -196,15 +245,19 @@ export function Sidebar() {
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-1 p-3" style={{ borderTop: "1px solid #C2DFF5" }}>
+      <div className="flex flex-col gap-1 p-3" style={{ borderTop: "1px solid var(--color-border)" }}>
         <Link
           href="/student/settings"
           className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 transition-opacity ${
             pathname.startsWith("/student/settings") ? "shadow-sm" : "hover:opacity-80"
           }`}
           style={{
-            background: pathname.startsWith("/student/settings") ? "#FFFFFF" : "transparent",
-            color: pathname.startsWith("/student/settings") ? "#51B8B8" : "#2F3A4A",
+            background: pathname.startsWith("/student/settings")
+              ? "var(--color-surface)"
+              : "transparent",
+            color: pathname.startsWith("/student/settings")
+              ? "var(--color-accent)"
+              : "var(--color-text)",
             fontWeight: pathname.startsWith("/student/settings") ? 600 : 400,
           }}
         >
@@ -216,10 +269,10 @@ export function Sidebar() {
           type="button"
           onClick={() => void handleLogout()}
           className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-opacity hover:opacity-70"
-          style={{ color: "#000000" }}
+          style={{ color: "var(--color-text)" }}
         >
           <LogOut size={18} className="shrink-0" />
-          {!collapsed ? <span className="text-sm text-[#010d0d]">Log out</span> : null}
+          {!collapsed ? <span className="text-sm">Log out</span> : null}
         </button>
       </div>
     </aside>

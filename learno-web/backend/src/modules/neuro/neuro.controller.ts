@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { Prisma } from "@prisma/client";
 import prisma from "../../config/prisma.js";
 import type {
   AssignNeuroTestInput,
@@ -29,6 +30,20 @@ const ensureTeacherOwnsStudent = async (teacherId: string, studentId: string) =>
   });
 
   return teaches;
+};
+
+const toNullableJsonInput = (
+  value: unknown,
+): Prisma.InputJsonValue | Prisma.NullTypes.JsonNull | undefined => {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (value === null) {
+    return Prisma.JsonNull;
+  }
+
+  return value as Prisma.InputJsonValue;
 };
 
 const upsertStudentCondition = async (input: {
@@ -109,9 +124,9 @@ export const createNeuroTest = async (req: Request, res: Response): Promise<void
         targetCondition: body.targetCondition,
         lifecycle: body.lifecycle ?? "DRAFT",
         version: body.version ?? 1,
-        configJson: body.configJson ?? null,
-        questionSetJson: body.questionSetJson ?? null,
-        scoringJson: body.scoringJson ?? null,
+        configJson: toNullableJsonInput(body.configJson),
+        questionSetJson: toNullableJsonInput(body.questionSetJson),
+        scoringJson: toNullableJsonInput(body.scoringJson),
         estimatedMin: body.estimatedMin ?? null,
       },
       include: {
@@ -171,9 +186,9 @@ export const updateNeuroTest = async (req: Request, res: Response): Promise<void
         targetCondition: body.targetCondition,
         lifecycle: body.lifecycle,
         version: body.version,
-        configJson: body.configJson,
-        questionSetJson: body.questionSetJson,
-        scoringJson: body.scoringJson,
+        configJson: toNullableJsonInput(body.configJson),
+        questionSetJson: toNullableJsonInput(body.questionSetJson),
+        scoringJson: toNullableJsonInput(body.scoringJson),
         estimatedMin: body.estimatedMin,
       },
       include: {
@@ -359,7 +374,7 @@ export const submitMyNeuroAttempt = async (req: Request, res: Response): Promise
     const durationSec =
       body.durationSec ?? Math.max(0, Math.round((completedAt.getTime() - startedAt.getTime()) / 1000));
 
-    const result = await prisma.$transaction(async (tx: typeof prisma) => {
+    const result = await prisma.$transaction(async (tx) => {
       const attempt = await tx.neuroTestAttempt.create({
         data: {
           assignmentId: assignment.id,
@@ -368,9 +383,9 @@ export const submitMyNeuroAttempt = async (req: Request, res: Response): Promise
           startedAt,
           completedAt,
           durationSec,
-          answersJson: body.answersJson ?? null,
+          answersJson: toNullableJsonInput(body.answersJson),
           score: body.score ?? null,
-          analysisJson: body.analysisJson ?? null,
+          analysisJson: toNullableJsonInput(body.analysisJson),
           inferredCondition: body.inferredCondition ?? null,
           confidence: body.confidence ?? null,
         },
@@ -461,7 +476,7 @@ export const reviewNeuroAttempt = async (req: Request, res: Response): Promise<v
       return;
     }
 
-    const result = await prisma.$transaction(async (tx: typeof prisma) => {
+    const result = await prisma.$transaction(async (tx) => {
       const updatedAttempt = await tx.neuroTestAttempt.update({
         where: { id: attemptId },
         data: {

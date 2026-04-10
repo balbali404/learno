@@ -32,6 +32,38 @@ export function FloatingParticles() {
 
     resize();
 
+    const parseAccent = (): [number, number, number] => {
+      const raw = getComputedStyle(document.documentElement)
+        .getPropertyValue("--student-accent-rgb")
+        .trim();
+
+      if (!raw) {
+        return [111, 168, 220];
+      }
+
+      const parts = raw
+        .split(/\s+/)
+        .slice(0, 3)
+        .map((value) => Number.parseInt(value, 10));
+
+      if (parts.length !== 3 || parts.some((value) => Number.isNaN(value))) {
+        return [111, 168, 220];
+      }
+
+      return [parts[0], parts[1], parts[2]];
+    };
+
+    let accent = parseAccent();
+
+    const observer = new MutationObserver(() => {
+      accent = parseAccent();
+    });
+
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["style", "data-student-condition"],
+    });
+
     const particles: Particle[] = Array.from({ length: 35 }).map(() => ({
       x: Math.random() * canvas.width,
       y: Math.random() * canvas.height,
@@ -49,7 +81,7 @@ export function FloatingParticles() {
       particles.forEach((particle) => {
         context.beginPath();
         context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
-        context.fillStyle = `rgba(111, 168, 220, ${particle.alpha})`;
+        context.fillStyle = `rgba(${accent[0]}, ${accent[1]}, ${accent[2]}, ${particle.alpha})`;
         context.fill();
 
         particle.x += particle.dx;
@@ -73,6 +105,7 @@ export function FloatingParticles() {
     return () => {
       window.cancelAnimationFrame(frameId);
       window.removeEventListener("resize", resize);
+      observer.disconnect();
     };
   }, []);
 

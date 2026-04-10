@@ -1,12 +1,12 @@
 import { z } from "zod";
 export declare const NeuroConditionCodeSchema: z.ZodEnum<{
-    DEFAULT: "DEFAULT";
     ADHD: "ADHD";
     ASD: "ASD";
     DYSLEXIA: "DYSLEXIA";
     DYSCALCULIA: "DYSCALCULIA";
     ANXIETY: "ANXIETY";
     DEPRESSION: "DEPRESSION";
+    DEFAULT: "DEFAULT";
 }>;
 export declare const NeuroTestLifecycleSchema: z.ZodEnum<{
     DRAFT: "DRAFT";
@@ -26,13 +26,13 @@ export declare const CreateNeuroTestSchema: z.ZodObject<{
     description: z.ZodNullable<z.ZodOptional<z.ZodString>>;
     instructionText: z.ZodNullable<z.ZodOptional<z.ZodString>>;
     targetCondition: z.ZodEnum<{
-        DEFAULT: "DEFAULT";
         ADHD: "ADHD";
         ASD: "ASD";
         DYSLEXIA: "DYSLEXIA";
         DYSCALCULIA: "DYSCALCULIA";
         ANXIETY: "ANXIETY";
         DEPRESSION: "DEPRESSION";
+        DEFAULT: "DEFAULT";
     }>;
     lifecycle: z.ZodOptional<z.ZodEnum<{
         DRAFT: "DRAFT";
@@ -51,13 +51,13 @@ export declare const UpdateNeuroTestSchema: z.ZodObject<{
     description: z.ZodNullable<z.ZodOptional<z.ZodString>>;
     instructionText: z.ZodNullable<z.ZodOptional<z.ZodString>>;
     targetCondition: z.ZodOptional<z.ZodEnum<{
-        DEFAULT: "DEFAULT";
         ADHD: "ADHD";
         ASD: "ASD";
         DYSLEXIA: "DYSLEXIA";
         DYSCALCULIA: "DYSCALCULIA";
         ANXIETY: "ANXIETY";
         DEPRESSION: "DEPRESSION";
+        DEFAULT: "DEFAULT";
     }>>;
     lifecycle: z.ZodOptional<z.ZodEnum<{
         DRAFT: "DRAFT";
@@ -83,13 +83,13 @@ export declare const SubmitNeuroAttemptSchema: z.ZodObject<{
     score: z.ZodNullable<z.ZodOptional<z.ZodNumber>>;
     analysisJson: z.ZodNullable<z.ZodOptional<z.ZodUnknown>>;
     inferredCondition: z.ZodNullable<z.ZodOptional<z.ZodEnum<{
-        DEFAULT: "DEFAULT";
         ADHD: "ADHD";
         ASD: "ASD";
         DYSLEXIA: "DYSLEXIA";
         DYSCALCULIA: "DYSCALCULIA";
         ANXIETY: "ANXIETY";
         DEPRESSION: "DEPRESSION";
+        DEFAULT: "DEFAULT";
     }>>>;
     confidence: z.ZodNullable<z.ZodOptional<z.ZodNumber>>;
     durationSec: z.ZodNullable<z.ZodOptional<z.ZodNumber>>;
@@ -97,25 +97,25 @@ export declare const SubmitNeuroAttemptSchema: z.ZodObject<{
 export declare const ReviewNeuroAttemptSchema: z.ZodObject<{
     reviewerNotes: z.ZodNullable<z.ZodOptional<z.ZodString>>;
     overrideCondition: z.ZodNullable<z.ZodOptional<z.ZodEnum<{
-        DEFAULT: "DEFAULT";
         ADHD: "ADHD";
         ASD: "ASD";
         DYSLEXIA: "DYSLEXIA";
         DYSCALCULIA: "DYSCALCULIA";
         ANXIETY: "ANXIETY";
         DEPRESSION: "DEPRESSION";
+        DEFAULT: "DEFAULT";
     }>>>;
     confidence: z.ZodNullable<z.ZodOptional<z.ZodNumber>>;
 }, z.core.$strip>;
 export declare const ManualSetStudentConditionSchema: z.ZodObject<{
     condition: z.ZodEnum<{
-        DEFAULT: "DEFAULT";
         ADHD: "ADHD";
         ASD: "ASD";
         DYSLEXIA: "DYSLEXIA";
         DYSCALCULIA: "DYSCALCULIA";
         ANXIETY: "ANXIETY";
         DEPRESSION: "DEPRESSION";
+        DEFAULT: "DEFAULT";
     }>;
     confidence: z.ZodNullable<z.ZodOptional<z.ZodNumber>>;
     notes: z.ZodNullable<z.ZodOptional<z.ZodString>>;

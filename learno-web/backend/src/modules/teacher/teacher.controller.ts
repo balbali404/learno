@@ -404,7 +404,7 @@ export const createStudent = async (req: Request, res: Response): Promise<void> 
     const generatedPassword = generatePassword(12);
     const hashedPassword = await bcrypt.hash(generatedPassword, SALT_ROUNDS);
 
-    const result = await prisma.$transaction(async (tx: typeof prisma) => {
+    const result = await prisma.$transaction(async (tx) => {
       // 1. Create the student user
       const student = await tx.user.create({
         data: {

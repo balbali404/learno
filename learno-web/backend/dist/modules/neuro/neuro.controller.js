@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import prisma from "../../config/prisma.js";
 const ensureTeacherOwnsStudent = async (teacherId, studentId) => {
     const teaches = await prisma.studentClass.findFirst({
@@ -17,6 +18,15 @@ const ensureTeacherOwnsStudent = async (teacherId, studentId) => {
         },
     });
     return teaches;
+};
+const toNullableJsonInput = (value) => {
+    if (value === undefined) {
+        return undefined;
+    }
+    if (value === null) {
+        return Prisma.JsonNull;
+    }
+    return value;
 };
 const upsertStudentCondition = async (input) => {
     const profile = await prisma.studentNeuroProfile.upsert({
@@ -82,9 +92,9 @@ export const createNeuroTest = async (req, res) => {
                 targetCondition: body.targetCondition,
                 lifecycle: body.lifecycle ?? "DRAFT",
                 version: body.version ?? 1,
-                configJson: body.configJson ?? null,
-                questionSetJson: body.questionSetJson ?? null,
-                scoringJson: body.scoringJson ?? null,
+                configJson: toNullableJsonInput(body.configJson),
+                questionSetJson: toNullableJsonInput(body.questionSetJson),
+                scoringJson: toNullableJsonInput(body.scoringJson),
                 estimatedMin: body.estimatedMin ?? null,
             },
             include: {
@@ -139,9 +149,9 @@ export const updateNeuroTest = async (req, res) => {
                 targetCondition: body.targetCondition,
                 lifecycle: body.lifecycle,
                 version: body.version,
-                configJson: body.configJson,
-                questionSetJson: body.questionSetJson,
-                scoringJson: body.scoringJson,
+                configJson: toNullableJsonInput(body.configJson),
+                questionSetJson: toNullableJsonInput(body.questionSetJson),
+                scoringJson: toNullableJsonInput(body.scoringJson),
                 estimatedMin: body.estimatedMin,
             },
             include: {
@@ -314,9 +324,9 @@ export const submitMyNeuroAttempt = async (req, res) => {
                     startedAt,
                     completedAt,
                     durationSec,
-                    answersJson: body.answersJson ?? null,
+                    answersJson: toNullableJsonInput(body.answersJson),
                     score: body.score ?? null,
-                    analysisJson: body.analysisJson ?? null,
+                    analysisJson: toNullableJsonInput(body.analysisJson),
                     inferredCondition: body.inferredCondition ?? null,
                     confidence: body.confidence ?? null,
                 },

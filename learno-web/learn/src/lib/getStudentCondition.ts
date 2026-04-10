@@ -1,7 +1,7 @@
 import { API_BASE_URL } from '@/lib/config';
 import type { Condition } from '@/lib/themes';
 
-const normalizeCondition = (raw: string | null | undefined): Condition => {
+export const normalizeCondition = (raw: string | null | undefined): Condition => {
   if (!raw) {
     return 'default';
   }
@@ -26,14 +26,22 @@ const normalizeCondition = (raw: string | null | undefined): Condition => {
   return 'default';
 };
 
-export async function getStudentCondition(userId?: string): Promise<Condition> {
-  if (!userId) {
+interface StudentConditionResponse {
+  condition?: string | null;
+  rawCondition?: string | null;
+}
+
+export async function getStudentCondition(token?: string | null): Promise<Condition> {
+  if (!token) {
     return 'default';
   }
 
   try {
-    const response = await fetch(`${API_BASE_URL}/student/profile?userId=${encodeURIComponent(userId)}`, {
+    const response = await fetch(`${API_BASE_URL}/neuro/student-condition`, {
       method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
       cache: 'no-store',
     });
 
@@ -41,9 +49,9 @@ export async function getStudentCondition(userId?: string): Promise<Condition> {
       return 'default';
     }
 
-    const data = (await response.json()) as { profile?: { condition?: string | null } | null; condition?: string | null };
+    const data = (await response.json()) as StudentConditionResponse;
 
-    return normalizeCondition(data.profile?.condition ?? data.condition);
+    return normalizeCondition(data.condition ?? data.rawCondition);
   } catch {
     return 'default';
   }

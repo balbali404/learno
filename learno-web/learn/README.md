@@ -21,6 +21,7 @@ Main product behavior implemented here:
 - unified API layer with token refresh retry
 - realtime dashboard indicators (messages, alerts, sessions, XP)
 - teacher-facing session controls and AI lesson review flows
+- student neuro-adaptive theming using backend condition profiles
 
 ---
 
@@ -101,6 +102,7 @@ Representative capabilities:
 - lessons, draft approvals, progress, XP, achievements, brain challenge
 - messaging conversations and unread counts
 - Learno session start/stop/history/detail and lesson PDF retrieval
+- neuro condition fetch for adaptive student dashboard styling (`/api/neuro/student-condition`)
 
 ---
 
@@ -150,8 +152,15 @@ Stats are maintained independently for teacher/admin/guardian/student contexts.
 
 1. Student opens available lessons and starts a lesson.
 2. Student completes chapters and challenge actions.
-3. Backend returns XP, streak, achievement updates.
+3. Backend returns XP, streak, achievements, and engagement/concentration metrics.
 4. Realtime/dashboard state updates reflect progress and rewards.
+
+### Student adaptive theme flow
+
+1. Student layout mounts `ThemeProvider`.
+2. Provider reads local auth token and calls `/api/neuro/student-condition`.
+3. Returned condition (`adhd`, `asd`, `dyslexia`, `dyscalculia`, `anxiety`, `depression`, `default`) is normalized and applied to CSS variables.
+4. Dashboard visuals update to the student's support profile without requiring navigation reload.
 
 ### Guardian monitoring flow
 
@@ -209,6 +218,7 @@ npm start
 - No realtime indicators: verify socket base URL and valid access token in localStorage.
 - Teacher live panel not updating: verify `NEXT_PUBLIC_FASTAPI_WS_BASE_URL` and FastAPI availability.
 - Missing dashboard data by role: confirm logged-in user role matches backend route restrictions.
+- Student theme always stays default: verify `/api/neuro/student-condition` returns the expected condition and the user is logged in as `STUDENT`.
 
 ---
 
