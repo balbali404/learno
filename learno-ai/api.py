@@ -161,6 +161,12 @@ async def preload_models():
         loop.run_in_executor(None, load_diarization),
         loop.run_in_executor(None, load_whisper),
     )
+    from transcription import get_whisper_device_label
+    whisper_device = get_whisper_device_label("large-v3-turbo")
+    print("\n" + "=" * 60)
+    print(f"ALL MODELS PRELOADED - SERVER READY ({whisper_device})")
+    print("=" * 60 + "\n")
+    return
     
     print("\n" + "=" * 60)
     print("✅ ALL MODELS PRELOADED - SERVER READY (GPU)")
@@ -838,6 +844,10 @@ async def process_audio_background(session_id: str, audio_path: str, session_dat
 
         teacher_wav = session_result.get("teacher_recap_path")
         whisper_result = None
+        output_dir = os.path.dirname(audio_path)
+        base_name = os.path.splitext(os.path.basename(audio_path))[0]
+        whisper_json_path = os.path.join(output_dir, f"{base_name}_Whisper.json")
+        whisper_words_json_path = os.path.join(output_dir, f"{base_name}_Whisper_words.json")
 
         if teacher_wav and os.path.exists(teacher_wav):
             from transcription import transcribe_teacher_audio
@@ -846,6 +856,8 @@ async def process_audio_background(session_id: str, audio_path: str, session_dat
             whisper_result = transcribe_teacher_audio(
                 teacher_wav, 
                 model_size="large-v3-turbo",
+                out_json_path=whisper_json_path,
+                out_words_json_path=whisper_words_json_path,
                 # language=None enables auto-detection (French, English, Arabic, etc.)
                 # For Arabic, Tunisian dialect is used automatically
             )
@@ -865,8 +877,6 @@ async def process_audio_background(session_id: str, audio_path: str, session_dat
             "message": "Generating lesson PDF..."
         })
 
-        output_dir = os.path.dirname(audio_path)
-        base_name = os.path.splitext(os.path.basename(audio_path))[0]
         lesson_pdf_path = None
         lesson_json_path = None
         lesson_data = None
@@ -961,6 +971,9 @@ async def process_audio_background(session_id: str, audio_path: str, session_dat
 
             # Transcription
             "transcriptText": whisper_result.get("text") if whisper_result else None,
+            "transcriptJsonPath": whisper_json_path if whisper_result else None,
+            "whisperWordsJsonPath": whisper_words_json_path if whisper_result else None,
+            "whisperWordExtract": whisper_result.get("word_extract") if whisper_result else None,
 
             # Transcription NLP metadata
             "transcriptionMeta": whisper_result.get("transcription_meta") if whisper_result else None,
@@ -1053,10 +1066,11 @@ async def root():
 async def health():
     """Health check with model status."""
     from diarization.pipeline import are_models_loaded
-    from transcription import is_whisper_loaded
+    from transcription import is_whisper_loaded, get_whisper_device_label
     
     diarization_ready = are_models_loaded()
-    whisper_ready = is_whisper_loaded("small")
+    whisper_model_size = "large-v3-turbo"
+    whisper_ready = is_whisper_loaded(whisper_model_size)
     all_ready = diarization_ready and whisper_ready
     
     return {
@@ -1064,6 +1078,8 @@ async def health():
         "models": {
             "diarization": "ready" if diarization_ready else "loading",
             "whisper": "ready" if whisper_ready else "loading",
+            "whisper_model": whisper_model_size,
+            "whisper_device": get_whisper_device_label(whisper_model_size) if whisper_ready else None,
         },
         "ready_for_processing": all_ready,
         "timestamp": datetime.utcnow().isoformat()

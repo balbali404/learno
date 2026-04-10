@@ -12,3 +12,4 @@ export declare const getSessionHistory: (req: Request, res: Response) => Promise
 export declare const getSessionDetail: (req: Request, res: Response) => Promise<void>;
 export declare const startSessionAsAdmin: (req: Request, res: Response) => Promise<void>;
 export declare const stopSessionAsAdmin: (req: Request, res: Response) => Promise<void>;
+export declare const analyzeSessionAsAdmin: (req: Request, res: Response) => Promise<void>;

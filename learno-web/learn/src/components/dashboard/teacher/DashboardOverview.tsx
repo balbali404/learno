@@ -418,6 +418,7 @@ export function DashboardOverview() {
         courseName,
         scheduledDurationMinutes: 60,
         autoStart: false,
+        forceStopPrevious: true,
         now: new Date().toISOString(),
       });
 

@@ -16,6 +16,7 @@ import studentRoutes from "./modules/student/student.routes.js";
 import adminRoutes from "./modules/admin/admin.routes.js";
 import neuroRoutes from "./modules/neuro/neuro.routes.js";
 import { initSocket } from "./core/socket.js";
+import { startSessionScheduler } from "./core/jobs/sessionScheduler.js";
 const app = express();
 const httpServer = createServer(app);
 const io = initSocket(httpServer);
@@ -63,4 +64,5 @@ httpServer.listen(PORT, () => {
   └───────────────────────────────────────────────────┘
   `);
 });
+startSessionScheduler();
 export { app, httpServer, io };

@@ -152,6 +152,7 @@ export const StartSessionSchema = z.object({
   roomId: z.string().optional(),
   scheduledDurationMinutes: z.number().int().positive().default(60),
   autoStart: z.boolean().default(false),
+  forceStopPrevious: z.boolean().default(true),
   gradeLevel: z.number().int().min(1).max(12).default(10),
   studentAge: z.number().int().min(5).max(25).optional(),
   now: z.string().optional(),

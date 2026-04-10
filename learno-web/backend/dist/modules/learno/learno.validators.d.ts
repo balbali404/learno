@@ -14,6 +14,7 @@ export declare const AlertDataSchema: z.ZodObject<{
         low_engagement: "low_engagement";
         session_started: "session_started";
         session_ended: "session_ended";
+        session_missed: "session_missed";
         processing_complete: "processing_complete";
         recording_received: "recording_received";
     }>;
@@ -110,6 +111,9 @@ export declare const ProcessingCompleteDataSchema: z.ZodObject<{
     advicePdfPath: z.ZodNullable<z.ZodOptional<z.ZodString>>;
     adviceSummary: z.ZodNullable<z.ZodOptional<z.ZodArray<z.ZodAny>>>;
     adviceText: z.ZodNullable<z.ZodOptional<z.ZodString>>;
+    sessionJsonPath: z.ZodNullable<z.ZodOptional<z.ZodString>>;
+    advancedMetrics: z.ZodNullable<z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodAny>>>;
+    alertFlags: z.ZodNullable<z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodAny>>>;
     lessonData: z.ZodNullable<z.ZodOptional<z.ZodObject<{
         lessonId: z.ZodString;
         sessionId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
@@ -162,8 +166,10 @@ export declare const StartSessionSchema: z.ZodObject<{
     roomId: z.ZodOptional<z.ZodString>;
     scheduledDurationMinutes: z.ZodDefault<z.ZodNumber>;
     autoStart: z.ZodDefault<z.ZodBoolean>;
+    forceStopPrevious: z.ZodDefault<z.ZodBoolean>;
     gradeLevel: z.ZodDefault<z.ZodNumber>;
     studentAge: z.ZodOptional<z.ZodNumber>;
+    now: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>;
 export type StartSessionInput = z.infer<typeof StartSessionSchema>;
 export declare const StopSessionSchema: z.ZodObject<{

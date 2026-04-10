@@ -15,6 +15,7 @@ const ALERT_TYPE_MAP = {
     low_engagement: "LOW_ENGAGEMENT",
     session_started: "SESSION_STARTED",
     session_ended: "SESSION_ENDED",
+    session_missed: "SESSION_MISSED",
     processing_complete: "PROCESSING_COMPLETE",
     recording_received: "RECORDING_RECEIVED",
 };
@@ -22,6 +23,65 @@ const SEVERITY_MAP = {
     info: "INFO",
     warning: "WARNING",
     critical: "CRITICAL",
+};
+const dayOrder = [
+    "SUNDAY",
+    "MONDAY",
+    "TUESDAY",
+    "WEDNESDAY",
+    "THURSDAY",
+    "FRIDAY",
+    "SATURDAY",
+];
+const toDayIndex = (day) => {
+    const index = dayOrder.indexOf(day.toUpperCase());
+    return index === -1 ? 0 : index;
+};
+const asMinutes = (value) => {
+    return value.getUTCHours() * 60 + value.getUTCMinutes();
+};
+const toTimeOnly = (value) => {
+    const hours = String(value.getUTCHours()).padStart(2, "0");
+    const minutes = String(value.getUTCMinutes()).padStart(2, "0");
+    return `${hours}:${minutes}`;
+};
+const isWithinWindow = (value, start, end, graceMinutes = 10) => {
+    const startWindow = Math.max(0, start - graceMinutes);
+    const endWindow = Math.min(1440, end + graceMinutes);
+    if (endWindow < startWindow) {
+        return value >= startWindow || value <= endWindow;
+    }
+    return value >= startWindow && value <= endWindow;
+};
+const buildNotificationMessage = (timetable) => {
+    const classLabel = timetable.class?.name ?? "Class";
+    const subjectLabel = timetable.subject?.name ?? "Subject";
+    const startLabel = toTimeOnly(timetable.startTime);
+    const endLabel = toTimeOnly(timetable.endTime);
+    return `${subjectLabel} · ${classLabel} (${startLabel} - ${endLabel})`;
+};
+const validateSessionWindow = async (teacherId, timetableId, now) => {
+    const timetable = await prisma.timetable.findUnique({
+        where: { id: timetableId },
+        select: {
+            id: true,
+            teacherId: true,
+            day: true,
+            startTime: true,
+            endTime: true,
+            classId: true,
+            subjectId: true,
+            class: { select: { name: true } },
+            subject: { select: { name: true } },
+        },
+    });
+    if (!timetable || timetable.teacherId !== teacherId) {
+        return { ok: false, message: "Timetable entry not found for this teacher." };
+    }
+    return {
+        ok: true,
+        timetable,
+    };
 };
 // ═════════════════════════════════════════════════════
 // WEBHOOK HANDLER — receives POST from FastAPI
@@ -106,6 +166,7 @@ async function handleProcessingComplete(payload) {
             transcriptText: data.transcriptText ?? null,
             lessonPdfPath: data.lessonPdfPath ?? null,
             advicePdfPath: data.advicePdfPath ?? null,
+            sessionJsonPath: data.sessionJsonPath ?? null,
             processedAt: data.processedAt ? new Date(data.processedAt) : new Date(),
         },
         update: {
@@ -122,6 +183,7 @@ async function handleProcessingComplete(payload) {
             transcriptText: data.transcriptText ?? undefined,
             lessonPdfPath: data.lessonPdfPath ?? undefined,
             advicePdfPath: data.advicePdfPath ?? undefined,
+            sessionJsonPath: data.sessionJsonPath ?? undefined,
             processedAt: data.processedAt ? new Date(data.processedAt) : new Date(),
         },
     });
@@ -372,6 +434,18 @@ async function handleAlertEvent(payload) {
             data: alert.data,
         });
     }
+    if (alert.alert_type === "session_missed") {
+        if (session?.teacherId) {
+            await prisma.notification.create({
+                data: {
+                    userId: session.teacherId,
+                    type: "AI_ALERT",
+                    title: "Session Missed",
+                    message: alert.message,
+                },
+            }).catch(() => null);
+        }
+    }
     console.log(`   🔔 Alert saved: ${alert.alert_type} (${alert.severity})`);
 }
 async function handleProcessingStarted(payload) {
@@ -416,18 +490,75 @@ export const startSession = async (req, res) => {
     try {
         const teacherId = req.user.id;
         const body = req.body;
+        const now = body.now ? new Date(body.now) : new Date();
+        const forceStopPrevious = body.forceStopPrevious ?? true;
+        const activeExisting = await prisma.session.findMany({
+            where: {
+                teacherId,
+                status: { in: ["RECORDING", "WAITING_UPLOAD", "PROCESSING"] },
+            },
+            select: { id: true, status: true, actualStart: true },
+            orderBy: { createdAt: "desc" },
+        });
+        if (activeExisting.length > 0) {
+            if (!forceStopPrevious) {
+                res.status(409).json({ message: "You already have an active session." });
+                return;
+            }
+            for (const active of activeExisting) {
+                const isRecording = active.status === "RECORDING";
+                await prisma.session.update({
+                    where: { id: active.id },
+                    data: {
+                        status: isRecording ? "WAITING_UPLOAD" : "FAILED",
+                        actualEnd: new Date(),
+                        durationMinutes: active.actualStart
+                            ? Math.round((Date.now() - active.actualStart.getTime()) / 60000)
+                            : null,
+                        errorMessage: isRecording
+                            ? undefined
+                            : "Force-stopped by new session start",
+                    },
+                });
+                if (isRecording) {
+                    try {
+                        await fetch(`${FASTAPI_URL}/session/stop`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                                session_id: active.id,
+                                reason: "force_stop_previous",
+                            }),
+                        });
+                    }
+                    catch (err) {
+                        console.error("Failed to reach FastAPI for forced previous session stop:", err);
+                    }
+                }
+            }
+        }
+        const scheduleCheck = await validateSessionWindow(teacherId, body.timetableId, now);
+        if (!scheduleCheck.ok) {
+            res.status(403).json({ message: scheduleCheck.message ?? "Session not allowed." });
+            return;
+        }
+        const timetable = scheduleCheck.timetable;
         // Create Session in our DB
         const session = await prisma.session.create({
             data: {
                 teacherId,
                 timetableId: body.timetableId,
-                classId: body.classId ?? null,
-                subjectId: body.subjectId ?? null,
+                classId: body.classId ?? timetable?.classId ?? null,
+                subjectId: body.subjectId ?? timetable?.subjectId ?? null,
                 startType: body.autoStart ? "AUTO" : "MANUAL",
                 status: "RECORDING",
-                actualStart: new Date(),
+                actualStart: now,
+                scheduledStart: timetable?.startTime ?? undefined,
+                scheduledEnd: timetable?.endTime ?? undefined,
             },
         });
+        let fastApiForwarded = true;
+        let fastApiWarning = null;
         // Forward to FastAPI
         try {
             const response = await fetch(`${FASTAPI_URL}/session/start`, {
@@ -437,25 +568,31 @@ export const startSession = async (req, res) => {
                     session_id: session.id,
                     professor_id: teacherId,
                     timetable_id: body.timetableId,
-                    class_id: body.classId,
-                    subject_id: body.subjectId,
+                    class_id: body.classId ?? timetable?.classId,
+                    subject_id: body.subjectId ?? timetable?.subjectId,
                     course_name: body.courseName,
                     room_id: body.roomId,
                     scheduled_duration_minutes: body.scheduledDurationMinutes,
                     auto_start: body.autoStart,
+                    grade_level: body.gradeLevel,
+                    student_age: body.studentAge,
                 }),
             });
             if (!response.ok) {
-                const errData = await response.json().catch(() => ({}));
-                console.error("FastAPI start session error:", errData);
+                fastApiForwarded = false;
+                fastApiWarning = "FastAPI start endpoint returned an error.";
             }
         }
         catch (err) {
+            fastApiForwarded = false;
+            fastApiWarning = "FastAPI could not be reached.";
             console.error("Failed to reach FastAPI for session start:", err);
             // Session still created locally — FastAPI connectivity issue
         }
         res.status(201).json({
             success: true,
+            fastApiForwarded,
+            warning: fastApiWarning,
             session: {
                 id: session.id,
                 status: session.status,

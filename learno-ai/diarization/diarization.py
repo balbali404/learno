@@ -1,6 +1,8 @@
 """Core diarization functionality."""
 
+import numpy as np
 import soundfile as sf
+import torch
 from pyannote.core import Annotation
 from .pipeline import get_pipeline
 
@@ -29,7 +31,16 @@ def run_diarization(wav_file: str) -> Annotation:
     
     try:
         pipeline = get_pipeline()
-        diar_output = pipeline(wav_file)
+
+        # Avoid pyannote's optional file-decoding path and pass the waveform
+        # directly. This makes diarization independent from torchcodec/FFmpeg
+        # shared-library availability on Windows.
+        audio_np = np.asarray(audio_np, dtype=np.float32)
+        if audio_np.ndim > 1:
+            audio_np = audio_np.mean(axis=1)
+        waveform = torch.from_numpy(audio_np).unsqueeze(0)
+
+        diar_output = pipeline({"waveform": waveform, "sample_rate": sr})
     except RuntimeError as e:
         error_msg = str(e)
         if "max_pool1d" in error_msg or "Invalid computed output size" in error_msg:

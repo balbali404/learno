@@ -9,6 +9,7 @@ export interface StartSessionInput {
   roomId?: string;
   scheduledDurationMinutes?: number;
   autoStart?: boolean;
+  forceStopPrevious?: boolean;
   gradeLevel?: number;
   studentAge?: number;
   now?: string;
