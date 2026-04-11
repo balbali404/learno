@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Calm Visual Environment: Autism Profile</title>
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@100..900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              "primary": "#162839",
+              "on-tertiary": "#ffffff",
+              "on-primary-fixed-variant": "#36485b",
+              "primary-fixed": "#d1e4fb",
+              "surface-variant": "#e1e3e4",
+              "on-secondary-fixed": "#002019",
+              "error": "#ba1a1a",
+              "tertiary-fixed-dim": "#ffb783",
+              "outline": "#74777d",
+              "on-primary": "#ffffff",
+              "primary-fixed-dim": "#b5c8df",
+              "tertiary-container": "#612f00",
+              "secondary-fixed-dim": "#4eddbb",
+              "on-secondary-fixed-variant": "#005141",
+              "surface-container-low": "#f3f4f5",
+              "surface-tint": "#4e6073",
+              "on-secondary-container": "#00705c",
+              "secondary-fixed": "#6ff9d6",
+              "tertiary": "#411d00",
+              "surface": "#f8f9fa",
+              "background": "#f8f9fa",
+              "error-container": "#ffdad6",
+              "on-surface": "#191c1d",
+              "inverse-surface": "#2e3132",
+              "tertiary-fixed": "#ffdcc5",
+              "on-tertiary-fixed": "#301400",
+              "on-secondary": "#ffffff",
+              "primary-container": "#2c3e50",
+              "on-error": "#ffffff",
+              "surface-container": "#edeeef",
+              "on-background": "#191c1d",
+              "surface-dim": "#d9dadb",
+              "secondary-container": "#6cf7d4",
+              "secondary": "#006b58",
+              "on-primary-fixed": "#091d2e",
+              "surface-container-high": "#e7e8e9",
+              "surface-container-lowest": "#ffffff",
+              "on-error-container": "#93000a",
+              "surface-bright": "#f8f9fa",
+              "outline-variant": "#c4c6cd",
+              "on-primary-container": "#96a9be",
+              "on-tertiary-fixed-variant": "#713700",
+              "surface-container-highest": "#e1e3e4",
+              "inverse-primary": "#b5c8df",
+              "inverse-on-surface": "#f0f1f2",
+              "on-surface-variant": "#43474c",
+              "on-tertiary-container": "#f78b30"
+            },
+            fontFamily: {
+              "headline": ["Lexend"],
+              "body": ["Lexend"],
+              "label": ["Lexend"]
+            },
+            borderRadius: {"DEFAULT": "1rem", "lg": "2rem", "xl": "3rem", "full": "9999px"},
+          },
+        },
+      }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        /* Custom Autism Profile Overrides for this specific screen */
+        .autism-bg { background-color: #E8E4D9; } /* Sand/Cream Tint */
+        .sage-accent { background-color: #8DA399; }
+        .dusty-blue { background-color: #94A7C2; }
+        .deep-slate-text { color: #2C3E50; }
+        .soft-shadow { box-shadow: 0px 10px 40px rgba(22, 40, 57, 0.04); }
+    </style>
+</head>
+<body class="bg-surface font-body text-on-surface selection:bg-secondary-container">
+<!-- TopAppBar -->
+<header class="fixed top-0 w-full z-50 bg-slate-50/80 dark:bg-slate-900/80 backdrop-blur-md flex justify-between items-center px-6 py-4 w-full">
+<div class="flex items-center gap-4">
+<span class="text-2xl font-semibold text-emerald-800 dark:text-emerald-200 font-lexend tracking-tight">Learno</span>
+</div>
+<div class="hidden md:flex items-center gap-8">
+<nav class="flex gap-6 items-center">
+<a class="text-slate-500 dark:text-slate-400 font-lexend text-sm font-medium hover:bg-slate-100/50 dark:hover:bg-slate-800/50 rounded-full transition-colors px-3 py-1" href="#">Home</a>
+<a class="text-emerald-700 dark:text-emerald-400 font-bold font-lexend text-sm px-3 py-1" href="#">My Path</a>
+<a class="text-slate-500 dark:text-slate-400 font-lexend text-sm font-medium hover:bg-slate-100/50 dark:hover:bg-slate-800/50 rounded-full transition-colors px-3 py-1" href="#">Library</a>
+</nav>
+<div class="flex items-center gap-3">
+<button class="p-2 hover:bg-slate-100/50 dark:hover:bg-slate-800/50 rounded-full transition-colors text-slate-700 dark:text-slate-300">
+<span class="material-symbols-outlined">settings</span>
+</button>
+<button class="p-2 hover:bg-slate-100/50 dark:hover:bg-slate-800/50 rounded-full transition-colors text-slate-700 dark:text-slate-300">
+<span class="material-symbols-outlined">help_outline</span>
+</button>
+<div class="w-10 h-10 rounded-full bg-surface-container-high overflow-hidden">
+<img alt="User profile avatar" class="w-full h-full object-cover" data-alt="Close up portrait of a calm man with a kind expression and soft natural lighting" src="https://lh3.googleusercontent.com/aida-public/AB6AXuC57agaz-j5aPiz2pfgj790_z9iU73_tualja44aOPTIJ02_4CWBOVyrVZLLMUt0ub1Jl3PHh9n2XzEJZaRcyx9yWiDLSUH46q6FxzKqRhHjxUdCmUfjbCPSuG52s0n_AO8u9gOOz7nOAmfFShc-y6L2Zsfj3rDhJwV1CvW0Ey4-3VmjhxGcQNw694e7uSYZgtIrq3ZkhpmirPbTRlwqCFS_ml_rSfYGtnMagTGqaz40oTn5LsW4dvkfl15PpfeiiWx6QGKqfU_PXs"/>
+</div>
+</div>
+</div>
+</header>
+<div class="flex min-h-screen pt-20">
+<!-- SideNavBar (Hidden on Mobile) -->
+<aside class="hidden md:flex flex-col h-screen w-64 border-r-0 bg-emerald-50/30 dark:bg-slate-900/50 flex flex-col h-full py-8 space-y-2 sticky top-20">
+<div class="px-6 mb-8">
+<h2 class="text-xl font-bold text-emerald-900 dark:text-emerald-100 font-lexend">Welcome back</h2>
+<p class="text-slate-600 dark:text-slate-400 text-xs font-lexend mt-1">Your quiet space for learning</p>
+</div>
+<nav class="flex-grow space-y-1">
+<a class="flex items-center gap-3 text-slate-600 dark:text-slate-400 px-4 py-3 mx-2 hover:bg-emerald-50 dark:hover:bg-slate-800 rounded-xl transition-all font-lexend text-sm font-medium" href="#">
+<span class="material-symbols-outlined">home</span>
+<span>Home</span>
+</a>
+<a class="flex items-center gap-3 bg-emerald-100/80 dark:bg-emerald-900/40 text-emerald-900 dark:text-emerald-100 rounded-xl px-4 py-3 mx-2 font-lexend text-sm font-medium" href="#">
+<span class="material-symbols-outlined">extension</span>
+<span>My Path</span>
+</a>
+<a class="flex items-center gap-3 text-slate-600 dark:text-slate-400 px-4 py-3 mx-2 hover:bg-emerald-50 dark:hover:bg-slate-800 rounded-xl transition-all font-lexend text-sm font-medium" href="#">
+<span class="material-symbols-outlined">import_contacts</span>
+<span>Library</span>
+</a>
+<a class="flex items-center gap-3 text-slate-600 dark:text-slate-400 px-4 py-3 mx-2 hover:bg-emerald-50 dark:hover:bg-slate-800 rounded-xl transition-all font-lexend text-sm font-medium" href="#">
+<span class="material-symbols-outlined">groups</span>
+<span>Community</span>
+</a>
+<a class="flex items-center gap-3 text-slate-600 dark:text-slate-400 px-4 py-3 mx-2 hover:bg-emerald-50 dark:hover:bg-slate-800 rounded-xl transition-all font-lexend text-sm font-medium" href="#">
+<span class="material-symbols-outlined">analytics</span>
+<span>Progress</span>
+</a>
+</nav>
+<div class="px-4 mt-auto mb-20">
+<button class="w-full py-3 bg-primary text-white rounded-xl font-lexend text-sm font-semibold tracking-wide hover:opacity-90 transition-opacity">
+                    Start Daily Session
+                </button>
+<div class="mt-4 pt-4 border-t border-slate-200/50">
+<a class="flex items-center gap-3 text-slate-600 px-4 py-2 hover:bg-slate-100 rounded-xl transition-all font-lexend text-sm" href="#">
+<span class="material-symbols-outlined">contact_support</span>
+<span>Support</span>
+</a>
+<a class="flex items-center gap-3 text-slate-600 px-4 py-2 hover:bg-slate-100 rounded-xl transition-all font-lexend text-sm" href="#">
+<span class="material-symbols-outlined">logout</span>
+<span>Sign Out</span>
+</a>
+</div>
+</div>
+</aside>
+<!-- Main Content Canvas -->
+<main class="flex-1 autism-bg px-6 py-12 md:px-16 overflow-y-auto">
+<div class="max-w-5xl mx-auto">
+<!-- Hero Header -->
+<header class="mb-16">
+<h1 class="text-5xl md:text-6xl font-headline font-bold deep-slate-text leading-tight tracking-tight mb-6 max-w-2xl">
+                        Calm Visual Environment: Autism Profile
+                    </h1>
+<p class="text-xl font-body text-on-surface-variant leading-relaxed max-w-3xl">
+                        Designed to minimize sensory overload and provide a predictable, calm environment. Lowering saturation reduces visual "noise" and promotes a sense of safety.
+                    </p>
+</header>
+<!-- Bento Grid Layout for Palette & Rationale -->
+<div class="grid grid-cols-1 md:grid-cols-12 gap-8 mb-16">
+<!-- Core Palette Swatches -->
+<section class="md:col-span-7 bg-surface-container-lowest rounded-lg p-8 soft-shadow">
+<h3 class="text-sm font-headline uppercase tracking-widest text-on-surface-variant mb-8">Core Palette Overview</h3>
+<div class="grid grid-cols-2 gap-4">
+<div class="flex flex-col gap-3">
+<div class="h-32 rounded-lg sage-accent"></div>
+<div>
+<span class="block font-bold deep-slate-text">Sage Green</span>
+<span class="text-sm text-on-surface-variant">Grounding &amp; Low-Saturation</span>
+</div>
+</div>
+<div class="flex flex-col gap-3">
+<div class="h-32 rounded-lg dusty-blue"></div>
+<div>
+<span class="block font-bold deep-slate-text">Dusty Blue</span>
+<span class="text-sm text-on-surface-variant">Stable &amp; Cool</span>
+</div>
+</div>
+<div class="flex flex-col gap-3">
+<div class="h-32 rounded-lg autism-bg border border-slate-200"></div>
+<div>
+<span class="block font-bold deep-slate-text">Sand/Cream</span>
+<span class="text-sm text-on-surface-variant">Softened Glare Reduction</span>
+</div>
+</div>
+<div class="flex flex-col gap-3">
+<div class="h-32 rounded-lg bg-[#2C3E50]"></div>
+<div>
+<span class="block font-bold deep-slate-text">Deep Slate</span>
+<span class="text-sm text-on-surface-variant">High-Contrast Text Stability</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Design Rationale -->
+<section class="md:col-span-5 bg-primary deep-slate-text rounded-lg p-8 soft-shadow flex flex-col justify-center relative overflow-hidden">
+<div class="absolute top-0 right-0 w-32 h-32 bg-secondary/10 rounded-full -mr-16 -mt-16 blur-3xl"></div>
+<h3 class="text-sm font-headline uppercase tracking-widest text-on-primary-container mb-6">The Design Rationale</h3>
+<div class="space-y-6">
+<div class="flex gap-4">
+<span class="material-symbols-outlined text-secondary">visibility_off</span>
+<p class="text-surface-container-low text-sm leading-relaxed">Reduced saturation prevents visual fatigue and "flicker" common in neuro-divergent processing.</p>
+</div>
+<div class="flex gap-4">
+<span class="material-symbols-outlined text-secondary">layers</span>
+<p class="text-surface-container-low text-sm leading-relaxed">Tonal layering eliminates harsh 1px dividers that create distracting visual grids.</p>
+</div>
+<div class="flex gap-4">
+<span class="material-symbols-outlined text-secondary">spellcheck</span>
+<p class="text-surface-container-low text-sm leading-relaxed">Lexend typography provides uniform character width for predictable reading patterns.</p>
+</div>
+</div>
+</section>
+</div>
+<!-- Calm Module Visualization -->
+<section class="mb-16">
+<div class="mb-8">
+<h3 class="text-sm font-headline uppercase tracking-widest text-on-surface-variant">The Calm Module</h3>
+<p class="text-on-surface-variant text-sm mt-2">A visual example of sensory-supportive UI elements in action.</p>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
+<div class="relative group">
+<div class="absolute inset-0 bg-sage-accent/20 rounded-xl blur-2xl group-hover:bg-sage-accent/30 transition-all duration-700"></div>
+<div class="relative bg-surface-container-lowest rounded-lg p-10 soft-shadow overflow-hidden">
+<!-- Example Card UI -->
+<div class="flex items-center justify-between mb-8">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 rounded-full sage-accent flex items-center justify-center text-white">
+<span class="material-symbols-outlined">spa</span>
+</div>
+<div>
+<h4 class="font-bold deep-slate-text">Evening Reflection</h4>
+<p class="text-xs text-on-surface-variant">15 minutes • Guided Path</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-outline-variant">more_vert</span>
+</div>
+<div class="space-y-6">
+<div class="h-2 w-full bg-surface-container-high rounded-full overflow-hidden">
+<div class="h-full dusty-blue w-2/3 rounded-full"></div>
+</div>
+<div class="flex justify-between text-xs font-medium deep-slate-text">
+<span>Current Progress</span>
+<span>68% Complete</span>
+</div>
+<div class="pt-4 flex gap-4">
+<button class="flex-1 py-4 dusty-blue text-white rounded-xl font-bold tracking-wide transition-transform active:scale-95 duration-300">
+                                            Continue Session
+                                        </button>
+<button class="p-4 bg-surface-container-low text-on-surface-variant rounded-xl transition-all hover:bg-surface-container-high">
+<span class="material-symbols-outlined">bookmark</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<div class="space-y-8">
+<div>
+<h4 class="text-xl font-bold deep-slate-text mb-2">Interaction Stability</h4>
+<p class="text-on-surface-variant leading-relaxed">
+                                    UI components include enforced 400ms transition times to avoid jarring jumps. Critical actions (like 'Delete' or 'Submit') require a deliberate hold-and-release pattern to prevent accidental rapid-clicking.
+                                </p>
+</div>
+<div>
+<h4 class="text-xl font-bold deep-slate-text mb-2">Predictable Hierarchy</h4>
+<p class="text-on-surface-variant leading-relaxed">
+                                    Content is strictly left-aligned. Asymmetrical whitespace is used to separate ideas rather than using lines, allowing the eye to rest in the empty space between concepts.
+                                </p>
+</div>
+<div class="flex gap-4">
+<div class="px-4 py-2 bg-sage-accent/10 text-[#5D6D66] rounded-full text-xs font-bold font-lexend">ANTI-GLARE MODE</div>
+<div class="px-4 py-2 bg-dusty-blue/10 text-[#60718A] rounded-full text-xs font-bold font-lexend">SOFT FOCUS</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Final Tonal Architecture Section -->
+<section class="bg-surface-container-low rounded-xl p-12 mb-20">
+<div class="flex flex-col md:flex-row gap-12 items-center">
+<div class="md:w-1/3">
+<img alt="Abstract calm nature" class="rounded-lg soft-shadow w-full aspect-square object-cover" data-alt="Macro view of a single green leaf with morning dew drops against a soft neutral beige background" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBJGvQKd575pqc4V-BT2xrsWqjlFm1ARaCsH4RfZzyw929_06McOsS83j6JeR-gV166ayMxFTixzXEM0xLG5P4Ezo0nDgN25HlJCePvH0jRGhoT7fYV5DdH2onc_nA8YwvGKWHHWg_HNJczehopvcgpwn_7T7F1YbXiYWGH3xaCqOD58dPen50KR_wgffGV7JivTBQJ4MrEVhgelkZz87WEothhJ_2sbkJQ18kVgWOE1XzoToiCIrJo5Lzxb4DvB5PM0MiroOYWBAE"/>
+</div>
+<div class="md:w-2/3">
+<h2 class="text-3xl font-headline font-bold deep-slate-text mb-6">Tonal Architecture vs. Grid Systems</h2>
+<p class="text-on-surface-variant mb-8 leading-relaxed italic">
+                                "The Autism Profile replaces the digital 'grid'—which can feel like a cage to sensitive minds—with a landscape of tonal shifts. We use light and depth, not lines, to show where one idea ends and the next begins."
+                            </p>
+<div class="grid grid-cols-2 gap-8">
+<div>
+<span class="text-xs font-bold uppercase tracking-widest deep-slate-text block mb-2">Cognitive Load</span>
+<div class="h-1 w-24 sage-accent rounded-full mb-2"></div>
+<p class="text-sm text-on-surface-variant">Reduced by 40% compared to standard high-contrast dashboards.</p>
+</div>
+<div>
+<span class="text-xs font-bold uppercase tracking-widest deep-slate-text block mb-2">Visual Comfort</span>
+<div class="h-1 w-24 dusty-blue rounded-full mb-2"></div>
+<p class="text-sm text-on-surface-variant">Optimized for prolonged focus without eye strain or sensory fatigue.</p>
+</div>
+</div>
+</div>
+</div>
+</section>
+</div>
+</main>
+</div>
+<!-- BottomNavBar (Visible on Mobile) -->
+<nav class="md:hidden fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-4 pb-6 pt-3 bg-white/90 dark:bg-slate-950/90 backdrop-blur-xl shadow-[0_-10px_40px_rgba(44,62,80,0.04)] rounded-t-[2.5rem]">
+<a class="flex flex-col items-center justify-center text-slate-400 dark:text-slate-500 px-6 py-2 transition-all duration-300" href="#">
+<span class="material-symbols-outlined">home_filled</span>
+<span class="font-lexend text-[11px] font-medium tracking-wide mt-1">Home</span>
+</a>
+<a class="flex flex-col items-center justify-center bg-emerald-100 dark:bg-emerald-900/60 text-emerald-900 dark:text-emerald-100 rounded-[1.5rem] px-6 py-2 transition-all duration-300" href="#">
+<span class="material-symbols-outlined">auto_stories</span>
+<span class="font-lexend text-[11px] font-medium tracking-wide mt-1">Learn</span>
+</a>
+<a class="flex flex-col items-center justify-center text-slate-400 dark:text-slate-500 px-6 py-2 transition-all duration-300" href="#">
+<span class="material-symbols-outlined">spa</span>
+<span class="font-lexend text-[11px] font-medium tracking-wide mt-1">Focus</span>
+</a>
+<a class="flex flex-col items-center justify-center text-slate-400 dark:text-slate-500 px-6 py-2 transition-all duration-300" href="#">
+<span class="material-symbols-outlined">person</span>
+<span class="font-lexend text-[11px] font-medium tracking-wide mt-1">Profile</span>
+</a>
+</nav>
+</body></html>

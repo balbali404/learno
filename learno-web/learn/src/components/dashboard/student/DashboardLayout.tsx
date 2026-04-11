@@ -17,9 +17,11 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         className="student-themed relative flex min-h-screen overflow-hidden"
         style={{
           background:
-            "radial-gradient(circle at 10% 8%, rgba(var(--student-accent-rgb, 111 168 220), 0.18), transparent 42%), radial-gradient(circle at 92% 4%, rgba(var(--student-primary-rgb, 44 62 80), 0.13), transparent 34%), var(--color-bg)",
+            "radial-gradient(circle at 10% 8%, rgba(var(--student-accent-rgb, 111 168 220), var(--student-accent-soft-opacity, 0.16)), transparent 44%), radial-gradient(circle at 92% 4%, rgba(var(--student-primary-rgb, 44 62 80), 0.13), transparent 36%), radial-gradient(circle at 50% 100%, rgba(var(--student-accent-rgb, 111 168 220), 0.05), transparent 40%), var(--color-bg)",
           color: "var(--color-text)",
           fontFamily: "var(--student-font-family, Inter, sans-serif)",
+          transition:
+            "background-color var(--student-motion-duration, 320ms) var(--student-motion-curve, ease), color var(--student-motion-duration, 320ms) var(--student-motion-curve, ease)",
         }}
       >
         <FloatingParticles />
@@ -32,6 +34,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
           style={{
             filter: "var(--student-dashboard-filter, none)",
             fontSize: "calc(1rem * var(--student-font-scale, 1))",
+            transition:
+              "filter var(--student-motion-duration, 320ms) var(--student-motion-curve, ease), font-size var(--student-motion-duration, 320ms) var(--student-motion-curve, ease)",
           }}
         >
           <div className="mx-auto max-w-6xl px-6 py-8">{children}</div>

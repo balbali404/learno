@@ -53,25 +53,42 @@ export function FloatingParticles() {
       return [parts[0], parts[1], parts[2]];
     };
 
+    const parseParticleCount = (): number => {
+      const raw = getComputedStyle(document.documentElement)
+        .getPropertyValue("--student-particles-count")
+        .trim();
+      const parsed = Number.parseInt(raw, 10);
+
+      if (Number.isNaN(parsed)) {
+        return 35;
+      }
+
+      return Math.max(10, Math.min(60, parsed));
+    };
+
+    const createParticles = (count: number): Particle[] => {
+      return Array.from({ length: count }).map(() => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        radius: Math.random() * 4 + 1,
+        dx: (Math.random() - 0.5) * 0.4,
+        dy: (Math.random() - 0.5) * 0.4,
+        alpha: Math.random() * 0.4 + 0.1,
+      }));
+    };
+
     let accent = parseAccent();
+    let particles = createParticles(parseParticleCount());
 
     const observer = new MutationObserver(() => {
       accent = parseAccent();
+      particles = createParticles(parseParticleCount());
     });
 
     observer.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["style", "data-student-condition"],
     });
-
-    const particles: Particle[] = Array.from({ length: 35 }).map(() => ({
-      x: Math.random() * canvas.width,
-      y: Math.random() * canvas.height,
-      radius: Math.random() * 4 + 1,
-      dx: (Math.random() - 0.5) * 0.4,
-      dy: (Math.random() - 0.5) * 0.4,
-      alpha: Math.random() * 0.4 + 0.1,
-    }));
 
     let frameId = 0;
 
@@ -87,14 +104,14 @@ export function FloatingParticles() {
         particle.x += particle.dx;
         particle.y += particle.dy;
 
-         if (particle.x < 0 || particle.x > canvas.width) {
-           particle.dx *= -1;
-         }
+        if (particle.x < 0 || particle.x > canvas.width) {
+          particle.dx *= -1;
+        }
 
-         if (particle.y < 0 || particle.y > canvas.height) {
-           particle.dy *= -1;
-         }
-       });
+        if (particle.y < 0 || particle.y > canvas.height) {
+          particle.dy *= -1;
+        }
+      });
 
       frameId = window.requestAnimationFrame(render);
     };
@@ -113,7 +130,7 @@ export function FloatingParticles() {
     <canvas
       ref={canvasRef}
       className="pointer-events-none fixed inset-0 z-0"
-      style={{ opacity: 0.6 }}
+      style={{ opacity: "var(--student-particles-opacity, 0.6)" }}
     />
   );
 }
