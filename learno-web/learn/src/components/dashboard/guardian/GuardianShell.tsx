@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Menu } from 'lucide-react';
 import { useState } from 'react';
 import { Sidebar } from './Sidebar';
+import { RecommendedLearningToolsAds } from './RecommendedLearningToolsAds';
 import { useRealtimeDashboard } from '@/components/dashboard/shared/RealtimeDashboardProvider';
 import { NotificationBell } from '@/components/dashboard/shared/NotificationBell';
 import { formatBadgeCount } from '@/lib/dashboard/format';
@@ -100,7 +101,12 @@ export function GuardianShell({ children }: GuardianShellProps) {
           </div>
         </div>
 
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 min-w-0">{children}</main>
+        <main className="flex-1 overflow-y-auto min-w-0">
+          <div className="p-4 sm:p-6 lg:p-8 pb-4">
+            <RecommendedLearningToolsAds />
+          </div>
+          <div className="px-4 sm:px-6 lg:px-8 pb-8">{children}</div>
+        </main>
       </div>
     </div>
   );

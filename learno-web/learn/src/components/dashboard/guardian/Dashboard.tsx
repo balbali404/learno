@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import Image, { type StaticImageData } from 'next/image';
 import {
   AlertCircle,
   ChevronDown,
@@ -16,12 +15,6 @@ import type { ConversationItem, GuardianStudent } from '@/lib/api/types';
 import { useRealtimeDashboard } from '@/components/dashboard/shared/RealtimeDashboardProvider';
 import { formatBadgeCount } from '@/lib/dashboard/format';
 import { useStoredAuth } from '@/hooks/useStoredAuth';
-import interactiveLearningImage from '../../../../Recommanded tools Images(Gardian dashboard)/interactive-learning.jpg.jpeg';
-import buildConfidenceImage from '../../../../Recommanded tools Images(Gardian dashboard)/build-confidence.jpg.webp';
-import handsOnExplorationImage from '../../../../Recommanded tools Images(Gardian dashboard)/hands-on-exploration.jpg.png';
-import problemSolvingImage from '../../../../Recommanded tools Images(Gardian dashboard)/problem-solving.jpg.png';
-import socialInteractionImage from '../../../../Recommanded tools Images(Gardian dashboard)/social-interaction.jpg.png';
-import structuredSupportImage from '../../../../Recommanded tools Images(Gardian dashboard)/structured-support.jpg.webp';
 
 interface ChildSnapshot {
   student: GuardianStudent;
@@ -39,83 +32,6 @@ const QUICK_REPLIES = [
   'Thank you for the update.',
   'I will support this at home tonight.',
   'Can we schedule a short call this week?',
-];
-
-interface RecommendedLearningTool {
-  id: string;
-  title: string;
-  description: string;
-  benefit: string;
-  imageSrc: StaticImageData;
-  imageAlt: string;
-  href: string;
-}
-
-const RECOMMENDED_LEARNING_TOOLS: RecommendedLearningTool[] = [
-  {
-    id: 'interactive-learning',
-    title: 'Interactive Learning',
-    description:
-      'Engaging tools that transform learning into interactive experiences, helping children stay focused and actively involved.',
-    benefit:
-      'Improves attention and engagement for children with ADHD and learning difficulties.',
-    imageSrc: interactiveLearningImage,
-    imageAlt: 'Interactive learning activity tools for children',
-    href: '#',
-  },
-  {
-    id: 'build-confidence',
-    title: 'Build Confidence',
-    description:
-      'Simple and achievable challenges that encourage children to progress step by step.',
-    benefit: 'Builds self-confidence and reduces frustration.',
-    imageSrc: buildConfidenceImage,
-    imageAlt: 'Confidence-building educational activities for children',
-    href: '#',
-  },
-  {
-    id: 'hands-on-exploration',
-    title: 'Hands-on Exploration',
-    description:
-      'Learning through physical interaction, experimentation, and discovery.',
-    benefit:
-      'Helps children who learn better through movement and touch.',
-    imageSrc: handsOnExplorationImage,
-    imageAlt: 'Hands-on exploration learning materials and robotics tools',
-    href: '#',
-  },
-  {
-    id: 'problem-solving',
-    title: 'Problem Solving',
-    description:
-      'Activities that develop logical thinking and step-by-step reasoning.',
-    benefit: 'Strengthens cognitive and problem-solving skills.',
-    imageSrc: problemSolvingImage,
-    imageAlt: 'Problem-solving activities for structured child learning',
-    href: '#',
-  },
-  {
-    id: 'social-interaction',
-    title: 'Social Interaction',
-    description:
-      'Encourages communication and interaction in a safe environment.',
-    benefit:
-      'Supports social skill development, especially for children with autism.',
-    imageSrc: socialInteractionImage,
-    imageAlt: 'Collaborative social learning activity for neurodiverse children',
-    href: '#',
-  },
-  {
-    id: 'structured-support',
-    title: 'Structured Support',
-    description:
-      'Guided activities with clear steps adapted to each child\'s pace.',
-    benefit:
-      'Provides routine and structure for better learning outcomes.',
-    imageSrc: structuredSupportImage,
-    imageAlt: 'Structured support tools with guided learning steps',
-    href: '#',
-  },
 ];
 
 const toPct = (value: number) => Math.min(100, Math.max(0, Math.round(value)));
@@ -779,50 +695,6 @@ export function Dashboard() {
             ) : null}
           </section>
 
-          <section className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
-            <h3 className="text-xl font-semibold text-[#2C3E50]">
-              Recommended Learning Tools
-            </h3>
-            <p className="mt-2 text-sm text-gray-600 leading-relaxed">
-              Carefully selected tools that support your child&apos;s learning through interactive,
-              hands-on, and engaging experiences.
-            </p>
-
-            <div className="mt-5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              {RECOMMENDED_LEARNING_TOOLS.map((tool) => (
-                <article
-                  key={tool.id}
-                  className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm transition-shadow hover:shadow-md"
-                >
-                  <div className="relative aspect-[4/3] w-full bg-gray-100">
-                    <Image
-                      src={tool.imageSrc}
-                      alt={tool.imageAlt}
-                      fill
-                      sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
-                      className="object-cover"
-                    />
-                  </div>
-
-                  <div className="space-y-3 p-4">
-                    <h4 className="text-base font-semibold text-[#2C3E50]">{tool.title}</h4>
-                    <p className="text-sm text-gray-600 leading-relaxed">{tool.description}</p>
-                    <p className="text-sm text-gray-700 leading-relaxed">
-                      <span className="font-semibold text-[#2C3E50]">Why it&apos;s useful:</span>{' '}
-                      {tool.benefit}
-                    </p>
-
-                    <Link
-                      href={tool.href}
-                      className="inline-flex items-center text-sm font-medium text-[#2563EB] hover:underline"
-                    >
-                      Learn More
-                    </Link>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
         </div>
 
         <div className="space-y-6">
