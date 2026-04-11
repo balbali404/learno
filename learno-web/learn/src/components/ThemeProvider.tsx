@@ -122,7 +122,7 @@ const conditionUiSettings: Record<
   },
   dyslexia: {
     fontFamily: 'OpenDyslexic, Lexend, Inter, sans-serif',
-    dashboardFilter: 'sepia(0.05) hue-rotate(8deg) saturate(0.9) brightness(1.01)',
+    dashboardFilter: 'none',
     fontScale: '1.04',
     particlesOpacity: '0.4',
     particlesCount: '22',

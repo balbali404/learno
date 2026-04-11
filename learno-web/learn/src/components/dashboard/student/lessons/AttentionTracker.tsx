@@ -26,6 +26,7 @@ interface AttentionTrackerProps {
     alertsCount: number;
     distractedByPhoneCount: number;
   }) => void;
+  autoOpenPip?: boolean;
 }
 
 type AlertType = "away" | "tab" | "idle" | "motion" | "phone";
@@ -357,7 +358,7 @@ const calcEAR = (
   return vertical / (2 * horizontal);
 };
 
-export function AttentionTracker({ onClose, onSessionSummary }: AttentionTrackerProps) {
+export function AttentionTracker({ onClose, onSessionSummary, autoOpenPip = false }: AttentionTrackerProps) {
   const [phase, setPhase] = useState<"setup" | "active">("setup");
   const [cameraGranted, setCameraGranted] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -373,10 +374,12 @@ export function AttentionTracker({ onClose, onSessionSummary }: AttentionTracker
   const [focusedTime, setFocusedTime] = useState(0);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [videoReady, setVideoReady] = useState(false);
+  const [pipUnavailable, setPipUnavailable] = useState(false);
   const [activeDelegate, setActiveDelegate] = useState<ComputeDelegate | null>(null);
   const [analysisIntervalMs, setAnalysisIntervalMs] = useState(300);
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const pipRequestedRef = useRef(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const cameraGrantedRef = useRef(false);
@@ -651,6 +654,21 @@ export function AttentionTracker({ onClose, onSessionSummary }: AttentionTracker
         logModel("video.play() failed after loadedmetadata", error);
       }
       markReady();
+
+      if (
+        autoOpenPip &&
+        !pipRequestedRef.current &&
+        "pictureInPictureEnabled" in document &&
+        video.requestPictureInPicture
+      ) {
+        pipRequestedRef.current = true;
+        try {
+          await video.requestPictureInPicture();
+        } catch (error) {
+          setPipUnavailable(true);
+          logModel("requestPictureInPicture failed", error);
+        }
+      }
     };
 
     const onPlaying = () => {
@@ -1155,7 +1173,7 @@ export function AttentionTracker({ onClose, onSessionSummary }: AttentionTracker
               </div>
             ) : null}
 
-            <div className="flex gap-3">
+             <div className="flex gap-3">
               <button
                 onClick={handleClose}
                 className="flex-1 py-3 rounded-2xl border-2 border-slate-200 text-slate-600 font-black text-sm hover:bg-slate-50 transition-all"
@@ -1173,6 +1191,11 @@ export function AttentionTracker({ onClose, onSessionSummary }: AttentionTracker
                 {isModelLoading ? "Loading models..." : "Enable Camera"}
               </motion.button>
             </div>
+            {pipUnavailable ? (
+              <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-700">
+                Picture-in-Picture is not available in this browser. The tracker will stay in a floating window.
+              </div>
+            ) : null}
           </div>
         </div>
       </motion.div>

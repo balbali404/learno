@@ -58,15 +58,17 @@ export function Sidebar() {
   const currentStreak = Math.max(0, xp.currentStreak ?? 0);
   const currentLevel = Math.max(1, xp.currentLevel ?? 1);
   const currentXP = Math.max(0, xp.totalXP ?? 0);
-  const nextLevelXP = currentXP + Math.max(0, xp.xpToNextLevel ?? 120);
+  const xpToNext = Math.max(0, xp.xpToNextLevel ?? 120);
+  const levelStep = Math.max(1, Math.round((currentXP + xpToNext) / currentLevel));
+  const xpIntoLevel = Math.max(0, currentXP - levelStep * (currentLevel - 1));
 
   const xpProgress = useMemo(() => {
-    if (nextLevelXP <= 0) {
+    if (levelStep <= 0) {
       return 0;
     }
 
-    return Math.max(0, Math.min(100, Math.round((currentXP / nextLevelXP) * 100)));
-  }, [currentXP, nextLevelXP]);
+    return Math.max(0, Math.min(100, Math.round((xpIntoLevel / levelStep) * 100)));
+  }, [levelStep, xpIntoLevel]);
 
   const conditionLabel = conditionLabelMap[activeCondition] ?? "Default";
 
@@ -93,8 +95,7 @@ export function Sidebar() {
       className="fixed left-0 top-0 z-30 hidden h-screen shrink-0 flex-col transition-all duration-300 md:flex"
       style={{
         width: collapsed ? 70 : 240,
-        background:
-          "linear-gradient(180deg, rgba(var(--student-accent-rgb, 111 168 220), var(--student-accent-soft-opacity, 0.16)) 0%, rgba(var(--student-primary-rgb, 44 62 80), 0.08) 100%)",
+        background: "var(--color-surface)",
         borderRight: "var(--student-card-border-width, 1px) solid var(--color-border)",
         boxShadow: "var(--student-card-shadow)",
         transition:
@@ -108,7 +109,7 @@ export function Sidebar() {
         style={{
           background: "var(--color-surface)",
           border: "var(--student-card-border-width, 1px) solid var(--color-border)",
-          color: "var(--color-accent)",
+          color: "var(--color-primary)",
           transition:
             "transform var(--student-motion-duration, 320ms) var(--student-motion-curve, ease), background var(--student-motion-duration, 320ms) var(--student-motion-curve, ease)",
         }}
@@ -158,15 +159,17 @@ export function Sidebar() {
                 active ? "shadow-sm" : "hover:opacity-80"
               }`}
               style={{
-                background: active ? "var(--color-surface)" : "transparent",
-                color: active ? "var(--color-accent)" : "var(--color-text)",
+                background: active
+                  ? "rgba(var(--student-accent-rgb, 111 168 220), var(--student-accent-soft-opacity, 0.12))"
+                  : "transparent",
+                color: active ? "var(--color-primary)" : "var(--color-text)",
                 fontWeight: active ? 600 : 400,
                 borderRadius: "var(--student-card-radius, 16px)",
                 transition:
                   "background var(--student-motion-duration, 320ms) var(--student-motion-curve, ease), color var(--student-motion-duration, 320ms) var(--student-motion-curve, ease)",
               }}
             >
-              <Icon size={18} className="shrink-0" />
+              <Icon size={18} className="shrink-0" style={{ color: active ? "var(--color-primary)" : "var(--color-text-muted)" }} />
               {!collapsed ? <span className="text-sm">{label}</span> : null}
             </Link>
           );
@@ -241,7 +244,7 @@ export function Sidebar() {
                 </span>
               </div>
               <span className="text-xs" style={{ color: "var(--color-accent)" }}>
-                {currentXP} / {nextLevelXP} XP
+                {xpIntoLevel} / {levelStep} XP
               </span>
             </div>
 

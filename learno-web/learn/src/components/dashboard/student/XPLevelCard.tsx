@@ -9,8 +9,9 @@ export function XPLevelCard() {
   const level = Math.max(1, xp.currentLevel ?? 1);
   const currentXP = Math.max(0, xp.totalXP ?? 0);
   const xpToNextLevel = Math.max(0, xp.xpToNextLevel ?? 120);
-  const nextLevelXP = currentXP + xpToNextLevel;
-  const progress = nextLevelXP > 0 ? Math.round((currentXP / nextLevelXP) * 100) : 0;
+  const levelStep = Math.max(1, Math.round((currentXP + xpToNextLevel) / level));
+  const xpIntoLevel = Math.max(0, currentXP - levelStep * (level - 1));
+  const progress = levelStep > 0 ? Math.round((xpIntoLevel / levelStep) * 100) : 0;
 
   return (
     <section
@@ -54,7 +55,7 @@ export function XPLevelCard() {
             border: "var(--student-card-border-width, 1px) solid var(--color-border)",
           }}
         >
-          {currentXP} / {nextLevelXP} XP
+          {xpIntoLevel} / {levelStep} XP
         </span>
       </div>
 

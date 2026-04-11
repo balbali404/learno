@@ -1,5 +1,6 @@
 "use client";
 
+import { AchievementsCard } from "./AchievementsCard";
 import { DailyChallenge } from "./DailyChallenge";
 import { FocusModeCard } from "./FocusModeCard";
 import { HeroSection } from "./HeroSection";
@@ -18,9 +19,10 @@ export function DashboardMain() {
       <StatsSection />
       <XPLevelCard />
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
         <LessonSummaries />
         <DailyChallenge />
+        <AchievementsCard />
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">

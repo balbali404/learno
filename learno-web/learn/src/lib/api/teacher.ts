@@ -7,6 +7,7 @@ import type {
   TeacherSettings,
   TeacherStudentEnrollment,
   TimetableEntry,
+  LearnoSession,
 } from "@/lib/api/types";
 
 export interface CreateTeacherStudentInput {
@@ -42,6 +43,10 @@ export const teacherApi = {
 
   getTimetable() {
     return apiRequest<TimetableEntry[]>("/teacher/timetable");
+  },
+
+  getLessonHistory() {
+    return apiRequest<LearnoSession[]>("/learno/sessions");
   },
 
   getNotifications() {

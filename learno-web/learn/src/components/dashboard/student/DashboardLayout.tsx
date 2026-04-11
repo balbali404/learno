@@ -17,7 +17,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         className="student-themed relative flex min-h-screen overflow-hidden"
         style={{
           background:
-            "radial-gradient(circle at 10% 8%, rgba(var(--student-accent-rgb, 111 168 220), var(--student-accent-soft-opacity, 0.16)), transparent 44%), radial-gradient(circle at 92% 4%, rgba(var(--student-primary-rgb, 44 62 80), 0.13), transparent 36%), radial-gradient(circle at 50% 100%, rgba(var(--student-accent-rgb, 111 168 220), 0.05), transparent 40%), var(--color-bg)",
+            "radial-gradient(circle at 10% 8%, rgba(var(--student-accent-rgb, 111 168 220), var(--student-accent-soft-opacity, 0.14)), transparent 42%), radial-gradient(circle at 92% 4%, rgba(var(--student-primary-rgb, 44 62 80), 0.12), transparent 34%), radial-gradient(circle at 50% 100%, rgba(var(--student-accent-rgb, 111 168 220), 0.05), transparent 40%), var(--color-bg)",
           color: "var(--color-text)",
           fontFamily: "var(--student-font-family, Inter, sans-serif)",
           transition:

@@ -1,4 +1,6 @@
 import { Request, Response } from "express";
+import path from "path";
+import fs from "fs";
 import prisma from "../../config/prisma.js";
 import { io } from "../../core/socket.js";
 import { calculateAge } from "../../utils/calculateAge.js";
@@ -48,7 +50,13 @@ const calculateEngagementFromStudy = (
 ): number => {
   const safeExpected = Math.max(1, expectedMinutes);
   const safeActual = Math.max(1, actualMinutes);
-  return clamp(Math.round(100 - Math.abs(safeActual - safeExpected) * 8), 20, 100);
+  const ratio = safeActual / safeExpected;
+  const closeness = Math.exp(-Math.abs(Math.log(ratio)));
+  const base = 55 + closeness * 45;
+  const pacingBonus = ratio >= 0.9 && ratio <= 1.2 ? 6 : ratio >= 0.8 && ratio <= 1.4 ? 3 : 0;
+  const overrunPenalty = ratio > 2 ? Math.min(20, Math.round((ratio - 2) * 12)) : 0;
+  const underrunPenalty = ratio < 0.5 ? Math.min(25, Math.round((0.5 - ratio) * 35)) : 0;
+  return clamp(Math.round(base + pacingBonus - overrunPenalty - underrunPenalty), 15, 100);
 };
 
 const calculateConcentrationFromStudy = (
@@ -58,11 +66,12 @@ const calculateConcentrationFromStudy = (
 ): number => {
   const mastery = clamp(
     Math.round((Math.max(0, xpEarned) / Math.max(1, xpReward)) * 100),
-    40,
+    30,
     100,
   );
-
-  return clamp(Math.round(engagement * 0.65 + mastery * 0.35), 20, 100);
+  const blend = Math.round(engagement * 0.7 + mastery * 0.3);
+  const lowMasteryPenalty = mastery < 50 ? Math.round((50 - mastery) * 0.25) : 0;
+  return clamp(blend - lowMasteryPenalty, 20, 100);
 };
 
 const updateStudentAveragesFromSources = async (studentId: string) => {
@@ -534,6 +543,80 @@ export const getLessonDetail = async (req: Request, res: Response): Promise<void
   } catch (error) {
     console.error("getLessonDetail error:", error);
     res.status(500).json({ message: "Failed to fetch lesson detail" });
+  }
+};
+
+/**
+ * Serve lesson PDF for students
+ */
+export const getLessonPdf = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const lessonIdParam = req.params.lessonId;
+    const lessonId = Array.isArray(lessonIdParam) ? lessonIdParam[0] : lessonIdParam;
+
+    const lesson = await prisma.lesson.findFirst({
+      where: {
+        id: lessonId,
+        status: "APPROVED",
+        isPublished: true,
+      },
+      select: {
+        id: true,
+        pdfPath: true,
+      },
+    });
+
+    if (!lesson) {
+      res.status(404).json({ message: "Lesson not found" });
+      return;
+    }
+
+    if (!lesson.pdfPath) {
+      res.status(404).json({ message: "PDF not available for this lesson" });
+      return;
+    }
+
+    let pdfAbsPath = lesson.pdfPath;
+    if (!path.isAbsolute(pdfAbsPath)) {
+      pdfAbsPath = path.resolve(pdfAbsPath);
+    }
+
+    if (fs.existsSync(pdfAbsPath)) {
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `inline; filename="${path.basename(pdfAbsPath)}"`);
+      const stream = fs.createReadStream(pdfAbsPath);
+      stream.pipe(res);
+      return;
+    }
+
+    const fileName = path.basename(pdfAbsPath);
+    const fastApiUrl = process.env.FASTAPI_URL || "http://localhost:8000";
+    const candidates = [
+      `${fastApiUrl}/files/${encodeURIComponent(pdfAbsPath)}`,
+      `${fastApiUrl}/files/${encodeURIComponent(fileName)}`,
+    ];
+
+    for (const url of candidates) {
+      try {
+        const response = await fetch(url);
+        if (!response.ok) {
+          continue;
+        }
+
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader("Content-Disposition", `inline; filename="${fileName}"`);
+        const arrayBuffer = await response.arrayBuffer();
+        res.send(Buffer.from(arrayBuffer));
+        return;
+      } catch (err) {
+        console.warn("FastAPI PDF fetch failed:", err);
+      }
+    }
+
+    res.status(404).json({ message: "PDF file not found on disk" });
+  } catch (error) {
+    console.error("getLessonPdf error:", error);
+    res.status(500).json({ message: "Failed to serve PDF" });
   }
 };
 
@@ -1258,32 +1341,46 @@ export const getLessonEngagement = async (req: Request, res: Response): Promise<
 
     const since = new Date(Date.now() - windowDays * MS_PER_DAY);
 
-    const chapterProgress = await prisma.studentChapterProgress.findMany({
-      where: {
-        studentId,
-        completedAt: { not: null, gte: since },
-        status: "COMPLETED",
-      },
-      include: {
-        chapter: {
-          select: {
-            id: true,
-            lessonId: true,
-            title: true,
-            durationMin: true,
-            xpReward: true,
-            lesson: {
-              select: {
-                id: true,
-                title: true,
-                subject: { select: { name: true } },
+    const [chapterProgress, focusSessions] = await Promise.all([
+      prisma.studentChapterProgress.findMany({
+        where: {
+          studentId,
+          completedAt: { not: null, gte: since },
+          status: "COMPLETED",
+        },
+        include: {
+          chapter: {
+            select: {
+              id: true,
+              lessonId: true,
+              title: true,
+              durationMin: true,
+              xpReward: true,
+              lesson: {
+                select: {
+                  id: true,
+                  title: true,
+                  subject: { select: { name: true } },
+                },
               },
             },
           },
         },
-      },
-      orderBy: { completedAt: "asc" },
-    });
+        orderBy: { completedAt: "asc" },
+      }),
+      prisma.studentFocusSession.findMany({
+        where: {
+          studentId,
+          createdAt: { gte: since },
+        },
+        select: {
+          engagementScore: true,
+          concentrationScore: true,
+          durationSec: true,
+          createdAt: true,
+        },
+      }),
+    ]);
 
     if (chapterProgress.length === 0) {
       res.json({
@@ -1321,8 +1418,9 @@ export const getLessonEngagement = async (req: Request, res: Response): Promise<
 
     const dailyBuckets = new Map<string, DailyBucket>();
     const lessonBuckets = new Map<string, LessonBucket>();
-    const engagementAll: number[] = [];
-    const concentrationAll: number[] = [];
+    const engagementAll: Array<{ value: number; weight: number }> = [];
+    const concentrationAll: Array<{ value: number; weight: number }> = [];
+    let focusMinutes = 0;
 
     chapterProgress.forEach((row) => {
       const completedAt = row.completedAt ?? row.updatedAt;
@@ -1331,23 +1429,15 @@ export const getLessonEngagement = async (req: Request, res: Response): Promise<
       const expectedMinutes = Math.max(1, row.chapter.durationMin ?? 5);
       const actualMinutes = Math.max(1, row.timeSpentMin ?? 0);
 
-      const engagementScore = clamp(
-        Math.round(100 - Math.abs(actualMinutes - expectedMinutes) * 8),
-        20,
-        100,
+      const engagementScore = calculateEngagementFromStudy(expectedMinutes, actualMinutes);
+      const concentrationScore = calculateConcentrationFromStudy(
+        engagementScore,
+        row.xpEarned,
+        row.chapter.xpReward,
       );
 
-      const concentrationScore = clamp(
-        Math.round(
-          engagementScore * 0.65 +
-            clamp(Math.round((row.xpEarned / Math.max(1, row.chapter.xpReward)) * 100), 40, 100) * 0.35,
-        ),
-        20,
-        100,
-      );
-
-      engagementAll.push(engagementScore);
-      concentrationAll.push(concentrationScore);
+      engagementAll.push({ value: engagementScore, weight: 0.65 });
+      concentrationAll.push({ value: concentrationScore, weight: 0.65 });
 
       const daily = dailyBuckets.get(dateKey) ?? {
         date: dateKey,
@@ -1383,8 +1473,50 @@ export const getLessonEngagement = async (req: Request, res: Response): Promise<
       lessonBuckets.set(lessonId, lesson);
     });
 
+    focusSessions.forEach((session) => {
+      const engagementScore = clamp(Math.round(session.engagementScore ?? 0), 0, 100);
+      const concentrationScore = clamp(
+        Math.round(session.concentrationScore ?? engagementScore),
+        0,
+        100,
+      );
+      engagementAll.push({ value: engagementScore, weight: 1 });
+      concentrationAll.push({ value: concentrationScore, weight: 1 });
+      focusMinutes += Math.round(Math.max(0, session.durationSec ?? 0) / 60);
+    });
+
     const average = (arr: number[]) =>
       arr.length ? Math.round(arr.reduce((sum, value) => sum + value, 0) / arr.length) : 0;
+
+    const weightedAverage = (entries: Array<{ value: number; weight: number }>) => {
+      if (entries.length === 0) {
+        return 0;
+      }
+      const totals = entries.reduce(
+        (acc, entry) => {
+          acc.sum += entry.value * entry.weight;
+          acc.weight += entry.weight;
+          return acc;
+        },
+        { sum: 0, weight: 0 },
+      );
+      return totals.weight > 0 ? Math.round(totals.sum / totals.weight) : 0;
+    };
+
+    const weightedVariance = (entries: Array<{ value: number; weight: number }>, mean: number) => {
+      if (entries.length === 0) {
+        return 0;
+      }
+      const totals = entries.reduce(
+        (acc, entry) => {
+          acc.sum += entry.weight * Math.pow(entry.value - mean, 2);
+          acc.weight += entry.weight;
+          return acc;
+        },
+        { sum: 0, weight: 0 },
+      );
+      return totals.weight > 0 ? totals.sum / totals.weight : 0;
+    };
 
     const dailyTrend = Array.from(dailyBuckets.values())
       .map((bucket) => ({
@@ -1409,17 +1541,11 @@ export const getLessonEngagement = async (req: Request, res: Response): Promise<
       }))
       .sort((a, b) => b.engagement - a.engagement);
 
-    const engagementMean = average(engagementAll);
-    const concentrationMean = average(concentrationAll);
+    const engagementMean = weightedAverage(engagementAll);
+    const concentrationMean = weightedAverage(concentrationAll);
 
     const focusConsistency = clamp(
-      Math.round(
-        100 -
-          Math.sqrt(
-            engagementAll.reduce((sum, value) => sum + Math.pow(value - engagementMean, 2), 0) /
-              Math.max(1, engagementAll.length),
-          ),
-      ),
+      Math.round(100 - Math.sqrt(weightedVariance(engagementAll, engagementMean))),
       0,
       100,
     );
@@ -1430,7 +1556,9 @@ export const getLessonEngagement = async (req: Request, res: Response): Promise<
         averageConcentration: concentrationMean,
         focusConsistency,
         chaptersCompleted: chapterProgress.length,
-        studyMinutes: chapterProgress.reduce((sum, row) => sum + Math.max(1, row.timeSpentMin ?? 0), 0),
+        studyMinutes:
+          chapterProgress.reduce((sum, row) => sum + Math.max(1, row.timeSpentMin ?? 0), 0) +
+          focusMinutes,
       },
       dailyTrend,
       lessons,

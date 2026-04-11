@@ -1,6 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { ApiError, teacherApi } from '@/lib/api';
+import type { LearnoSession } from '@/lib/api/types';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, BarChart, Bar,
@@ -17,43 +19,74 @@ import {
 type ApprovalStatus = 'approved' | 'pending' | 'rejected';
 
 interface Session {
-  id: number; date: string; dayLabel: string; class: string;
-  duration: string; topic: string; avgAttention: number; avgEngagement: number;
-  studentsPresent: number; studentsTotal: number; alertsTriggered: number;
-  envScore: number; approvalStatus: ApprovalStatus;
-  dropMin: number | null; talkRatio: number; flaggedStudents: string[];
-  aiSummary: string; engagementCurve: { t: string; e: number; a: number }[];
+  id: string;
+  date: string;
+  dayLabel: string;
+  class: string;
+  duration: string;
+  topic: string;
+  avgAttention: number;
+  avgEngagement: number;
+  studentsPresent: number;
+  studentsTotal: number;
+  alertsTriggered: number;
+  envScore: number;
+  approvalStatus: ApprovalStatus;
+  dropMin: number | null;
+  talkRatio: number;
+  flaggedStudents: string[];
+  aiSummary: string;
+  engagementCurve: { t: string; e: number; a: number }[];
   topStudents: { name: string; score: number; avatar: string }[];
 }
 
-// ─── Data ──────────────────────────────────────────────────────────────────
+const formatDate = (value?: string | null) => {
+  if (!value) return '';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(parsed);
+};
 
-const sessions: Session[] = [
-  { id: 1, date: 'Mar 26, 2026', dayLabel: 'Yesterday', class: 'Math 4A', duration: '45 min', topic: 'Algebra Fundamentals – Linear Equations', avgAttention: 78, avgEngagement: 82, studentsPresent: 24, studentsTotal: 28, alertsTriggered: 3, envScore: 76, approvalStatus: 'pending', dropMin: 25, talkRatio: 70, flaggedStudents: ['Sofia Chen', 'Amina Diallo', 'Ethan Brooks'],
-    aiSummary: `Today's session on Algebra Fundamentals showed strong overall performance. Engagement peaked at 85% during the worked examples phase (minutes 10–15). A noticeable attention dip occurred around minute 25.\n\n3 students — Sofia Chen, Amina Diallo, and Ethan Brooks — showed consistently low focus scores and may benefit from additional support.\n\nOverall lesson quality: Good. Recommended next step: open the next session with an interactive warm-up.`,
-    engagementCurve: [{ t: '0m', e: 72, a: 68 }, { t: '10m', e: 85, a: 82 }, { t: '20m', e: 70, a: 65 }, { t: '25m', e: 62, a: 58 }, { t: '35m', e: 82, a: 79 }, { t: '45m', e: 84, a: 80 }],
-    topStudents: [{ name: 'Lena Martins', score: 92, avatar: 'LM' }, { name: 'Lucas Weber', score: 88, avatar: 'LW' }, { name: 'Omar Khalid', score: 85, avatar: 'OK' }] },
-  { id: 2, date: 'Mar 25, 2026', dayLabel: 'Mar 25', class: 'Math 3B', duration: '50 min', topic: 'Geometry – Area & Perimeter Review', avgAttention: 85, avgEngagement: 88, studentsPresent: 22, studentsTotal: 25, alertsTriggered: 1, envScore: 91, approvalStatus: 'approved', dropMin: null, talkRatio: 58, flaggedStudents: ['Marco Bianchi'],
-    aiSummary: `Outstanding session on Geometry. Students showed sustained high engagement throughout. The interactive group activity at minute 15 produced the session's engagement peak (92%). Teacher talk ratio was balanced at 58%.\n\nOnly 1 student — Marco Bianchi — showed below-average focus.\n\nRecommendation: Maintain this lesson format for future geometry topics.`,
-    engagementCurve: [{ t: '0m', e: 80, a: 75 }, { t: '10m', e: 87, a: 84 }, { t: '20m', e: 92, a: 89 }, { t: '30m', e: 85, a: 82 }, { t: '40m', e: 88, a: 85 }, { t: '50m', e: 86, a: 83 }],
-    topStudents: [{ name: 'Priya Nair', score: 95, avatar: 'PN' }, { name: 'Javier Ruiz', score: 91, avatar: 'JR' }, { name: 'Lena Martins', score: 89, avatar: 'LM' }] },
-  { id: 3, date: 'Mar 24, 2026', dayLabel: 'Mar 24', class: 'Math 5C', duration: '45 min', topic: 'Fractions – Division & Mixed Numbers', avgAttention: 71, avgEngagement: 74, studentsPresent: 26, studentsTotal: 27, alertsTriggered: 5, envScore: 62, approvalStatus: 'rejected', dropMin: 18, talkRatio: 77, flaggedStudents: ['Emma Torres', 'David Kim', 'Zara Ahmed', 'Noah Park'],
-    aiSummary: `Session on Fractions showed moderate performance. Engagement peaked early (minute 8) and declined from minute 18 onward. The high teacher talk ratio (77%) may have contributed to reduced student interactivity.\n\n4 students required attention.\n\nRecommendation: Break the lesson into shorter segments with more interactive checkpoints.`,
-    engagementCurve: [{ t: '0m', e: 68, a: 64 }, { t: '8m', e: 79, a: 75 }, { t: '18m', e: 65, a: 60 }, { t: '25m', e: 55, a: 52 }, { t: '35m', e: 61, a: 58 }, { t: '45m', e: 63, a: 60 }],
-    topStudents: [{ name: 'Omar Khalid', score: 88, avatar: 'OK' }, { name: 'Sofia Chen', score: 80, avatar: 'SC' }, { name: 'Lucas Weber', score: 78, avatar: 'LW' }] },
-  { id: 4, date: 'Mar 22, 2026', dayLabel: 'Mar 22', class: 'Math 2A', duration: '40 min', topic: 'Number Patterns & Basic Sequences', avgAttention: 88, avgEngagement: 90, studentsPresent: 20, studentsTotal: 20, alertsTriggered: 0, envScore: 95, approvalStatus: 'approved', dropMin: null, talkRatio: 52, flaggedStudents: [],
-    aiSummary: `Excellent session with 100% attendance and zero alerts triggered. All students maintained high focus throughout. The balance of teacher-led instruction and student activities was optimal (52% teacher talk).\n\nNo students required additional attention.\n\nRecommendation: This session is a strong model for future lesson planning.`,
-    engagementCurve: [{ t: '0m', e: 82, a: 80 }, { t: '10m', e: 87, a: 85 }, { t: '20m', e: 94, a: 92 }, { t: '30m', e: 90, a: 88 }, { t: '40m', e: 92, a: 90 }],
-    topStudents: [{ name: 'Amina Diallo', score: 97, avatar: 'AD' }, { name: 'Ethan Brooks', score: 94, avatar: 'EB' }, { name: 'Priya Nair', score: 92, avatar: 'PN' }] },
-  { id: 5, date: 'Mar 21, 2026', dayLabel: 'Mar 21', class: 'Math 4A', duration: '45 min', topic: 'Introduction to Variables', avgAttention: 74, avgEngagement: 77, studentsPresent: 23, studentsTotal: 28, alertsTriggered: 2, envScore: 70, approvalStatus: 'approved', dropMin: 30, talkRatio: 65, flaggedStudents: ['Ethan Brooks', 'Amina Diallo'],
-    aiSummary: `Session on Introduction to Variables showed solid mid-range performance. The class connected well with visual examples in the first half, peaking at minute 12. A gradual attention decline from minute 30 suggested cognitive fatigue.\n\n2 students needed attention.\n\nRecommendation: Pre-empt the 30-minute fatigue point with a 2-minute energizer.`,
-    engagementCurve: [{ t: '0m', e: 70, a: 67 }, { t: '12m', e: 82, a: 79 }, { t: '20m', e: 78, a: 74 }, { t: '30m', e: 65, a: 62 }, { t: '40m', e: 60, a: 58 }, { t: '45m', e: 63, a: 61 }],
-    topStudents: [{ name: 'Lena Martins', score: 90, avatar: 'LM' }, { name: 'Omar Khalid', score: 84, avatar: 'OK' }, { name: 'Javier Ruiz', score: 76, avatar: 'JR' }] },
-];
+const formatDayLabel = (value?: string | null) => {
+  if (!value) return '';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+  }).format(parsed);
+};
 
-const trendData = sessions.slice().reverse().map(s => ({
-  label: s.date.slice(4, 10), engagement: s.avgEngagement, attention: s.avgAttention,
-}));
+const minutesLabel = (minutes?: number | null) => {
+  if (!minutes || minutes <= 0) return '0 min';
+  return `${minutes} min`;
+};
+
+const deriveApprovalStatus = (status: string): ApprovalStatus => {
+  if (status === 'APPROVED') return 'approved';
+  if (status === 'REJECTED') return 'rejected';
+  return 'pending';
+};
+
+const makeEngagementCurve = (engagement?: number | null) => {
+  const base = Math.max(0, Math.min(100, Math.round(engagement ?? 0)));
+  const curve = [
+    { t: '0m', e: Math.max(40, base - 8), a: Math.max(35, base - 12) },
+    { t: '10m', e: Math.max(45, base + 2), a: Math.max(40, base - 4) },
+    { t: '20m', e: Math.max(42, base - 6), a: Math.max(38, base - 8) },
+    { t: '30m', e: Math.max(45, base - 2), a: Math.max(40, base - 5) },
+    { t: '40m', e: Math.max(45, base + 1), a: Math.max(42, base - 3) },
+  ];
+  return curve.map((point) => ({
+    ...point,
+    e: Math.min(100, point.e),
+    a: Math.min(100, point.a),
+  }));
+};
 
 // ─── Approval Badge ────────────────────────────────────────────────────────
 
@@ -283,7 +316,13 @@ function SessionCard({ session }: { session: Session }) {
 
 // ─── Trend Panel ───────────────────────────────────────────────────────────
 
-function TrendPanel() {
+function TrendPanel({ data }: { data: Session[] }) {
+  const trendData = data.slice().reverse().map((s) => ({
+    label: s.dayLabel || s.date,
+    engagement: s.avgEngagement,
+    attention: s.avgAttention,
+  }));
+
   return (
     <div className="bg-white rounded-xl border border-slate-100 p-5">
       <div className="flex items-start justify-between mb-4">
@@ -313,19 +352,83 @@ function TrendPanel() {
 // ─── Main Page ─────────────────────────────────────────────────────────────
 
 export function LessonHistoryContent() {
-  const [search, setSearch]             = useState('');
-  const [filterClass, setFilterClass]   = useState('All');
+  const [search, setSearch] = useState('');
+  const [filterClass, setFilterClass] = useState('All');
   const [filterStatus, setFilterStatus] = useState<'All' | ApprovalStatus>('All');
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const classList     = ['All', ...Array.from(new Set(sessions.map(s => s.class)))];
-  const pendingCount  = sessions.filter(s => s.approvalStatus === 'pending').length;
-  const avgAttention  = Math.round(sessions.reduce((a, s) => a + s.avgAttention,  0) / sessions.length);
-  const avgEngagement = Math.round(sessions.reduce((a, s) => a + s.avgEngagement, 0) / sessions.length);
-  const approvedCount = sessions.filter(s => s.approvalStatus === 'approved').length;
+  const loadSessions = async () => {
+    setIsLoading(true);
+    setError(null);
 
-  const filtered = sessions.filter(s => {
-    const matchSearch = s.topic.toLowerCase().includes(search.toLowerCase()) || s.class.toLowerCase().includes(search.toLowerCase());
-    const matchClass  = filterClass  === 'All' || s.class          === filterClass;
+    try {
+      const response = await teacherApi.getLessonHistory();
+      const mapped = response.map((session) => {
+        const attention = Math.max(0, Math.min(100, Math.round(session.studentRatio ?? 0)));
+        const engagement = Math.max(0, Math.min(100, Math.round(session.engagementScore ?? 0)));
+        const startLabel = session.actualStart ?? session.createdAt ?? null;
+        const dateLabel = formatDate(startLabel);
+        const dayLabel = formatDayLabel(startLabel);
+
+        return {
+          id: session.id,
+          date: dateLabel || dayLabel || '—',
+          dayLabel: dayLabel || dateLabel || '—',
+          class: session.class?.name ?? 'General',
+          duration: minutesLabel(session.durationMinutes),
+          topic: session.subject?.name ?? 'Session Summary',
+          avgAttention: attention,
+          avgEngagement: engagement,
+          studentsPresent: 0,
+          studentsTotal: 0,
+          alertsTriggered: session._count?.alerts ?? 0,
+          envScore: Math.max(0, Math.min(100, Math.round((attention + engagement) / 2))),
+          approvalStatus: session.status === 'COMPLETED' ? 'approved' : 'pending',
+          dropMin: null,
+          talkRatio: Math.max(0, Math.min(100, Math.round(session.teacherRatio ?? 0))),
+          flaggedStudents: [],
+          aiSummary:
+            session.engagementBand
+              ? `Engagement band: ${session.engagementBand}. Focus on follow-up activities for next session.`
+              : 'Session summary will appear after analysis completes.',
+          engagementCurve: makeEngagementCurve(session.engagementScore),
+          topStudents: [],
+        };
+      });
+
+      setSessions(mapped);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError('Failed to load lesson history.');
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadSessions();
+  }, []);
+
+  const classList = ['All', ...Array.from(new Set(sessions.map((s) => s.class)))];
+  const pendingCount = sessions.filter((s) => s.approvalStatus === 'pending').length;
+  const avgAttention = sessions.length
+    ? Math.round(sessions.reduce((a, s) => a + s.avgAttention, 0) / sessions.length)
+    : 0;
+  const avgEngagement = sessions.length
+    ? Math.round(sessions.reduce((a, s) => a + s.avgEngagement, 0) / sessions.length)
+    : 0;
+  const approvedCount = sessions.filter((s) => s.approvalStatus === 'approved').length;
+
+  const filtered = sessions.filter((s) => {
+    const matchSearch =
+      s.topic.toLowerCase().includes(search.toLowerCase()) ||
+      s.class.toLowerCase().includes(search.toLowerCase());
+    const matchClass = filterClass === 'All' || s.class === filterClass;
     const matchStatus = filterStatus === 'All' || s.approvalStatus === filterStatus;
     return matchSearch && matchClass && matchStatus;
   });
@@ -365,7 +468,7 @@ export function LessonHistoryContent() {
         ))}
       </div>
 
-      <TrendPanel />
+      <TrendPanel data={sessions} />
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-48 max-w-sm">
@@ -391,7 +494,15 @@ export function LessonHistoryContent() {
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {isLoading ? (
+        <div className="bg-white rounded-xl border border-slate-100 p-12 text-center text-sm text-slate-500">
+          Loading lesson history...
+        </div>
+      ) : error ? (
+        <div className="bg-white rounded-xl border border-rose-200 p-12 text-center text-sm text-rose-600">
+          {error}
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="bg-white rounded-xl border border-slate-100 p-12 text-center">
           <Eye size={28} className="text-slate-200 mx-auto mb-3" />
           <p className="text-slate-500 font-medium">No sessions match your filters</p>
@@ -399,7 +510,9 @@ export function LessonHistoryContent() {
         </div>
       ) : (
         <div className="space-y-3">
-          {filtered.map(session => <SessionCard key={session.id} session={session} />)}
+          {filtered.map((session) => (
+            <SessionCard key={session.id} session={session} />
+          ))}
         </div>
       )}
 
