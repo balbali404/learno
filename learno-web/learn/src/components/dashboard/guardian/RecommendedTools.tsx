@@ -7,6 +7,7 @@ import {
   BrainCircuit,
   CircleCheckBig,
   Compass,
+  ExternalLink,
   Hand,
   MessageCircleHeart,
 } from 'lucide-react';
@@ -38,7 +39,7 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
       'Improves attention and engagement for children with ADHD and learning difficulties.',
     imageSrc: interactiveLearningImage,
     imageAlt: 'Interactive robotics and digital learning tools for children',
-    href: '#',
+    href: 'https://www.understood.org/en/articles/what-is-hands-on-learning',
     icon: BrainCircuit,
   },
   {
@@ -49,7 +50,7 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
     purpose: 'Builds self-confidence and reduces frustration through small wins.',
     imageSrc: buildConfidenceImage,
     imageAlt: 'Confidence-building educational robotics activities',
-    href: '#',
+    href: 'https://www.childmind.org/article/how-to-build-confidence-in-kids/',
     icon: CircleCheckBig,
   },
   {
@@ -60,7 +61,7 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
     purpose: 'Helps children who learn better through movement and touch.',
     imageSrc: handsOnExplorationImage,
     imageAlt: 'Hands-on exploration with robotics and sensory learning kits',
-    href: '#',
+    href: 'https://www.naeyc.org/resources/topics/play',
     icon: Hand,
   },
   {
@@ -71,7 +72,7 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
     purpose: 'Strengthens cognitive and structured problem-solving skills.',
     imageSrc: problemSolvingImage,
     imageAlt: 'Problem-solving activity using educational robots',
-    href: '#',
+    href: 'https://www.edutopia.org/article/teaching-problem-solving-skills',
     icon: Compass,
   },
   {
@@ -83,7 +84,7 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
       'Supports social skill development, especially for children with autism.',
     imageSrc: socialInteractionImage,
     imageAlt: 'Collaborative social interaction learning session for children',
-    href: '#',
+    href: 'https://www.autismspeaks.org/social-skills-and-autism',
     icon: MessageCircleHeart,
   },
   {
@@ -94,7 +95,7 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
     purpose: 'Provides routine and structure for better learning outcomes.',
     imageSrc: structuredSupportImage,
     imageAlt: 'Structured support plan using guided learning tools',
-    href: '#',
+    href: 'https://www.readingrockets.org/article/structured-literacy-instruction-students-dyslexia',
     icon: Blocks,
   },
 ];
@@ -159,9 +160,13 @@ export function RecommendedTools() {
                   <span className="text-xs text-gray-500">Partner tool recommendation</span>
                   <Link
                     href={tool.href}
-                    className="inline-flex items-center rounded-lg border border-[#BFDBFE] bg-[#EBF4FF] px-3 py-1.5 text-sm font-semibold text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE]"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Opens trusted educational resource"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#BFDBFE] bg-[#EBF4FF] px-3 py-1.5 text-sm font-semibold text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE]"
                   >
                     Learn More
+                    <ExternalLink size={14} />
                   </Link>
                 </div>
               </div>
