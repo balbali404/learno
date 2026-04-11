@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Bell,
+  BookOpen,
   Home,
   LogOut,
   MessageSquare,
@@ -31,6 +32,7 @@ const baseNavItems: GuardianNavItem[] = [
   { path: '/guardian', icon: Home, label: 'Dashboard', exact: true },
   { path: '/guardian/children', icon: Users, label: 'My Children' },
   { path: '/guardian/progress', icon: TrendingUp, label: 'Progress' },
+  { path: '/guardian/recommended-tools', icon: BookOpen, label: 'Recommended Tools' },
   { path: '/guardian/messages', icon: MessageSquare, label: 'Messages' },
   { path: '/guardian/notifications', icon: Bell, label: 'Notifications' },
   { path: '/guardian/settings', icon: Settings, label: 'Settings' },
