@@ -21,9 +21,9 @@ const AlertTypeEnum = z.enum([
   "low_engagement",
   "session_started",
   "session_ended",
-  "session_missed",
   "processing_complete",
   "recording_received",
+  "session_missed",
 ]);
 
 export const AlertDataSchema = z.object({

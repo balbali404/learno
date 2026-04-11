@@ -1,26 +1,36 @@
-import express from "express";
-import {
-  getAlerts,
-  getAnalytics,
-  getDashboard,
-  getReports,
-  resolveAlert,
-  getStudents,
-  getStudentDetail,
-  getTeachers,
-  getTeacherDetail,
-  getSessionHistory,
-  getSessionDetail,
-  startSessionAsAdmin,
-  stopSessionAsAdmin,
-  analyzeSessionAsAdmin,
-} from "./admin.controller.js";
+import express, { type RequestHandler } from "express";
+import * as adminController from "./admin.controller.js";
 import { authenticate } from "../../core/middleware/auth.middleware.js";
 import { checkRole } from "../../core/middleware/rbac.js";
 import { validate } from "../../core/middleware/validateRequest.js";
 import { AdminStartSessionSchema, AdminStopSessionSchema } from "./admin.validators.js";
 
 const route = express.Router();
+
+const handlers = adminController as Record<string, RequestHandler | undefined>;
+
+const missingHandler = (name: string): RequestHandler => (_req, res) => {
+  res.status(501).json({ message: `${name} endpoint is not available yet.` });
+};
+
+const pickHandler = (name: string): RequestHandler => handlers[name] ?? missingHandler(name);
+
+const getDashboard = pickHandler("getDashboard");
+const getStudents = pickHandler("getStudents");
+const getStudentDetail = pickHandler("getStudentDetail");
+const getTeachers = pickHandler("getTeachers");
+const getTeacherDetail = pickHandler("getTeacherDetail");
+const getAnalytics = pickHandler("getAnalytics");
+const getAlerts = pickHandler("getAlerts");
+const resolveAlert = pickHandler("resolveAlert");
+const getReports = pickHandler("getReports");
+const getSessionHistory = pickHandler("getSessionHistory");
+const getSessionDetail = pickHandler("getSessionDetail");
+const startSessionAsAdmin = pickHandler("startSessionAsAdmin");
+const stopSessionAsAdmin = pickHandler("stopSessionAsAdmin");
+
+const analyzeSessionAsAdmin: RequestHandler =
+  handlers.analyzeSessionAsAdmin ?? missingHandler("analyzeSessionAsAdmin");
 
 route.use(authenticate, checkRole("SCHOOL_ADMIN", "SUPER_ADMIN"));
 

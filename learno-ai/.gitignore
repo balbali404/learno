@@ -1,5 +1,9 @@
 /recording/
 recording/
+/recordings/
+__pycache__/
+*.pyc
+*.pyo
 *.mp4
 *.zip
 *.tar

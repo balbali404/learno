@@ -28,7 +28,6 @@ const ALERT_TYPE_MAP: Record<string, string> = {
   low_engagement: "LOW_ENGAGEMENT",
   session_started: "SESSION_STARTED",
   session_ended: "SESSION_ENDED",
-  session_missed: "SESSION_MISSED",
   processing_complete: "PROCESSING_COMPLETE",
   recording_received: "RECORDING_RECEIVED",
 };
@@ -942,15 +941,40 @@ export const serveLessonPdf = async (req: Request, res: Response): Promise<void>
       pdfAbsPath = path.resolve(pdfAbsPath);
     }
 
-    if (!fs.existsSync(pdfAbsPath)) {
-      res.status(404).json({ message: "PDF file not found on disk" });
+    if (fs.existsSync(pdfAbsPath)) {
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `inline; filename="${path.basename(pdfAbsPath)}"`);
+      const stream = fs.createReadStream(pdfAbsPath);
+      stream.pipe(res);
       return;
     }
 
-    res.setHeader("Content-Type", "application/pdf");
-    res.setHeader("Content-Disposition", `inline; filename="${path.basename(pdfAbsPath)}"`);
-    const stream = fs.createReadStream(pdfAbsPath);
-    stream.pipe(res);
+    // Fallback: pdfPath might belong to FastAPI server storage
+    const fileName = path.basename(pdfAbsPath);
+    const fastApiUrl = process.env.FASTAPI_URL || "http://localhost:8000";
+    const candidates = [
+      `${fastApiUrl}/files/${encodeURIComponent(pdfAbsPath)}`,
+      `${fastApiUrl}/files/${encodeURIComponent(fileName)}`,
+    ];
+
+    for (const url of candidates) {
+      try {
+        const response = await fetch(url);
+        if (!response.ok) {
+          continue;
+        }
+
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader("Content-Disposition", `inline; filename="${fileName}"`);
+        const arrayBuffer = await response.arrayBuffer();
+        res.send(Buffer.from(arrayBuffer));
+        return;
+      } catch (err) {
+        console.warn("FastAPI PDF fetch failed:", err);
+      }
+    }
+
+    res.status(404).json({ message: "PDF file not found on disk" });
   } catch (error) {
     console.error("serveLessonPdf error:", error);
     res.status(500).json({ message: "Failed to serve PDF" });
