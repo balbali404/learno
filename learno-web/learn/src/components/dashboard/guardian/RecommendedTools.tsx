@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import Image, { type StaticImageData } from 'next/image';
 import {
   Blocks,
@@ -23,6 +22,7 @@ interface RecommendedTool {
   title: string;
   description: string;
   purpose: string;
+  source: string;
   imageSrc: StaticImageData;
   imageAlt: string;
   href: string;
@@ -37,6 +37,7 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
       'Engaging tools that transform learning into interactive experiences, helping children stay focused and actively involved.',
     purpose:
       'Improves attention and engagement for children with ADHD and learning difficulties.',
+    source: 'Understood.org',
     imageSrc: interactiveLearningImage,
     imageAlt: 'Interactive robotics and digital learning tools for children',
     href: 'https://www.understood.org/en/articles/what-is-hands-on-learning',
@@ -48,6 +49,7 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
     description:
       'Simple and achievable challenges that encourage children to progress step by step.',
     purpose: 'Builds self-confidence and reduces frustration through small wins.',
+    source: 'Child Mind Institute',
     imageSrc: buildConfidenceImage,
     imageAlt: 'Confidence-building educational robotics activities',
     href: 'https://www.childmind.org/article/how-to-build-confidence-in-kids/',
@@ -59,6 +61,7 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
     description:
       'Learning through physical interaction, experimentation, and discovery.',
     purpose: 'Helps children who learn better through movement and touch.',
+    source: 'NAEYC',
     imageSrc: handsOnExplorationImage,
     imageAlt: 'Hands-on exploration with robotics and sensory learning kits',
     href: 'https://www.naeyc.org/resources/topics/play',
@@ -70,6 +73,7 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
     description:
       'Activities that develop logical thinking and step-by-step reasoning.',
     purpose: 'Strengthens cognitive and structured problem-solving skills.',
+    source: 'Edutopia',
     imageSrc: problemSolvingImage,
     imageAlt: 'Problem-solving activity using educational robots',
     href: 'https://www.edutopia.org/article/teaching-problem-solving-skills',
@@ -82,6 +86,7 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
       'Encourages communication and interaction in a safe environment.',
     purpose:
       'Supports social skill development, especially for children with autism.',
+    source: 'Autism Speaks',
     imageSrc: socialInteractionImage,
     imageAlt: 'Collaborative social interaction learning session for children',
     href: 'https://www.autismspeaks.org/social-skills-and-autism',
@@ -93,6 +98,7 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
     description:
       'Guided activities with clear steps adapted to each child&apos;s pace.',
     purpose: 'Provides routine and structure for better learning outcomes.',
+    source: 'Reading Rockets',
     imageSrc: structuredSupportImage,
     imageAlt: 'Structured support plan using guided learning tools',
     href: 'https://www.readingrockets.org/article/structured-literacy-instruction-students-dyslexia',
@@ -157,8 +163,10 @@ export function RecommendedTools() {
                 </div>
 
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs text-gray-500">Partner tool recommendation</span>
-                  <Link
+                  <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600">
+                    Trusted source: {tool.source}
+                  </span>
+                  <a
                     href={tool.href}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -166,8 +174,9 @@ export function RecommendedTools() {
                     className="inline-flex items-center gap-1.5 rounded-lg border border-[#BFDBFE] bg-[#EBF4FF] px-3 py-1.5 text-sm font-semibold text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE]"
                   >
                     Learn More
+                    <span aria-hidden="true">↗</span>
                     <ExternalLink size={14} />
-                  </Link>
+                  </a>
                 </div>
               </div>
             </article>
