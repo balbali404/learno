@@ -8,6 +8,8 @@ const IDS = {
   class4A: "seed-class-4a",
   class2B: "seed-class-2b",
   class3C: "seed-class-3c",
+  timetableTodayLive: "seed-timetable-today-live",
+  timetableTodayLiveHistory: "seed-timetable-today-live-history",
   timetableMathMon: "seed-timetable-math-mon",
   timetableMathWed: "seed-timetable-math-wed",
   timetableMathFri: "seed-timetable-math-fri",
@@ -417,6 +419,38 @@ const getXPToNextLevel = (totalXP: number): number => {
   return Math.max(0, nextThreshold - totalXP);
 };
 
+const DAY_ORDER = [
+  "SUNDAY",
+  "MONDAY",
+  "TUESDAY",
+  "WEDNESDAY",
+  "THURSDAY",
+  "FRIDAY",
+  "SATURDAY",
+] as const;
+
+type DayCode = (typeof DAY_ORDER)[number];
+
+const getUtcDayCode = (value: Date): DayCode => {
+  return DAY_ORDER[value.getUTCDay()];
+};
+
+const createUtcTimeFromMinutes = (totalMinutes: number): Date => {
+  const normalizedMinutes = ((totalMinutes % 1440) + 1440) % 1440;
+  const hours = Math.floor(normalizedMinutes / 60);
+  const minutes = normalizedMinutes % 60;
+  return new Date(Date.UTC(1970, 0, 1, hours, minutes, 0));
+};
+
+const getTodayLiveWindow = (value: Date = new Date()) => {
+  const currentMinutes = value.getUTCHours() * 60 + value.getUTCMinutes();
+  return {
+    day: getUtcDayCode(value),
+    startTime: createUtcTimeFromMinutes(currentMinutes - 5),
+    endTime: createUtcTimeFromMinutes(currentMinutes + 55),
+  };
+};
+
 async function main() {
   const { default: prisma } = await import("../src/config/prisma.js");
   console.log("Seeding database with dashboard-focused sample data...");
@@ -697,6 +731,50 @@ async function main() {
       day: "THURSDAY",
       startTime: new Date("1970-01-01T11:00:00"),
       endTime: new Date("1970-01-01T12:00:00"),
+    },
+  });
+
+  const todayLiveWindow = getTodayLiveWindow();
+
+  await prisma.timetable.upsert({
+    where: { id: IDS.timetableTodayLive },
+    update: {
+      teacherId: teacher1.id,
+      classId: class4A.id,
+      subjectId: mathSubject.id,
+      day: todayLiveWindow.day,
+      startTime: todayLiveWindow.startTime,
+      endTime: todayLiveWindow.endTime,
+    },
+    create: {
+      id: IDS.timetableTodayLive,
+      teacherId: teacher1.id,
+      classId: class4A.id,
+      subjectId: mathSubject.id,
+      day: todayLiveWindow.day,
+      startTime: todayLiveWindow.startTime,
+      endTime: todayLiveWindow.endTime,
+    },
+  });
+
+  await prisma.timetable.upsert({
+    where: { id: IDS.timetableTodayLiveHistory },
+    update: {
+      teacherId: teacher2.id,
+      classId: class2B.id,
+      subjectId: historySubject.id,
+      day: todayLiveWindow.day,
+      startTime: todayLiveWindow.startTime,
+      endTime: todayLiveWindow.endTime,
+    },
+    create: {
+      id: IDS.timetableTodayLiveHistory,
+      teacherId: teacher2.id,
+      classId: class2B.id,
+      subjectId: historySubject.id,
+      day: todayLiveWindow.day,
+      startTime: todayLiveWindow.startTime,
+      endTime: todayLiveWindow.endTime,
     },
   });
 

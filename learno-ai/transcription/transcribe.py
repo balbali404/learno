@@ -25,6 +25,7 @@ else:
 
 # Cached Whisper models
 _whisper_models: Dict[str, WhisperModel] = {}
+_whisper_device_labels: Dict[str, str] = {}
 _default_model_size = "large-v3-turbo"
 
 
@@ -41,7 +42,7 @@ def get_whisper_model(model_size: str = "large-v3-turbo") -> WhisperModel:
     - "small" - Fast but less accurate
     - "base" - Very fast, least accurate
     """
-    global _whisper_models
+    global _whisper_models, _whisper_device_labels
     if model_size not in _whisper_models:
         if _CUDA_AVAILABLE:
             # ── GPU path ─────────────────────────────────
@@ -83,19 +84,46 @@ def preload_whisper_model(model_size: str = "large-v3-turbo"):
     """Preload Whisper model at startup."""
     global _default_model_size
     _default_model_size = model_size
-    device_label = "GPU (CUDA)" if _CUDA_AVAILABLE else "CPU"
+    expected_device_label = "GPU (CUDA)" if _CUDA_AVAILABLE else "CPU"
     print("=" * 50)
-    print(f"🚀 PRELOADING FASTER-WHISPER ({model_size}) on {device_label}...")
+    print(f"🚀 PRELOADING FASTER-WHISPER ({model_size}) on {expected_device_label}...")
     print("=" * 50)
     get_whisper_model(model_size)
     print("=" * 50)
-    print(f"✅ WHISPER MODEL READY ({device_label})")
+    print(f"✅ WHISPER MODEL READY ({expected_device_label})")
     print("=" * 50)
 
 
 def is_whisper_loaded(model_size: str = "large-v3-turbo") -> bool:
     """Check if Whisper model is already loaded."""
     return model_size in _whisper_models
+
+
+def get_whisper_device_label(model_size: str = "large-v3-turbo") -> str:
+    """Get the runtime device label for a loaded Whisper model."""
+    model = _whisper_models.get(model_size)
+    if model is not None:
+        device = str(getattr(model.model, "device", "")).lower()
+        if device == "cuda":
+            return "GPU (CUDA)"
+        if device == "cpu":
+            return "CPU"
+    return "GPU (CUDA)" if _CUDA_AVAILABLE else "CPU"
+
+
+def _preload_whisper_model_legacy(model_size: str = "large-v3-turbo"):
+    """Preload Whisper model at startup using the actual runtime device label."""
+    global _default_model_size
+    _default_model_size = model_size
+    expected_device_label = "GPU (CUDA)" if _CUDA_AVAILABLE else "CPU"
+    print("=" * 50)
+    print(f"PRELOADING FASTER-WHISPER ({model_size}) on {expected_device_label}...")
+    print("=" * 50)
+    get_whisper_model(model_size)
+    actual_device_label = get_whisper_device_label(model_size)
+    print("=" * 50)
+    print(f"WHISPER MODEL READY ({actual_device_label})")
+    print("=" * 50)
 
 
 # ─────────────────────────────────────────────────────
@@ -326,6 +354,7 @@ def transcribe_teacher_audio(
     language: str = None,
     dialect: str = None,  # "tn" for Tunisian, "ma" for Moroccan, "dz" for Algerian
     out_json_path: str = None,
+    out_words_json_path: str = None,
 ) -> dict:
     """
     Transcribe teacher-only audio with Faster-Whisper (large-v3-turbo on GPU).
@@ -337,6 +366,7 @@ def transcribe_teacher_audio(
     language         : str   - ISO code or None for auto-detect
     dialect          : str   - Optional dialect hint: 'tn' (Tunisian), 'ma' (Moroccan), 'dz' (Algerian)
     out_json_path    : str   - optional path to save raw Whisper JSON
+    out_words_json_path : str - optional path to save extracted word-level JSON
 
     Returns
     -------
@@ -424,6 +454,18 @@ def transcribe_teacher_audio(
     
     transcript_text = " ".join(full_text_parts)
     detected_lang = info.language
+
+    words_extract = []
+    for seg in segments:
+        seg_id = seg.get("id")
+        for w in seg.get("words", []):
+            words_extract.append({
+                "segmentId": seg_id,
+                "word": w.get("word", "").strip(),
+                "start": w.get("start"),
+                "end": w.get("end"),
+                "probability": w.get("probability"),
+            })
     
     print(f"✅ Transcription complete!")
     print(f"   Language: {detected_lang} (probability: {info.language_probability:.2f})")
@@ -431,11 +473,16 @@ def transcribe_teacher_audio(
     print(f"   Segments: {len(segments)}")
     print(f"   Characters: {len(transcript_text)}")
     print(f"   Words: {len(transcript_text.split())}")
+    print(f"   Whisper word timestamps: {len(words_extract)}")
 
     # Build result dict (compatible with old format)
     result = {
         "text": transcript_text,
         "segments": segments,
+        "word_extract": {
+            "totalWords": len(words_extract),
+            "words": words_extract,
+        },
         "language": detected_lang,
         "language_probability": info.language_probability,
         "duration": info.duration,
@@ -466,6 +513,7 @@ def transcribe_teacher_audio(
         "language_probability": info.language_probability,
         "dialect": dialect,
         "word_count": word_count,
+        "word_timestamps_count": len(words_extract),
         "duration_seconds": info.duration,
         "confusion_keywords": confusion,
         "question_density": question_density,
@@ -476,5 +524,17 @@ def transcribe_teacher_audio(
         with open(out_json_path, "w", encoding="utf-8") as fh:
             json.dump(result, fh, indent=2, ensure_ascii=False)
         print(f"   Raw transcript JSON -> {out_json_path}")
+
+    if out_words_json_path:
+        words_payload = {
+            "language": detected_lang,
+            "language_probability": info.language_probability,
+            "duration": info.duration,
+            "totalWords": len(words_extract),
+            "words": words_extract,
+        }
+        with open(out_words_json_path, "w", encoding="utf-8") as fh:
+            json.dump(words_payload, fh, indent=2, ensure_ascii=False)
+        print(f"   Whisper words JSON -> {out_words_json_path}")
 
     return result

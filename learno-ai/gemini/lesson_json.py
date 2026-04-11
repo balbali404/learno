@@ -4,10 +4,11 @@ import os
 import re
 import json
 import uuid
+import time
 from datetime import datetime
 from typing import Optional, Dict, Any, List
 
-from .config import GEMINI_URL
+from .config import GEMINI_JSON_MAX_RETRIES, GEMINI_REQUEST_TIMEOUT_SEC, GEMINI_MODELS_TO_TRY
 from .prompts import build_lesson_json_prompt
 from .lesson_pdf import call_gemini_api
 
@@ -219,6 +220,8 @@ def generate_lesson_json(
     -------
     dict - Structured lesson data matching the Prisma Lesson/Chapter models
     """
+    total_started_at = time.time()
+
     # Build the prompt
     system_prompt, user_prompt, session_name, detected_lang = build_lesson_json_prompt(
         whisper_result, audio_file, grade_level, age
@@ -226,44 +229,81 @@ def generate_lesson_json(
     
     print(f"Calling Gemini API to generate lesson JSON (grade {grade_level})...")
     
-    # Retry up to 3 times if Gemini doesn't return valid JSON
-    max_retries = 3
+    # Retry configurable number of times if Gemini doesn't return valid JSON
+    max_retries = max(1, GEMINI_JSON_MAX_RETRIES)
     last_error = None
     lesson_data = None
-    
-    for attempt in range(1, max_retries + 1):
-        try:
-            if attempt == 1:
-                response_text = call_gemini_api(system_prompt, user_prompt, max_tokens=8192)
-            else:
-                # On retry, add stronger JSON instruction
-                retry_prompt = user_prompt + (
-                    "\n\n⚠️ IMPORTANT: Your previous response was NOT valid JSON. "
-                    "You MUST respond with ONLY a raw JSON object starting with { and ending with }. "
-                    "Do NOT wrap it in markdown code fences. Do NOT add any text before or after the JSON."
-                )
-                response_text = call_gemini_api(system_prompt, retry_prompt, max_tokens=8192)
-            
-            print(f"  Attempt {attempt}: Received {len(response_text)} characters from Gemini")
-            
-            # Log first/last chars for debugging
-            if response_text:
-                print(f"  Response starts with: {repr(response_text[:80])}")
-                print(f"  Response ends with: {repr(response_text[-80:])}")
-            
-            lesson_data = _extract_json_from_response(response_text)
-            print(f"  ✅ JSON parsed successfully on attempt {attempt}")
-            break  # Success
-            
-        except (json.JSONDecodeError, ValueError) as e:
-            last_error = e
-            print(f"  ⚠️ Attempt {attempt}/{max_retries} failed: {e}")
-            if attempt < max_retries:
-                print(f"  🔄 Retrying...")
-            else:
-                print(f"  ❌ All {max_retries} attempts failed")
-                print(f"  Raw response (first 1000 chars):\n{response_text[:1000]}")
-                raise ValueError(f"Failed to parse lesson JSON from Gemini after {max_retries} attempts: {last_error}")
+    print(
+        f"Gemini JSON retries: {max_retries} (request read timeout: {GEMINI_REQUEST_TIMEOUT_SEC}s)"
+    )
+
+    def _is_overload_error(exc: Exception) -> bool:
+        message = str(exc).lower()
+        return (
+            "503" in message
+            or "unavailable" in message
+            or "high demand" in message
+            or "overloaded" in message
+        )
+
+    models_to_try = GEMINI_MODELS_TO_TRY or ["gemini-2.5-flash"]
+    print(f"Gemini model order: {', '.join(models_to_try)}")
+
+    for model_index, model_name in enumerate(models_to_try, start=1):
+        print(f"  → Trying Gemini model {model_index}/{len(models_to_try)}: {model_name}")
+        for attempt in range(1, max_retries + 1):
+            response_text = ""
+            try:
+                if attempt == 1:
+                    response_text = call_gemini_api(system_prompt, user_prompt, max_tokens=8192, model_name=model_name)
+                else:
+                    # On retry, add stronger JSON instruction
+                    retry_prompt = user_prompt + (
+                        "\n\n⚠️ IMPORTANT: Your previous response was NOT valid JSON. "
+                        "You MUST respond with ONLY a raw JSON object starting with { and ending with }. "
+                        "Do NOT wrap it in markdown code fences. Do NOT add any text before or after the JSON."
+                    )
+                    response_text = call_gemini_api(system_prompt, retry_prompt, max_tokens=8192, model_name=model_name)
+
+                print(f"  Attempt {attempt}: Received {len(response_text)} characters from Gemini ({model_name})")
+
+                # Log first/last chars for debugging
+                if response_text:
+                    print(f"  Response starts with: {repr(response_text[:80])}")
+                    print(f"  Response ends with: {repr(response_text[-80:])}")
+
+                parse_started_at = time.time()
+                print("  → Parsing Gemini JSON response...")
+                lesson_data = _extract_json_from_response(response_text)
+                print(f"  ← JSON parsing finished in {time.time() - parse_started_at:.2f}s")
+                print(f"  ✅ JSON parsed successfully on attempt {attempt} with {model_name}")
+                break  # Success
+
+            except Exception as e:
+                last_error = e
+                print(f"  ⚠️ Attempt {attempt}/{max_retries} failed on {model_name} ({type(e).__name__}): {e}")
+
+                if _is_overload_error(e) and model_index < len(models_to_try):
+                    print(f"  🔁 Gemini overload detected, switching to next model after a short pause...")
+                    time.sleep(min(3.0, 1.0 + attempt))
+                    break
+
+                if attempt < max_retries:
+                    backoff = min(6.0, 1.5 ** (attempt - 1))
+                    print(f"  🔄 Retrying in {backoff:.1f}s...")
+                    time.sleep(backoff)
+                else:
+                    print(f"  ❌ Model {model_name} exhausted {max_retries} attempts")
+                    if response_text:
+                        print(f"  Raw response (first 1000 chars):\n{response_text[:1000]}")
+        
+        if lesson_data is not None:
+            break
+
+    if lesson_data is None:
+        raise RuntimeError(
+            f"Failed to generate lesson JSON from Gemini after trying models: {', '.join(models_to_try)}. Last error: {last_error}"
+        )
     
     # Generate lesson ID
     lesson_id = f"lesson_{uuid.uuid4().hex[:12]}"
@@ -273,6 +313,8 @@ def generate_lesson_json(
     total_duration = 0
     total_xp = 0
     
+    chapters_started_at = time.time()
+    print("  → Transforming chapters and lesson structure...")
     for i, ch in enumerate(lesson_data.get("chapters", []), start=1):
         chapter_content = ch.get("content", "")
         reading_time = ch.get("readingTimeSec") or _calculate_reading_time(chapter_content)
@@ -294,6 +336,7 @@ def generate_lesson_json(
         chapters.append(chapter)
         total_duration += duration
         total_xp += xp
+    print(f"  ← Chapter transformation finished in {time.time() - chapters_started_at:.2f}s")
     
     # Build final lesson structure
     result = {
@@ -337,9 +380,14 @@ def generate_lesson_json(
     
     # Save to file if path provided
     if out_json_path:
+        save_started_at = time.time()
+        print(f"  → Writing lesson JSON to disk: {out_json_path}")
         with open(out_json_path, "w", encoding="utf-8") as f:
             json.dump(result, f, indent=2, ensure_ascii=False)
+        print(f"  ← Lesson JSON write finished in {time.time() - save_started_at:.2f}s")
         print(f"Lesson JSON saved -> {out_json_path}")
+
+    print(f"✅ Lesson JSON pipeline complete in {time.time() - total_started_at:.2f}s")
     
     return result
 
@@ -366,8 +414,12 @@ def generate_lesson_pdf_and_json(
             "lessonData": {...}
         }
     """
+    total_started_at = time.time()
+
     # Generate JSON first to get the AI-detected subject/title
     temp_json_path = os.path.join(output_dir, "temp_lesson.json")
+    json_started_at = time.time()
+    print("→ Starting lesson JSON generation stage...")
     lesson_data = generate_lesson_json(
         whisper_result=whisper_result,
         audio_file=audio_file,
@@ -378,6 +430,7 @@ def generate_lesson_pdf_and_json(
         grade_level=grade_level,
         out_json_path=None,
     )
+    print(f"← Lesson JSON generation stage finished in {time.time() - json_started_at:.2f}s")
     
     # Build filename from AI-detected subject and title
     subject_name = lesson_data.get("subject", "Lesson")
@@ -395,12 +448,18 @@ def generate_lesson_pdf_and_json(
     # Generate PDF FROM JSON data (same content as JSON)
     pdf_path = os.path.join(output_dir, f"{base_name}_Lesson.pdf")
     from .lesson_pdf import build_lesson_pdf_from_json
+    pdf_started_at = time.time()
+    print(f"→ Building lesson PDF: {pdf_path}")
     build_lesson_pdf_from_json(lesson_data, detected_lang=lesson_data.get("language", "en"), out_path=pdf_path)
+    print(f"← Lesson PDF build finished in {time.time() - pdf_started_at:.2f}s")
     
     # Save JSON with descriptive name
     json_path = os.path.join(output_dir, f"{base_name}_Lesson.json")
+    save_started_at = time.time()
+    print(f"→ Saving lesson JSON: {json_path}")
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(lesson_data, f, indent=2, ensure_ascii=False)
+    print(f"← Lesson JSON save finished in {time.time() - save_started_at:.2f}s")
     print(f"Lesson JSON saved -> {json_path}")
     
     lesson_data["pdfPath"] = pdf_path

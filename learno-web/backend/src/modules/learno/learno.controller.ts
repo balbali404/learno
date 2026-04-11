@@ -57,6 +57,12 @@ const asMinutes = (value: Date): number => {
   return value.getUTCHours() * 60 + value.getUTCMinutes();
 };
 
+const toTimeOnly = (value: Date): string => {
+  const hours = String(value.getUTCHours()).padStart(2, "0");
+  const minutes = String(value.getUTCMinutes()).padStart(2, "0");
+  return `${hours}:${minutes}`;
+};
+
 const isWithinWindow = (value: number, start: number, end: number, graceMinutes = 10): boolean => {
   const startWindow = Math.max(0, start - graceMinutes);
   const endWindow = Math.min(1440, end + graceMinutes);
@@ -98,21 +104,6 @@ const validateSessionWindow = async (teacherId: string, timetableId: string, now
 
   if (!timetable || timetable.teacherId !== teacherId) {
     return { ok: false, message: "Timetable entry not found for this teacher." };
-  }
-
-  const nowDayIndex = now.getUTCDay();
-  const scheduleDayIndex = toDayIndex(timetable.day);
-  if (nowDayIndex !== scheduleDayIndex) {
-    return { ok: false, message: "Session can only start on the scheduled day." };
-  }
-
-  const nowMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
-  const startMinutes = asMinutes(timetable.startTime);
-  const endMinutes = asMinutes(timetable.endTime);
-  const allowed = isWithinWindow(nowMinutes, startMinutes, endMinutes, 10);
-
-  if (!allowed) {
-    return { ok: false, message: "Session is outside the scheduled time window." };
   }
 
   return {
@@ -580,18 +571,55 @@ export const startSession = async (req: Request, res: Response): Promise<void> =
     const teacherId = req.user!.id;
     const body = req.body as StartSessionInput;
     const now = body.now ? new Date(body.now) : new Date();
+    const forceStopPrevious = body.forceStopPrevious ?? true;
 
-    const activeExisting = await prisma.session.findFirst({
+    const activeExisting = await prisma.session.findMany({
       where: {
         teacherId,
         status: { in: ["RECORDING", "WAITING_UPLOAD", "PROCESSING"] },
       },
-      select: { id: true },
+      select: { id: true, status: true, actualStart: true },
+      orderBy: { createdAt: "desc" },
     });
 
-    if (activeExisting) {
-      res.status(409).json({ message: "You already have an active session." });
-      return;
+    if (activeExisting.length > 0) {
+      if (!forceStopPrevious) {
+        res.status(409).json({ message: "You already have an active session." });
+        return;
+      }
+
+      for (const active of activeExisting) {
+        const isRecording = active.status === "RECORDING";
+
+        await prisma.session.update({
+          where: { id: active.id },
+          data: {
+            status: isRecording ? "WAITING_UPLOAD" : "FAILED",
+            actualEnd: new Date(),
+            durationMinutes: active.actualStart
+              ? Math.round((Date.now() - active.actualStart.getTime()) / 60000)
+              : null,
+            errorMessage: isRecording
+              ? undefined
+              : "Force-stopped by new session start",
+          },
+        });
+
+        if (isRecording) {
+          try {
+            await fetch(`${FASTAPI_URL}/session/stop`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                session_id: active.id,
+                reason: "force_stop_previous",
+              }),
+            });
+          } catch (err) {
+            console.error("Failed to reach FastAPI for forced previous session stop:", err);
+          }
+        }
+      }
     }
 
     const scheduleCheck = await validateSessionWindow(teacherId, body.timetableId, now);
@@ -913,15 +941,40 @@ export const serveLessonPdf = async (req: Request, res: Response): Promise<void>
       pdfAbsPath = path.resolve(pdfAbsPath);
     }
 
-    if (!fs.existsSync(pdfAbsPath)) {
-      res.status(404).json({ message: "PDF file not found on disk" });
+    if (fs.existsSync(pdfAbsPath)) {
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `inline; filename="${path.basename(pdfAbsPath)}"`);
+      const stream = fs.createReadStream(pdfAbsPath);
+      stream.pipe(res);
       return;
     }
 
-    res.setHeader("Content-Type", "application/pdf");
-    res.setHeader("Content-Disposition", `inline; filename="${path.basename(pdfAbsPath)}"`);
-    const stream = fs.createReadStream(pdfAbsPath);
-    stream.pipe(res);
+    // Fallback: pdfPath might belong to FastAPI server storage
+    const fileName = path.basename(pdfAbsPath);
+    const fastApiUrl = process.env.FASTAPI_URL || "http://localhost:8000";
+    const candidates = [
+      `${fastApiUrl}/files/${encodeURIComponent(pdfAbsPath)}`,
+      `${fastApiUrl}/files/${encodeURIComponent(fileName)}`,
+    ];
+
+    for (const url of candidates) {
+      try {
+        const response = await fetch(url);
+        if (!response.ok) {
+          continue;
+        }
+
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader("Content-Disposition", `inline; filename="${fileName}"`);
+        const arrayBuffer = await response.arrayBuffer();
+        res.send(Buffer.from(arrayBuffer));
+        return;
+      } catch (err) {
+        console.warn("FastAPI PDF fetch failed:", err);
+      }
+    }
+
+    res.status(404).json({ message: "PDF file not found on disk" });
   } catch (error) {
     console.error("serveLessonPdf error:", error);
     res.status(500).json({ message: "Failed to serve PDF" });
