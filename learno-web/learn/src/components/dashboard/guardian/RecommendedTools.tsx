@@ -1,14 +1,16 @@
 'use client';
 
+import { useEffect, useMemo, useState } from 'react';
 import Image, { type StaticImageData } from 'next/image';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Blocks,
   BrainCircuit,
   CircleCheckBig,
   Compass,
-  ExternalLink,
   Hand,
   MessageCircleHeart,
+  X,
 } from 'lucide-react';
 import interactiveLearningImage from '../../../../Recommanded tools Images(Gardian dashboard)/interactive-learning.jpg.jpeg';
 import buildConfidenceImage from '../../../../Recommanded tools Images(Gardian dashboard)/build-confidence.jpg.webp';
@@ -22,12 +24,15 @@ interface RecommendedTool {
   title: string;
   description: string;
   purpose: string;
-  source: string;
+  detailedDescription: string;
+  whyItHelps: string[];
+  keyBenefits: string[];
   imageSrc: StaticImageData;
   imageAlt: string;
-  href: string;
   icon: typeof Blocks;
 }
+
+const MODAL_EASE = [0.4, 0, 0.2, 1] as const;
 
 const RECOMMENDED_TOOLS: RecommendedTool[] = [
   {
@@ -37,10 +42,20 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
       'Engaging tools that transform learning into interactive experiences, helping children stay focused and actively involved.',
     purpose:
       'Improves attention and engagement for children with ADHD and learning difficulties.',
-    source: 'Understood.org',
+    detailedDescription:
+      'Interactive learning tools transform traditional education into engaging, hands-on experiences. Instead of passively receiving information, children actively participate by controlling, experimenting, and seeing immediate results.',
+    whyItHelps: [
+      'Improves focus for children with ADHD',
+      'Reinforces memory through action',
+      'Makes learning enjoyable instead of stressful',
+    ],
+    keyBenefits: [
+      'Active engagement',
+      'Better attention span',
+      'Faster understanding',
+    ],
     imageSrc: interactiveLearningImage,
     imageAlt: 'Interactive robotics and digital learning tools for children',
-    href: 'https://www.understood.org/en/articles/what-is-hands-on-learning',
     icon: BrainCircuit,
   },
   {
@@ -49,10 +64,20 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
     description:
       'Simple and achievable challenges that encourage children to progress step by step.',
     purpose: 'Builds self-confidence and reduces frustration through small wins.',
-    source: 'Child Mind Institute',
+    detailedDescription:
+      'These tools provide small, achievable challenges that allow children to progress step by step. Each success builds a sense of accomplishment and encourages them to keep trying.',
+    whyItHelps: [
+      'Reduces fear of failure',
+      'Encourages independence',
+      'Builds self-esteem over time',
+    ],
+    keyBenefits: [
+      'Positive reinforcement',
+      'Motivation to learn',
+      'Emotional growth',
+    ],
     imageSrc: buildConfidenceImage,
     imageAlt: 'Confidence-building educational robotics activities',
-    href: 'https://www.childmind.org/article/how-to-build-confidence-in-kids/',
     icon: CircleCheckBig,
   },
   {
@@ -61,10 +86,20 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
     description:
       'Learning through physical interaction, experimentation, and discovery.',
     purpose: 'Helps children who learn better through movement and touch.',
-    source: 'NAEYC',
+    detailedDescription:
+      'Hands-on tools allow children to physically interact with their learning environment. By building, touching, and experimenting, they gain a deeper understanding of concepts.',
+    whyItHelps: [
+      'Ideal for kinesthetic learners',
+      'Strengthens motor skills',
+      'Connects theory with real-world experience',
+    ],
+    keyBenefits: [
+      'Learning by doing',
+      'Improved coordination',
+      'Deeper comprehension',
+    ],
     imageSrc: handsOnExplorationImage,
     imageAlt: 'Hands-on exploration with robotics and sensory learning kits',
-    href: 'https://www.naeyc.org/resources/topics/play',
     icon: Hand,
   },
   {
@@ -73,10 +108,20 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
     description:
       'Activities that develop logical thinking and step-by-step reasoning.',
     purpose: 'Strengthens cognitive and structured problem-solving skills.',
-    source: 'Edutopia',
+    detailedDescription:
+      'Problem-solving activities encourage children to think step by step, identify patterns, and find solutions through logic and experimentation.',
+    whyItHelps: [
+      'Develops critical thinking',
+      'Improves sequencing skills',
+      'Helps with math-related challenges',
+    ],
+    keyBenefits: [
+      'Logical reasoning',
+      'Decision-making',
+      'Cognitive flexibility',
+    ],
     imageSrc: problemSolvingImage,
     imageAlt: 'Problem-solving activity using educational robots',
-    href: 'https://www.edutopia.org/article/teaching-problem-solving-skills',
     icon: Compass,
   },
   {
@@ -86,27 +131,75 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
       'Encourages communication and interaction in a safe environment.',
     purpose:
       'Supports social skill development, especially for children with autism.',
-    source: 'Autism Speaks',
+    detailedDescription:
+      'These tools create opportunities for children to communicate, collaborate, and interact in a structured and safe environment.',
+    whyItHelps: [
+      'Supports children with autism',
+      'Reduces social anxiety',
+      'Encourages expression',
+    ],
+    keyBenefits: [
+      'Communication skills',
+      'Emotional understanding',
+      'Cooperative learning',
+    ],
     imageSrc: socialInteractionImage,
     imageAlt: 'Collaborative social interaction learning session for children',
-    href: 'https://www.autismspeaks.org/social-skills-and-autism',
     icon: MessageCircleHeart,
   },
   {
     id: 'structured-support',
     title: 'Structured Support',
     description:
-      'Guided activities with clear steps adapted to each child&apos;s pace.',
+      'Guided activities with clear steps adapted to each child\'s pace.',
     purpose: 'Provides routine and structure for better learning outcomes.',
-    source: 'Reading Rockets',
+    detailedDescription:
+      'Structured tools provide clear steps and predictable routines, helping children feel secure and understand what is expected.',
+    whyItHelps: [
+      'Reduces confusion and anxiety',
+      'Supports children who need routine',
+      'Improves learning consistency',
+    ],
+    keyBenefits: [
+      'Clear guidance',
+      'Stable learning environment',
+      'Better progress tracking',
+    ],
     imageSrc: structuredSupportImage,
     imageAlt: 'Structured support plan using guided learning tools',
-    href: 'https://www.readingrockets.org/article/structured-literacy-instruction-students-dyslexia',
     icon: Blocks,
   },
 ];
 
 export function RecommendedTools() {
+  const [activeToolId, setActiveToolId] = useState<string | null>(null);
+
+  const activeTool = useMemo(
+    () => RECOMMENDED_TOOLS.find((tool) => tool.id === activeToolId) ?? null,
+    [activeToolId],
+  );
+
+  useEffect(() => {
+    if (!activeToolId) {
+      return;
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setActiveToolId(null);
+      }
+    };
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [activeToolId]);
+
   return (
     <div className="space-y-6">
       <section className="rounded-xl border border-gray-100 bg-white p-6 shadow-sm">
@@ -129,11 +222,16 @@ export function RecommendedTools() {
       <section className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
         {RECOMMENDED_TOOLS.map((tool) => {
           const Icon = tool.icon;
+          const isExpanded = activeToolId === tool.id;
 
           return (
-            <article
+            <motion.article
               key={tool.id}
-              className="group overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+              layoutId={`recommended-tool-${tool.id}`}
+              transition={{ duration: 0.35, ease: MODAL_EASE }}
+              className={`group overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
+                isExpanded ? 'pointer-events-none opacity-40' : ''
+              }`}
             >
               <div className="relative aspect-[4/3] w-full bg-gray-100">
                 <Image
@@ -163,26 +261,154 @@ export function RecommendedTools() {
                 </div>
 
                 <div className="flex items-center justify-between gap-3">
-                  <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600">
-                    Trusted source: {tool.source}
-                  </span>
-                  <a
-                    href={tool.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="Opens trusted educational resource"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#BFDBFE] bg-[#EBF4FF] px-3 py-1.5 text-sm font-semibold text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE]"
+                  <span className="text-xs text-slate-500">Tap for full details</span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveToolId(tool.id)}
+                    aria-haspopup="dialog"
+                    aria-controls={`recommended-tool-dialog-${tool.id}`}
+                    className="inline-flex items-center rounded-lg border border-[#BFDBFE] bg-[#EBF4FF] px-3 py-1.5 text-sm font-semibold text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE]"
                   >
                     Learn More
-                    <span aria-hidden="true">↗</span>
-                    <ExternalLink size={14} />
-                  </a>
+                  </button>
                 </div>
               </div>
-            </article>
+            </motion.article>
           );
         })}
       </section>
+
+      <AnimatePresence>
+        {activeTool ? (
+          <motion.div
+            className="fixed inset-0 z-50"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.35, ease: MODAL_EASE }}
+          >
+            <motion.button
+              type="button"
+              onClick={() => setActiveToolId(null)}
+              aria-label="Close detailed tool view"
+              className="absolute inset-0 bg-slate-900/25"
+              initial={{ opacity: 0, backdropFilter: 'blur(0px)' }}
+              animate={{ opacity: 1, backdropFilter: 'blur(10px)' }}
+              exit={{ opacity: 0, backdropFilter: 'blur(0px)' }}
+              transition={{ duration: 0.35, ease: MODAL_EASE }}
+            />
+
+            <div className="relative flex h-full w-full items-end justify-center p-0 sm:items-center sm:p-6">
+              <motion.article
+                id={`recommended-tool-dialog-${activeTool.id}`}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={`recommended-tool-title-${activeTool.id}`}
+                layoutId={`recommended-tool-${activeTool.id}`}
+                onClick={(event) => event.stopPropagation()}
+                className="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[90vh] sm:max-w-3xl sm:rounded-2xl"
+                initial={{ scale: 1, opacity: 0.98 }}
+                animate={{ scale: [1, 1.05, 1], opacity: 1 }}
+                exit={{ scale: 0.96, opacity: 0 }}
+                transition={{ duration: 0.4, ease: MODAL_EASE, times: [0, 0.55, 1] }}
+              >
+                <div className="relative h-56 w-full bg-slate-100 sm:h-72">
+                  <Image
+                    src={activeTool.imageSrc}
+                    alt={activeTool.imageAlt}
+                    fill
+                    sizes="(max-width: 768px) 100vw, 768px"
+                    className="object-cover"
+                    priority
+                  />
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-slate-900/35 to-transparent" />
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveToolId(null)}
+                    className="absolute right-4 top-4 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/50 bg-white/90 text-slate-700 shadow-sm backdrop-blur-sm transition-colors hover:bg-white"
+                    aria-label="Close"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <motion.div
+                  key={activeTool.id}
+                  className="overflow-y-auto p-5 sm:p-6"
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 8 }}
+                  transition={{ duration: 0.3, delay: 0.1, ease: MODAL_EASE }}
+                >
+                  <div className="flex items-start gap-3">
+                    <span className="mt-0.5 inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-[#BFDBFE] bg-[#EBF4FF] text-[#1D4ED8]">
+                      <activeTool.icon size={18} />
+                    </span>
+                    <div>
+                      <h3
+                        id={`recommended-tool-title-${activeTool.id}`}
+                        className="text-2xl font-semibold text-[#2C3E50]"
+                      >
+                        {activeTool.title}
+                      </h3>
+                      <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                        {activeTool.detailedDescription}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Why this helps
+                    </p>
+                    <p className="mt-1 text-sm leading-relaxed text-slate-700">{activeTool.purpose}</p>
+                  </div>
+
+                  <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="rounded-xl border border-slate-200 bg-white p-4">
+                      <h4 className="text-sm font-semibold text-[#2C3E50]">Why it helps</h4>
+                      <ul className="mt-3 space-y-2">
+                        {activeTool.whyItHelps.map((point) => (
+                          <li key={point} className="flex items-start gap-2 text-sm leading-relaxed text-slate-700">
+                            <span className="mt-2 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[#2563EB]" />
+                            <span>{point}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="rounded-xl border border-slate-200 bg-white p-4">
+                      <h4 className="text-sm font-semibold text-[#2C3E50]">Key benefits</h4>
+                      <ul className="mt-3 space-y-2">
+                        {activeTool.keyBenefits.map((benefit) => (
+                          <li
+                            key={benefit}
+                            className="flex items-start gap-2 text-sm leading-relaxed text-slate-700"
+                          >
+                            <span className="mt-2 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-emerald-500" />
+                            <span>{benefit}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+
+                  <div className="mt-6 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setActiveToolId(null)}
+                      className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </motion.div>
+              </motion.article>
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }
