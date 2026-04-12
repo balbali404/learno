@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { adminApi } from "@/lib/api/admin";
 import type { AdminDashboardResponse } from "@/lib/api/admin";
 import { ApiError } from "@/lib/api/http";
@@ -45,10 +45,13 @@ const emptyData: AdminDashboardResponse = {
   },
 };
 
+const DASHBOARD_REFRESH_MS = 5_000;
+
 export function DashboardPage() {
   const { token } = useStoredAuth();
   const [data, setData] = useState(emptyData);
   const [error, setError] = useState<string | null>(null);
+  const inFlightRef = useRef(false);
 
   useEffect(() => {
     if (!token) {
@@ -56,19 +59,35 @@ export function DashboardPage() {
     }
 
     const load = async () => {
+      if (inFlightRef.current) {
+        return;
+      }
+
+      inFlightRef.current = true;
       try {
         const response = await adminApi.getDashboard();
         setData(response);
+        setError(null);
       } catch (err) {
         if (err instanceof ApiError) {
           setError(err.message);
         } else {
           setError("Failed to load admin dashboard data.");
         }
+      } finally {
+        inFlightRef.current = false;
       }
     };
 
     load().catch(() => null);
+
+    const intervalId = window.setInterval(() => {
+      load().catch(() => null);
+    }, DASHBOARD_REFRESH_MS);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
   }, [token]);
 
   return (

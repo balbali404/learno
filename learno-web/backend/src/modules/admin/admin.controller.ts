@@ -1,10 +1,13 @@
 import { Request, Response } from "express";
+import http from "node:http";
+import https from "node:https";
 import prisma from "../../config/prisma.js";
 import { calculateAge } from "../../utils/calculateAge.js";
 import type { AdminStartSessionInput, AdminStopSessionInput } from "./admin.validators.js";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const FASTAPI_URL = process.env.FASTAPI_URL || "http://localhost:8000";
+const SENSOR_API_URL = process.env.SENSOR_API_URL || "http://127.0.0.1:3000/api/latest";
 
 const clamp = (value: number, min: number, max: number): number => {
   return Math.max(min, Math.min(max, value));
@@ -153,6 +156,84 @@ const normalizeScore = (value: number | null | undefined): number => {
   return clamp(Math.round(value ?? 0), 0, 100);
 };
 
+type SensorTelemetryPayload = {
+  receivedAt?: string;
+  metrics?: {
+    lightLux?: number | null;
+    mq7LevelPct?: number | null;
+  };
+};
+
+const fetchJson = async <T>(url: string): Promise<T | null> => {
+  return new Promise((resolve) => {
+    const client = url.startsWith("https") ? https : http;
+    const req = client.get(url, { timeout: 2000 }, (res) => {
+      if (!res.statusCode || res.statusCode < 200 || res.statusCode >= 300) {
+        res.resume();
+        resolve(null);
+        return;
+      }
+
+      let data = "";
+      res.setEncoding("utf8");
+      res.on("data", (chunk) => {
+        data += chunk;
+      });
+      res.on("end", () => {
+        try {
+          resolve(JSON.parse(data) as T);
+        } catch {
+          resolve(null);
+        }
+      });
+    });
+
+    req.on("error", () => resolve(null));
+    req.on("timeout", () => {
+      req.destroy();
+      resolve(null);
+    });
+  });
+};
+
+const buildEnvironmentSnapshot = (telemetry?: SensorTelemetryPayload | null) => {
+  if (!telemetry) {
+    return undefined;
+  }
+
+  const lightLux = telemetry.metrics?.lightLux ?? null;
+  const mq7LevelPct = telemetry.metrics?.mq7LevelPct ?? null;
+
+  const lightPct =
+    lightLux == null ? 0 : clamp(Math.round((lightLux / 800) * 100), 0, 100);
+  const co2Ppm =
+    mq7LevelPct == null
+      ? 0
+      : clamp(Math.round(400 + (mq7LevelPct / 100) * 1600), 400, 2000);
+
+  return {
+    noise: 0,
+    co2: co2Ppm,
+    light: lightPct,
+    updatedAt: telemetry.receivedAt ?? new Date().toISOString(),
+  };
+};
+
+const buildEnvironmentTrend = (snapshot?: { noise: number; co2: number; light: number } | null) => {
+  if (!snapshot) {
+    return [];
+  }
+
+  return [
+    {
+      time: "Now",
+      noise: snapshot.noise,
+      co2: snapshot.co2,
+      light: snapshot.light,
+    },
+  ];
+};
+
 const estimateAttendance = (engagement: number, attention: number): number => {
   return clamp(Math.round((engagement + attention) / 2 + 8), 0, 100);
 };
@@ -235,6 +316,7 @@ export const getDashboard = async (req: Request, res: Response): Promise<void> =
       studentsCreatedPrevious,
       classStudentCounts,
       latestTeacherSessions,
+      sensorLatest,
     ] = await Promise.all([
       prisma.user.findUnique({
         where: { id: req.user!.id },
@@ -325,6 +407,7 @@ export const getDashboard = async (req: Request, res: Response): Promise<void> =
         where: { teacher: { schoolId } },
         _max: { createdAt: true },
       }),
+      fetchJson<{ telemetry?: SensorTelemetryPayload }>(SENSOR_API_URL),
     ]);
 
     const avgEngagement = Math.round(studentAverages._avg.averageEngagement ?? 0);
@@ -558,6 +641,9 @@ export const getDashboard = async (req: Request, res: Response): Promise<void> =
       },
     ];
 
+    const environmentSnapshot = buildEnvironmentSnapshot(sensorLatest?.telemetry);
+    const environmentTrend = buildEnvironmentTrend(environmentSnapshot);
+
     res.json({
       greeting: {
         adminName: greetingName,
@@ -579,7 +665,8 @@ export const getDashboard = async (req: Request, res: Response): Promise<void> =
       },
       analytics: {
         engagementTrend,
-        environmentTrend: [],
+        environmentTrend,
+        environmentSnapshot,
         attentionByClass,
       },
       teachers: teacherCards,
