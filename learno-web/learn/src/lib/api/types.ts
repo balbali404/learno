@@ -304,6 +304,201 @@ export interface Pagination {
   totalPages: number;
 }
 
+export type NeuroConditionCode =
+  | "ADHD"
+  | "ASD"
+  | "DYSLEXIA"
+  | "DYSCALCULIA"
+  | "ANXIETY"
+  | "DEPRESSION"
+  | "DEFAULT";
+
+export type NeuroTestLifecycle = "DRAFT" | "ACTIVE" | "ARCHIVED";
+
+export type NeuroAssignmentStatus =
+  | "ASSIGNED"
+  | "IN_PROGRESS"
+  | "SUBMITTED"
+  | "REVIEWED"
+  | "CANCELLED";
+
+export interface NeuroConditionCatalogItem {
+  id: string;
+  code: NeuroConditionCode;
+  label: string;
+  description?: string | null;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface NeuroTestItem {
+  id: string;
+  key: string;
+  title: string;
+  description?: string | null;
+  instructionText?: string | null;
+  targetCondition: NeuroConditionCode;
+  lifecycle: NeuroTestLifecycle;
+  version: number;
+  configJson?: unknown;
+  questionSetJson?: unknown;
+  scoringJson?: unknown;
+  estimatedMin?: number | null;
+  createdAt?: string;
+  updatedAt?: string;
+  condition?: NeuroConditionCatalogItem;
+}
+
+export interface NeuroUserLite {
+  id: string;
+  fullName: string;
+  email?: string;
+}
+
+export interface NeuroTestAttemptItem {
+  id: string;
+  assignmentId: string;
+  testId: string;
+  studentId: string;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  durationSec?: number | null;
+  answersJson?: unknown;
+  score?: number | null;
+  analysisJson?: unknown;
+  inferredCondition?: NeuroConditionCode | null;
+  confidence?: number | null;
+  reviewedByTeacherId?: string | null;
+  reviewerNotes?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+  reviewedByTeacher?: NeuroUserLite | null;
+}
+
+export interface NeuroAssignmentAttemptPolicy {
+  maxAttempts: number;
+  lowScoreThreshold: number;
+  retryCooldownDays: number;
+  attemptsUsed: number;
+  remainingAttempts: number;
+  latestScore: number | null;
+  latestSupportLevel:
+    | "no_strong_concern"
+    | "monitor"
+    | "repeated_difficulty_indicator"
+    | "support_review_recommended"
+    | null;
+  latestAttemptId: string | null;
+  needsRetry: boolean;
+  canRetryNow: boolean;
+  retryAvailableAt: string | null;
+  statusLabel:
+    | "retry_available"
+    | "retry_waiting"
+    | "awaiting_score"
+    | "passed"
+    | "max_attempts_reached";
+}
+
+export interface NeuroAssignmentItem {
+  id: string;
+  testId: string;
+  studentId: string;
+  assignedByTeacherId: string;
+  classId?: string | null;
+  status: NeuroAssignmentStatus;
+  visibleToStudent: boolean;
+  dueAt?: string | null;
+  notes?: string | null;
+  assignedAt: string;
+  startedAt?: string | null;
+  submittedAt?: string | null;
+  reviewedAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+  test?: NeuroTestItem;
+  student?: NeuroUserLite;
+  assignedByTeacher?: NeuroUserLite;
+  class?: ClassRef | null;
+  attempts?: NeuroTestAttemptItem[];
+  attemptPolicy?: NeuroAssignmentAttemptPolicy;
+}
+
+export interface TeacherNeuroAssignmentDetailResponse {
+  assignment: NeuroAssignmentItem;
+  analytics: {
+    attemptsCount: number;
+    scoredAttemptsCount: number;
+    latestScore: number | null;
+    bestScore: number | null;
+    averageScore: number | null;
+    latestSupportLevel:
+      | "no_strong_concern"
+      | "monitor"
+      | "repeated_difficulty_indicator"
+      | "support_review_recommended"
+      | null;
+  };
+}
+
+export interface TeacherNeuroRecommendationsResponse {
+  summary: {
+    totalStudentsScanned: number;
+    threshold: number;
+    lowEngagementStudents: number;
+  };
+  recommendations: Array<{
+    student: NeuroUserLite & {
+      age?: number | null;
+    };
+    class?: ClassRef | null;
+    metrics: {
+      averageEngagement: number;
+      averageConcentration: number;
+      currentStreak: number;
+      dailyLessonsDone: number;
+      lastActivityDate?: string | null;
+    };
+    riskBand: "low" | "medium" | "high";
+    reason: string;
+    suggestedConditions: NeuroConditionCode[];
+    recommendedTests: Array<{
+      id: string;
+      key: string;
+      title: string;
+      targetCondition: NeuroConditionCode;
+      estimatedMin?: number | null;
+    }>;
+    activeAssignmentsCount: number;
+  }>;
+}
+
+export interface NeuroBulkAssignmentResponse {
+  message: string;
+  scanned: number;
+  eligible: number;
+  created: number;
+  skippedExisting: number;
+  filters: {
+    classId?: string | null;
+    minAge?: number | null;
+    maxAge?: number | null;
+    lowEngagementOnly: boolean;
+    engagementThreshold: number;
+  };
+  assignments: NeuroAssignmentItem[];
+}
+
+export interface StudentNeuroResultsResponse {
+  summary: {
+    totalAssignments: number;
+    reviewedCount: number;
+    averageScore: number;
+  };
+  assignments: NeuroAssignmentItem[];
+}
+
 export interface ApiErrorShape {
   message?: string;
   error?: string;

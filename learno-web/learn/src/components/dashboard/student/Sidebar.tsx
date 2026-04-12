@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Brain,
   BookOpen,
   ChevronLeft,
   ChevronRight,
@@ -15,6 +16,7 @@ import {
   Zap,
 } from "lucide-react";
 import { authApi } from "@/lib/api";
+import { useStudentCondition } from "@/hooks/useStudentCondition";
 import { useStudentDashboardContext } from "./StudentContext";
 
 const streakDays = ["M", "T", "W", "T", "F", "S", "S"];
@@ -23,15 +25,26 @@ const navItems = [
   { href: "/student", icon: LayoutDashboard, label: "Dashboard", exact: true },
   { href: "/student/lessons", icon: BookOpen, label: "My Lessons", exact: false },
   { href: "/student/progress", icon: TrendingUp, label: "Progress", exact: false },
+  { href: "/student/neuro-tests", icon: Brain, label: "Neuro Tests", exact: false },
 ];
+
+const conditionLabelMap: Record<string, string> = {
+  default: "Default",
+  adhd: "ADHD",
+  asd: "ASD",
+  dyslexia: "Dyslexia",
+  dyscalculia: "Dyscalculia",
+  anxiety: "Anxiety",
+  depression: "Depression",
+};
 
 export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const { xp } = useStudentDashboardContext();
+  const activeCondition = useStudentCondition();
 
   const [collapsed, setCollapsed] = useState(false);
-  const [activeCondition, setActiveCondition] = useState("default");
 
   useEffect(() => {
     document.documentElement.style.setProperty(
@@ -44,37 +57,22 @@ export function Sidebar() {
     };
   }, [collapsed]);
 
-  useEffect(() => {
-    const readCondition = () => {
-      const value = document.documentElement.getAttribute("data-student-condition") ?? "default";
-      setActiveCondition(value);
-    };
-
-    readCondition();
-
-    const observer = new MutationObserver(readCondition);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-student-condition"],
-    });
-
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
-
   const currentStreak = Math.max(0, xp.currentStreak ?? 0);
   const currentLevel = Math.max(1, xp.currentLevel ?? 1);
   const currentXP = Math.max(0, xp.totalXP ?? 0);
-  const nextLevelXP = currentXP + Math.max(0, xp.xpToNextLevel ?? 120);
+  const xpToNext = Math.max(0, xp.xpToNextLevel ?? 120);
+  const levelStep = Math.max(1, Math.round((currentXP + xpToNext) / currentLevel));
+  const xpIntoLevel = Math.max(0, currentXP - levelStep * (currentLevel - 1));
 
   const xpProgress = useMemo(() => {
-    if (nextLevelXP <= 0) {
+    if (levelStep <= 0) {
       return 0;
     }
 
-    return Math.max(0, Math.min(100, Math.round((currentXP / nextLevelXP) * 100)));
-  }, [currentXP, nextLevelXP]);
+    return Math.max(0, Math.min(100, Math.round((xpIntoLevel / levelStep) * 100)));
+  }, [levelStep, xpIntoLevel]);
+
+  const conditionLabel = conditionLabelMap[activeCondition] ?? "Default";
 
   const isActive = (href: string, exact: boolean) => {
     if (exact) {
@@ -99,9 +97,11 @@ export function Sidebar() {
       className="fixed left-0 top-0 z-30 hidden h-screen shrink-0 flex-col transition-all duration-300 md:flex"
       style={{
         width: collapsed ? 70 : 240,
-        background:
-          "linear-gradient(180deg, rgba(var(--student-accent-rgb, 111 168 220), 0.18) 0%, rgba(var(--student-primary-rgb, 44 62 80), 0.08) 100%)",
-        borderRight: "1px solid var(--color-border)",
+        background: "var(--color-surface)",
+        borderRight: "var(--student-card-border-width, 1px) solid var(--color-border)",
+        boxShadow: "var(--student-card-shadow)",
+        transition:
+          "width var(--student-motion-duration, 320ms) var(--student-motion-curve, ease), background var(--student-motion-duration, 320ms) var(--student-motion-curve, ease)",
       }}
     >
       <button
@@ -110,14 +110,19 @@ export function Sidebar() {
         className="absolute -right-3 top-6 z-10 flex h-6 w-6 items-center justify-center rounded-full shadow-md transition-all"
         style={{
           background: "var(--color-surface)",
-          border: "1px solid var(--color-border)",
-          color: "var(--color-accent)",
+          border: "var(--student-card-border-width, 1px) solid var(--color-border)",
+          color: "var(--color-primary)",
+          transition:
+            "transform var(--student-motion-duration, 320ms) var(--student-motion-curve, ease), background var(--student-motion-duration, 320ms) var(--student-motion-curve, ease)",
         }}
       >
         {collapsed ? <ChevronRight size={12} /> : <ChevronLeft size={12} />}
       </button>
 
-      <div className="flex items-center gap-3 px-4 py-5" style={{ borderBottom: "1px solid var(--color-border)" }}>
+      <div
+        className="flex items-center gap-3 px-4 py-5"
+        style={{ borderBottom: "var(--student-card-border-width, 1px) solid var(--color-border)" }}
+      >
         <div
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
           style={{ background: "linear-gradient(135deg, var(--color-accent), var(--color-primary))" }}
@@ -133,11 +138,12 @@ export function Sidebar() {
             <span
               className="mt-0.5 inline-flex w-fit rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase"
               style={{
-                background: "rgba(var(--student-accent-rgb, 111 168 220), 0.18)",
+                background:
+                  "rgba(var(--student-accent-rgb, 111 168 220), var(--student-accent-soft-opacity, 0.16))",
                 color: "var(--color-primary)",
               }}
             >
-              {activeCondition}
+              {conditionLabel}
             </span>
           </div>
         ) : null}
@@ -155,12 +161,17 @@ export function Sidebar() {
                 active ? "shadow-sm" : "hover:opacity-80"
               }`}
               style={{
-                background: active ? "var(--color-surface)" : "transparent",
-                color: active ? "var(--color-accent)" : "var(--color-text)",
+                background: active
+                  ? "rgba(var(--student-accent-rgb, 111 168 220), var(--student-accent-soft-opacity, 0.12))"
+                  : "transparent",
+                color: active ? "var(--color-primary)" : "var(--color-text)",
                 fontWeight: active ? 600 : 400,
+                borderRadius: "var(--student-card-radius, 16px)",
+                transition:
+                  "background var(--student-motion-duration, 320ms) var(--student-motion-curve, ease), color var(--student-motion-duration, 320ms) var(--student-motion-curve, ease)",
               }}
             >
-              <Icon size={18} className="shrink-0" />
+              <Icon size={18} className="shrink-0" style={{ color: active ? "var(--color-primary)" : "var(--color-text-muted)" }} />
               {!collapsed ? <span className="text-sm">{label}</span> : null}
             </Link>
           );
@@ -171,7 +182,12 @@ export function Sidebar() {
         <div className="px-3 pb-3">
           <div
             className="rounded-xl p-4"
-            style={{ background: "var(--color-surface)", border: "1px solid var(--color-border)" }}
+            style={{
+              background:
+                "linear-gradient(155deg, var(--student-card-gradient-a, rgba(59,130,246,0.1)) 0%, var(--student-card-gradient-b, rgba(30,58,138,0.06)) 100%), var(--color-surface)",
+              border: "var(--student-card-border-width, 1px) solid var(--color-border)",
+              borderRadius: "var(--student-card-radius, 16px)",
+            }}
           >
             <div className="mb-3 flex items-center gap-2">
               <span className="text-base">🔥</span>
@@ -215,7 +231,12 @@ export function Sidebar() {
 
           <div
             className="mt-2 rounded-xl p-4"
-            style={{ background: "var(--color-surface)", border: "1px solid var(--color-border)" }}
+            style={{
+              background:
+                "linear-gradient(155deg, var(--student-card-gradient-a, rgba(59,130,246,0.1)) 0%, var(--student-card-gradient-b, rgba(30,58,138,0.06)) 100%), var(--color-surface)",
+              border: "var(--student-card-border-width, 1px) solid var(--color-border)",
+              borderRadius: "var(--student-card-radius, 16px)",
+            }}
           >
             <div className="mb-2 flex items-center justify-between">
               <div className="flex items-center gap-1.5">
@@ -225,7 +246,7 @@ export function Sidebar() {
                 </span>
               </div>
               <span className="text-xs" style={{ color: "var(--color-accent)" }}>
-                {currentXP} / {nextLevelXP} XP
+                {xpIntoLevel} / {levelStep} XP
               </span>
             </div>
 
@@ -245,7 +266,10 @@ export function Sidebar() {
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-1 p-3" style={{ borderTop: "1px solid var(--color-border)" }}>
+      <div
+        className="flex flex-col gap-1 p-3"
+        style={{ borderTop: "var(--student-card-border-width, 1px) solid var(--color-border)" }}
+      >
         <Link
           href="/student/settings"
           className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 transition-opacity ${
@@ -259,6 +283,7 @@ export function Sidebar() {
               ? "var(--color-accent)"
               : "var(--color-text)",
             fontWeight: pathname.startsWith("/student/settings") ? 600 : 400,
+            borderRadius: "var(--student-card-radius, 16px)",
           }}
         >
           <Settings size={18} className="shrink-0" />
@@ -269,7 +294,10 @@ export function Sidebar() {
           type="button"
           onClick={() => void handleLogout()}
           className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-opacity hover:opacity-70"
-          style={{ color: "var(--color-text)" }}
+          style={{
+            color: "var(--color-text)",
+            borderRadius: "var(--student-card-radius, 16px)",
+          }}
         >
           <LogOut size={18} className="shrink-0" />
           {!collapsed ? <span className="text-sm">Log out</span> : null}

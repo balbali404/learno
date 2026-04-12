@@ -25,6 +25,10 @@ export function TeacherShell({ children }: TeacherShellProps) {
       badge: formatBadgeCount(teacherStats.studentCount, 999),
     },
     {
+      href: '/teacher/neuro-tests',
+      label: 'Neuro Tests',
+    },
+    {
       href: '/teacher/messages',
       label: 'Messages',
       badge:

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard, BookOpen, Users, BarChart2, Bell,
-  FileText, Settings, LogOut, ChevronRight, X, History, MessageSquare
+  FileText, Settings, LogOut, ChevronRight, X, History, MessageSquare, Brain
 } from 'lucide-react';
 import { authApi } from '@/lib/api';
 import { useStoredAuth } from '@/hooks/useStoredAuth';
@@ -24,6 +24,7 @@ const baseNavItems: NavItem[] = [
   { path: '/teacher',           label: 'Dashboard',        icon: LayoutDashboard, exact: true },
   { path: '/teacher/classes',   label: 'My Classes',       icon: BookOpen },
   { path: '/teacher/students',  label: 'Students',         icon: Users },
+  { path: '/teacher/neuro-tests', label: 'Neuro Tests',    icon: Brain },
   { path: '/teacher/messages',  label: 'Messages',         icon: MessageSquare },
   { path: '/teacher/analytics', label: 'Session Analytics',icon: BarChart2 },
   { path: '/teacher/history',   label: 'Lesson History',   icon: History },

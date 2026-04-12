@@ -107,6 +107,12 @@ export const studentApi = {
     return apiRequest<LessonItem>(`/student/lessons/${lessonId}`);
   },
 
+  getLessonPdf(lessonId: string) {
+    return apiRequest<Blob>(`/student/lessons/${lessonId}/pdf`, {
+      responseType: "blob",
+    });
+  },
+
   approveLesson(input: ApproveLessonInput) {
     return apiRequest<{ success: boolean; message: string; lesson: LessonItem }>(
       "/student/lessons/approve",

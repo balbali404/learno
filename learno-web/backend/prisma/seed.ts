@@ -1,5 +1,6 @@
 import "dotenv/config";
 import bcrypt from "bcrypt";
+import { DEFAULT_NEURO_TEST_TEMPLATES } from "../src/modules/neuro/neuro.templates.js";
 
 const XP_LEVEL_STEP = 120;
 
@@ -285,6 +286,90 @@ const STUDENT_SEEDS: SeedStudent[] = [
       soundAlerts: false,
     },
   },
+  {
+    fullName: "Leila Nassar",
+    email: "leila.dyscalculia@student.learno.com",
+    dateOfBirth: "2012-01-19",
+    classId: IDS.class4A,
+    seatNumber: 3,
+    condition: "DYSCALCULIA",
+    confidence: 0.91,
+    notes: "Seed profile for dyscalculia dashboard numeracy-support preview",
+    metrics: {
+      totalXP: 420,
+      currentStreak: 3,
+      longestStreak: 5,
+      dailyXPEarned: 30,
+      dailyLessonsDone: 1,
+      averageEngagement: 63,
+      averageConcentration: 60,
+    },
+    lessonProgress: {
+      lessonId: IDS.lessonFractions,
+      completedChapterNumbers: [1, 2],
+      progressPercent: 67,
+      rating: 4,
+      totalTimeMin: 37,
+    },
+    focusSession: {
+      challengeKey: "seed-focus-leila-1",
+      source: "BRAIN_CHALLENGE",
+      subject: "Mathematics",
+      xpEarned: 24,
+      durationSec: 900,
+      engagementScore: 62,
+      concentrationScore: 58,
+    },
+    settings: {
+      urgentAlerts: true,
+      environmentWarnings: true,
+      sessionSummaries: true,
+      weeklyReports: false,
+      soundAlerts: false,
+    },
+  },
+  {
+    fullName: "Omar Hassan",
+    email: "omar.depression@student.learno.com",
+    dateOfBirth: "2011-10-04",
+    classId: IDS.class2B,
+    seatNumber: 2,
+    condition: "DEPRESSION",
+    confidence: 0.87,
+    notes: "Seed profile for depression-support dashboard warm-tone preview",
+    metrics: {
+      totalXP: 300,
+      currentStreak: 2,
+      longestStreak: 4,
+      dailyXPEarned: 18,
+      dailyLessonsDone: 1,
+      averageEngagement: 54,
+      averageConcentration: 56,
+    },
+    lessonProgress: {
+      lessonId: IDS.lessonCalm,
+      completedChapterNumbers: [1],
+      progressPercent: 50,
+      rating: 4,
+      totalTimeMin: 22,
+    },
+    focusSession: {
+      challengeKey: "seed-focus-omar-1",
+      source: "FOCUS_MODE",
+      subject: "Wellbeing",
+      xpEarned: 16,
+      durationSec: 740,
+      engagementScore: 53,
+      concentrationScore: 55,
+    },
+    settings: {
+      urgentAlerts: true,
+      environmentWarnings: true,
+      sessionSummaries: true,
+      weeklyReports: false,
+      soundAlerts: false,
+    },
+  },
 ];
 
 const NEURO_CONDITIONS: Array<{ code: NeuroConditionCode; label: string; description: string }> = [
@@ -463,6 +548,37 @@ async function main() {
         code: condition.code,
         label: condition.label,
         description: condition.description,
+      },
+    });
+  }
+
+  for (const template of DEFAULT_NEURO_TEST_TEMPLATES) {
+    await prisma.neuroTest.upsert({
+      where: { key: template.key },
+      update: {
+        title: template.title,
+        description: template.description,
+        instructionText: template.instructionText,
+        targetCondition: template.targetCondition,
+        lifecycle: template.lifecycle,
+        version: template.version,
+        configJson: template.configJson,
+        questionSetJson: template.questionSetJson,
+        scoringJson: template.scoringJson,
+        estimatedMin: template.estimatedMin,
+      },
+      create: {
+        key: template.key,
+        title: template.title,
+        description: template.description,
+        instructionText: template.instructionText,
+        targetCondition: template.targetCondition,
+        lifecycle: template.lifecycle,
+        version: template.version,
+        configJson: template.configJson,
+        questionSetJson: template.questionSetJson,
+        scoringJson: template.scoringJson,
+        estimatedMin: template.estimatedMin,
       },
     });
   }
@@ -1249,7 +1365,8 @@ async function main() {
   console.log("TEACHER 2:    hoover@springfield.edu (pw: Password123!)");
   console.log("GUARDIAN:     homer@simpsons.com (pw: Password123!)");
   console.log("STUDENTS:     bart@simpsons.com, lisa@simpsons.com, maya.dyslexia@student.learno.com,");
-  console.log("              noah.anxiety@student.learno.com, samir.asd@student.learno.com");
+  console.log("              noah.anxiety@student.learno.com, samir.asd@student.learno.com,");
+  console.log("              leila.dyscalculia@student.learno.com, omar.depression@student.learno.com");
   console.log("              all with pw: Password123!");
 
   console.log(`School ID: ${school.id}`);

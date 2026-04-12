@@ -694,6 +694,7 @@ export function Dashboard() {
               </div>
             ) : null}
           </section>
+
         </div>
 
         <div className="space-y-6">

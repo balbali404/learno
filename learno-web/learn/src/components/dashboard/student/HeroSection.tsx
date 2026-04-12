@@ -3,28 +3,26 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useStoredAuth } from "@/hooks/useStoredAuth";
+import { useStudentThemeProfile } from "@/hooks/useStudentThemeProfile";
 import { useStudentDashboardContext } from "./StudentContext";
 
-const phrases = [
-  "Ready to level up today?",
-  "Your brain loves a challenge 🧠",
-  "Let's crush today's goals!",
-  "Keep the streak alive 🔥",
-];
-
-function TypewriterHero() {
+function TypewriterHero({ phrases }: { phrases: readonly string[] }) {
   const [phraseIdx, setPhraseIdx] = useState(0);
   const [displayed, setDisplayed] = useState("");
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    const phrase = phrases[phraseIdx];
+    if (phrases.length === 0) {
+      return;
+    }
+
+    const phrase = phrases[phraseIdx] ?? phrases[0];
     let timeoutId: ReturnType<typeof setTimeout>;
 
     if (!deleting && displayed.length < phrase.length) {
       timeoutId = setTimeout(() => setDisplayed(phrase.slice(0, displayed.length + 1)), 55);
     } else if (!deleting && displayed.length === phrase.length) {
-      timeoutId = setTimeout(() => setDeleting(true), 1800);
+      timeoutId = setTimeout(() => setDeleting(true), 1700);
     } else if (deleting && displayed.length > 0) {
       timeoutId = setTimeout(() => setDisplayed(displayed.slice(0, -1)), 30);
     } else {
@@ -35,7 +33,13 @@ function TypewriterHero() {
     }
 
     return () => clearTimeout(timeoutId);
-  }, [deleting, displayed, phraseIdx]);
+  }, [deleting, displayed, phraseIdx, phrases]);
+
+  useEffect(() => {
+    setDisplayed("");
+    setPhraseIdx(0);
+    setDeleting(false);
+  }, [phrases]);
 
   return (
     <span>
@@ -48,6 +52,7 @@ function TypewriterHero() {
 export function HeroSection() {
   const { user } = useStoredAuth();
   const { xp } = useStudentDashboardContext();
+  const { profile } = useStudentThemeProfile();
 
   const firstName = useMemo(() => {
     const fullName = user?.fullName?.trim();
@@ -63,35 +68,49 @@ export function HeroSection() {
   return (
     <section
       className="relative overflow-hidden rounded-3xl p-8"
-      style={{ background: "linear-gradient(135deg, #51B8B8, #A7C7E7)" }}
+      style={{
+        background: "var(--student-hero-gradient)",
+        borderRadius: "var(--student-card-radius, 18px)",
+        boxShadow: "0 14px 34px var(--student-hero-glow, rgba(59,130,246,0.24))",
+        transition:
+          "background var(--student-motion-duration, 320ms) var(--student-motion-curve, ease), box-shadow var(--student-motion-duration, 320ms) var(--student-motion-curve, ease)",
+      }}
     >
       <div className="relative z-10">
-        <p className="mb-1 text-sm text-white/75">Good morning, {firstName} 👋</p>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <p className="text-sm text-white/80">Good morning, {firstName} 👋</p>
+          <span className="rounded-full border border-white/35 bg-white/20 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-white/90">
+            {profile.heroRibbon}
+          </span>
+        </div>
 
         <h1 className="min-h-[36px] text-2xl font-bold text-white">
-          <TypewriterHero />
+          <TypewriterHero phrases={profile.heroPhrases} />
         </h1>
 
-        <p className="mt-2 text-sm text-white/80">
-          You&apos;re on a {streak}-day streak. Don&apos;t break it!
-        </p>
+        <p className="mt-2 text-sm text-white/85">{profile.heroTagline}</p>
+        <p className="mt-1 text-xs text-white/75">You are on a {streak}-day streak. Keep your rhythm.</p>
 
         <Link
           href="/student/lessons"
-          className="mt-4 inline-flex rounded-full px-5 py-2.5 text-sm font-semibold text-[#070808] transition-transform hover:scale-105"
+          className="mt-4 inline-flex rounded-full px-5 py-2.5 text-sm font-semibold text-[#11161A] transition-transform hover:scale-105"
           style={{ background: "#FFFFFF" }}
         >
-          Continue Learning →
+          {profile.heroButton} →
         </Link>
       </div>
 
       <div
-        className="pointer-events-none absolute -right-8 -top-8 h-48 w-48 rounded-full opacity-20"
-        style={{ background: "#FFFFFF" }}
+        className="pointer-events-none absolute -right-10 -top-10 h-52 w-52 rounded-full"
+        style={{
+          background: "radial-gradient(circle, rgba(255,255,255,0.4), transparent 68%)",
+        }}
       />
       <div
-        className="pointer-events-none absolute -right-4 top-16 h-24 w-24 rounded-full opacity-10"
-        style={{ background: "#FFFFFF" }}
+        className="pointer-events-none absolute -right-2 top-20 h-24 w-24 rounded-full"
+        style={{
+          background: "radial-gradient(circle, rgba(255,255,255,0.28), transparent 72%)",
+        }}
       />
     </section>
   );

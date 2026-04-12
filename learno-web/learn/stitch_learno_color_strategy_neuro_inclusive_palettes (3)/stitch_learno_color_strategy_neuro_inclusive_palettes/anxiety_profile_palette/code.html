@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Anxiety Support Palette | Adaptive Sanctuary</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@100..900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              "on-tertiary": "#ffffff",
+              "on-surface": "#191c1d",
+              "inverse-on-surface": "#f0f1f2",
+              "primary-fixed-dim": "#b5c8df",
+              "on-secondary-fixed-variant": "#005141",
+              "on-error-container": "#93000a",
+              "on-secondary-fixed": "#002019",
+              "surface-container-low": "#f3f4f5",
+              "primary-container": "#2c3e50",
+              "on-background": "#191c1d",
+              "on-surface-variant": "#43474c",
+              "on-primary-fixed": "#091d2e",
+              "surface-variant": "#e1e3e4",
+              "outline": "#74777d",
+              "on-tertiary-fixed": "#301400",
+              "surface-dim": "#d9dadb",
+              "tertiary-fixed-dim": "#ffb783",
+              "surface-bright": "#f8f9fa",
+              "surface-container-lowest": "#ffffff",
+              "inverse-primary": "#b5c8df",
+              "tertiary-container": "#612f00",
+              "on-secondary": "#ffffff",
+              "primary-fixed": "#d1e4fb",
+              "on-tertiary-container": "#f78b30",
+              "background": "#f8f9fa",
+              "tertiary-fixed": "#ffdcc5",
+              "on-primary": "#ffffff",
+              "primary": "#162839",
+              "secondary-container": "#6cf7d4",
+              "on-secondary-container": "#00705c",
+              "on-primary-container": "#96a9be",
+              "on-primary-fixed-variant": "#36485b",
+              "on-error": "#ffffff",
+              "surface-tint": "#4e6073",
+              "surface-container": "#edeeef",
+              "surface": "#f8f9fa",
+              "secondary-fixed": "#6ff9d6",
+              "error-container": "#ffdad6",
+              "surface-container-high": "#e7e8e9",
+              "surface-container-highest": "#e1e3e4",
+              "tertiary": "#411d00",
+              "secondary-fixed-dim": "#4eddbb",
+              "secondary": "#006b58",
+              "outline-variant": "#c4c6cd",
+              "error": "#ba1a1a",
+              "inverse-surface": "#2e3132",
+              "on-tertiary-fixed-variant": "#713700",
+              "anxiety-lavender": "#E6E6FA",
+              "anxiety-skyblue": "#B0C4DE",
+              "anxiety-seafoam": "#A8DADC"
+            },
+            fontFamily: {
+              "headline": ["Lexend"],
+              "body": ["Lexend"],
+              "label": ["Lexend"]
+            },
+            borderRadius: {"DEFAULT": "1rem", "lg": "2rem", "xl": "3rem", "full": "9999px"},
+          },
+        },
+      }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        body {
+            background-color: #f8f9fa;
+            font-family: 'Lexend', sans-serif;
+            color: #43474c;
+        }
+        .glass-header {
+            background: rgba(248, 249, 250, 0.8);
+            backdrop-filter: blur(20px);
+        }
+    </style>
+</head>
+<body class="bg-surface text-on-surface-variant selection:bg-anxiety-lavender">
+<!-- TopAppBar from JSON -->
+<header class="fixed top-0 w-full z-50 bg-[#F8F9FA]/80 backdrop-blur-md shadow-[0px_10px_40px_rgba(22,40,57,0.06)]">
+<div class="flex justify-between items-center px-8 h-20 w-full max-w-screen-2xl mx-auto font-['Lexend'] tracking-tight font-light">
+<div class="text-2xl font-bold text-[#2C3E50] tracking-tighter">Adaptive Sanctuary</div>
+<nav class="hidden md:flex items-center space-x-8">
+<a class="text-[#43474c] hover:text-[#1ABC9C] transition-colors duration-300 font-normal" href="#">Sanctuary</a>
+<a class="text-[#43474c] hover:text-[#1ABC9C] transition-colors duration-300 font-normal" href="#">Profiles</a>
+<a class="text-[#1ABC9C] font-semibold border-b-2 border-[#1ABC9C] duration-200 ease-in-out" href="#">Focus</a>
+<a class="text-[#43474c] hover:text-[#1ABC9C] transition-colors duration-300 font-normal" href="#">Menu</a>
+</nav>
+<div class="flex items-center space-x-4">
+<button class="p-2 hover:bg-surface-container-high rounded-full transition-all">
+<span class="material-symbols-outlined text-[#2C3E50]">settings</span>
+</button>
+<button class="p-2 hover:bg-surface-container-high rounded-full transition-all">
+<span class="material-symbols-outlined text-[#2C3E50]">account_circle</span>
+</button>
+</div>
+</div>
+</header>
+<main class="pt-32 pb-24 px-6 md:px-12 max-w-7xl mx-auto">
+<!-- Hero Section: Editorial Asymmetry -->
+<section class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-end mb-24">
+<div class="lg:col-span-7 space-y-6">
+<div class="inline-flex items-center space-x-2 px-4 py-2 rounded-full bg-anxiety-lavender/40 text-primary font-medium text-sm">
+<span class="material-symbols-outlined text-sm">shield_with_heart</span>
+<span>Anxiety-Related Support</span>
+</div>
+<h1 class="text-5xl md:text-7xl font-bold text-primary tracking-tighter leading-[1.1]">
+                    The Visual <span class="text-anxiety-skyblue">Quiet</span>.
+                </h1>
+<p class="text-lg md:text-xl text-on-surface-variant leading-relaxed max-w-xl">
+                    Every pixel in this interface is weighted to reduce sympathetic nervous system activation. We replace digital noise with tonal silence.
+                </p>
+</div>
+<div class="lg:col-span-5">
+<div class="relative group">
+<div class="absolute -inset-4 bg-anxiety-lavender rounded-lg blur-2xl opacity-20 group-hover:opacity-40 transition-opacity"></div>
+<div class="relative aspect-square rounded-xl overflow-hidden shadow-2xl">
+<img alt="Calm" class="w-full h-full object-cover" data-alt="Abstract soft focus image of lavender fields at dawn with misty morning air and gentle pastel purple lighting" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDhJzFz8fa_hr_C88y1yf_VK5TpUg8_rIdXoDaU8H6seo7zQhtfVXiQX3TmUADB68o27FKb27Sd-2PNFjv-QUzchqDblnuTQvlx_tfajkWJcgRW8KZ1QU0WE23pNIyDd0h-0pObD4_-91ASy-fdZHMnFTzvVq7rVlj9tQT1xOWTuFjjnxIw9lj2NhAxk3g9arK1qS0aWzwsktt9v43HhQx9dAdlGMvkWIiA5Ak3qheYOoo2pabLrCmwktacT2K7n24zbhWEgfvGFJk"/>
+</div>
+</div>
+</div>
+</section>
+<!-- Bento Grid Palette Display -->
+<section class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-24">
+<!-- Palette Card 1 -->
+<div class="md:col-span-2 p-10 bg-surface-container-lowest rounded-lg border border-transparent flex flex-col justify-between min-h-[400px]">
+<div>
+<h2 class="text-3xl font-bold text-primary mb-4 tracking-tight">Environmental Hues</h2>
+<p class="text-on-surface-variant mb-12 max-w-md">Our primary palette mimics the transitions of the sky to induce a circadian rhythm-aligned sense of stability.</p>
+</div>
+<div class="flex flex-wrap gap-4">
+<div class="flex-1 min-w-[120px] aspect-video bg-anxiety-lavender rounded-lg p-4 flex flex-col justify-end">
+<span class="text-xs font-bold text-primary/60">#E6E6FA</span>
+<span class="font-bold text-primary">Pale Lavender</span>
+</div>
+<div class="flex-1 min-w-[120px] aspect-video bg-anxiety-skyblue rounded-lg p-4 flex flex-col justify-end">
+<span class="text-xs font-bold text-primary/60">#B0C4DE</span>
+<span class="font-bold text-primary">Sky Blue</span>
+</div>
+<div class="flex-1 min-w-[120px] aspect-video bg-anxiety-seafoam rounded-lg p-4 flex flex-col justify-end">
+<span class="text-xs font-bold text-primary/60">#A8DADC</span>
+<span class="font-bold text-primary">Gentle Seafoam</span>
+</div>
+</div>
+</div>
+<!-- Palette Card 2: Interactive Element -->
+<div class="p-10 bg-primary text-on-primary rounded-lg flex flex-col justify-between">
+<div>
+<span class="material-symbols-outlined text-4xl mb-6 text-anxiety-seafoam" style="font-variation-settings: 'FILL' 1;">pulse_alert</span>
+<h3 class="text-2xl font-bold mb-4 tracking-tight">Active Pulse</h3>
+<p class="text-on-primary-container text-sm leading-relaxed">System feedback uses non-alarmist tones. Success states don't shout—they exhale.</p>
+</div>
+<button class="w-full py-4 bg-anxiety-seafoam text-primary font-bold rounded-xl hover:scale-[1.02] transition-transform">
+                    Test Soft Notification
+                </button>
+</div>
+</section>
+<!-- De-escalation Rationale Section -->
+<section class="grid grid-cols-1 lg:grid-cols-2 gap-20 items-center mb-24">
+<div class="order-2 lg:order-1">
+<div class="relative w-full aspect-video rounded-lg overflow-hidden">
+<img alt="Rationale" class="w-full h-full object-cover" data-alt="Minimalist landscape of a calm lake reflecting a clear blue sky with gentle ripples and soft light" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAV8Rnhr1OmyvOdZ8z2AdxM-BzCTXHO5r2lDuXYAUqfo5S2dpG8w0iToaqEMzM1DJoeb6A5DzYV9ab9g-G-DXntFN-Xlshy6HAX5QrxuuXpI1HNt8pPU11ynAVdkAuj9QOjOuuVMZNe_kXYmlBfN0Rl5EoUJDpvyvhygC0UlV7zkBLG8cI4Bwlp_uvhg1CDjN7tU9HyYo5NGHCBX80EflFTRmI__GSmExLaj11A6yx9GCQcE3e929hJa6zfnJg1VN1I_t4TJyblNJE"/>
+</div>
+</div>
+<div class="space-y-8 order-1 lg:order-2">
+<h2 class="text-4xl font-bold text-primary tracking-tight">De-escalation Rationale</h2>
+<div class="space-y-6 text-lg leading-relaxed text-on-surface-variant">
+<div class="flex gap-4">
+<div class="w-1 bg-anxiety-lavender rounded-full"></div>
+<p>Cool colors like <strong>Sky Blue</strong> and <strong>Pale Lavender</strong> have shorter wavelengths, requiring less ocular strain and neural processing energy to decode.</p>
+</div>
+<div class="flex gap-4">
+<div class="w-1 bg-anxiety-skyblue rounded-full"></div>
+<p>Studies show that exposure to these frequencies inhibits the production of cortisol and lowers resting heart rates by simulating an open, safe environment.</p>
+</div>
+<div class="flex gap-4">
+<div class="w-1 bg-anxiety-seafoam rounded-full"></div>
+<p>By removing sharp 1px borders, we eliminate "visual cages," allowing the eyes to glide across content without cognitive friction or startle responses.</p>
+</div>
+</div>
+</div>
+</section>
+<!-- Profile Selection / Next Step -->
+<section class="bg-surface-container-low rounded-xl p-12 text-center">
+<h3 class="text-3xl font-bold text-primary mb-6">Experience the Sanctuary</h3>
+<p class="text-on-surface-variant max-w-2xl mx-auto mb-10">Apply these settings to your global profile to transform your entire digital workspace into an Anxiety-Inclusive environment.</p>
+<div class="flex flex-col sm:flex-row justify-center gap-4">
+<button class="px-8 py-4 bg-primary text-on-primary rounded-xl font-bold hover:shadow-xl transition-all">
+                    Apply Profile Now
+                </button>
+<button class="px-8 py-4 border-2 border-primary/10 text-primary rounded-xl font-bold hover:bg-surface-container-high transition-all">
+                    Customize Palette
+                </button>
+</div>
+</section>
+</main>
+<!-- BottomNavBar from JSON -->
+<nav class="fixed bottom-0 left-0 w-full flex justify-around items-center px-4 pb-6 pt-3 bg-white/90 dark:bg-[#162839]/90 backdrop-blur-xl shadow-2xl rounded-t-[2rem] z-50 md:hidden">
+<a class="flex flex-col items-center justify-center text-[#43474c] px-6 py-2" href="#">
+<span class="material-symbols-outlined">spa</span>
+<span class="font-['Lexend'] text-[10px] font-medium uppercase tracking-widest mt-1">Sanctuary</span>
+</a>
+<a class="flex flex-col items-center justify-center text-[#43474c] px-6 py-2" href="#">
+<span class="material-symbols-outlined">diversity_3</span>
+<span class="font-['Lexend'] text-[10px] font-medium uppercase tracking-widest mt-1">Profiles</span>
+</a>
+<a class="flex flex-col items-center justify-center bg-[#1ABC9C]/10 text-[#1ABC9C] rounded-2xl px-6 py-2 scale-110" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">timer</span>
+<span class="font-['Lexend'] text-[10px] font-medium uppercase tracking-widest mt-1">Focus</span>
+</a>
+<a class="flex flex-col items-center justify-center text-[#43474c] px-6 py-2" href="#">
+<span class="material-symbols-outlined">menu</span>
+<span class="font-['Lexend'] text-[10px] font-medium uppercase tracking-widest mt-1">Menu</span>
+</a>
+</nav>
+<!-- SideNavBar Logic for Desktop (Floating Anchor) -->
+<aside class="hidden xl:flex fixed left-8 top-1/2 -translate-y-1/2 flex-col space-y-6 z-40">
+<div class="p-3 bg-surface-container-lowest shadow-lg rounded-full group cursor-pointer hover:bg-anxiety-lavender transition-all">
+<span class="material-symbols-outlined text-primary group-hover:scale-110 transition-transform">dashboard</span>
+</div>
+<div class="p-3 bg-surface-container-lowest shadow-lg rounded-full group cursor-pointer hover:bg-anxiety-lavender transition-all">
+<span class="material-symbols-outlined text-primary group-hover:scale-110 transition-transform">psychology</span>
+</div>
+<div class="p-3 bg-anxiety-lavender shadow-lg rounded-full group cursor-pointer transition-all">
+<span class="material-symbols-outlined text-primary scale-110" style="font-variation-settings: 'FILL' 1;">insights</span>
+</div>
+<div class="p-3 bg-surface-container-lowest shadow-lg rounded-full group cursor-pointer hover:bg-anxiety-lavender transition-all">
+<span class="material-symbols-outlined text-primary group-hover:scale-110 transition-transform">security</span>
+</div>
+</aside>
+</body></html>

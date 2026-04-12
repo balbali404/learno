@@ -54,8 +54,8 @@ export const themes: Record<Condition, Record<string, string>> = {
     "--spacing-base": "1.4rem",
   },
   dyslexia: {
-    "--color-bg": "#FFFDD0",
-    "--color-surface": "#FFFFF5",
+    "--color-bg": "#FFFFFF",
+    "--color-surface": "#FFFFFF",
     "--color-primary": "#1E3A8A",
     "--color-accent": "#3B82F6",
     "--color-highlight": "#E67E22",

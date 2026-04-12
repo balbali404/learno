@@ -4,9 +4,9 @@ import {
   ArrowLeft, Brain, BookOpen, Clock, Star,
   ChevronRight, Play, CheckCircle2, Circle,
   Sparkles, Volume2, VolumeX, Maximize2, Minimize2,
-  Zap, FileText, Lock
+  Zap, FileText, Lock,
 } from "lucide-react";
-type LessonBlock =
+export type LessonBlock =
   | { type: "heading"; text: string }
   | { type: "paragraph"; text: string }
   | { type: "list"; items: string[] }
@@ -22,7 +22,7 @@ interface Chapter {
   completed: boolean;
 }
 
-interface Lesson {
+export interface Lesson {
   id: string;
   title: string;
   subject: string;
@@ -49,6 +49,10 @@ interface LessonDetailProps {
   onBack: () => void;
   chapterRewards?: Record<string, number>;
   onProgressSaved?: () => void;
+  onContinue?: () => void;
+  onOpenPdf?: () => void;
+  pdfAvailable?: boolean;
+  fullScreen?: boolean;
 }
 
 function BlockRenderer({
@@ -158,6 +162,10 @@ export function LessonDetail({
   onBack,
   chapterRewards,
   onProgressSaved,
+  onContinue,
+  onOpenPdf,
+  pdfAvailable = false,
+  fullScreen = false,
 }: LessonDetailProps) {
   const [activeChapter, setActiveChapter] = useState(0);
   const [focusMode, setFocusMode] = useState(false);
@@ -166,7 +174,7 @@ export function LessonDetail({
   const [ambientSound, setAmbientSound] = useState(false);
   const [readTime, setReadTime] = useState(0);
   const [fullContent, setFullContent] = useState(false);
-  const [showCameraPrompt, setShowCameraPrompt] = useState(true);
+  const [showCameraPrompt, setShowCameraPrompt] = useState(false);
   const [isSavingChapter, setIsSavingChapter] = useState(false);
   const [lessonProgress, setLessonProgress] = useState(lesson.progress);
   const [sessionXP, setSessionXP] = useState(0);
@@ -247,6 +255,7 @@ export function LessonDetail({
 
     setIsSavingChapter(true);
     try {
+      await studentApi.startLesson({ lessonId: lesson.id });
       const durationMin = Math.max(1, Math.round(chapterElapsedSec / 60));
       const response = await studentApi.completeChapter({
         chapterId: chapter.id,
@@ -285,7 +294,17 @@ export function LessonDetail({
   };
 
   return (
-    <div className="relative flex flex-col h-full min-h-screen">
+    <div
+      className={`flex flex-col ${
+        fullScreen
+          ? "fixed top-0 bottom-0 right-0 z-[80] overflow-auto"
+          : "relative min-h-screen"
+      }`}
+      style={{
+        background: "var(--color-bg)",
+        left: fullScreen ? "var(--student-sidebar-width, 240px)" : undefined,
+      }}
+    >
       {/* ── Focus mode overlay ── */}
       <AnimatePresence>
         {focusMode && (
@@ -352,12 +371,22 @@ export function LessonDetail({
       </AnimatePresence>
 
       {/* ── Main Layout ── */}
-      <div className={`relative flex flex-1 ${focusMode ? "z-50" : "z-10"}`}>
+        <div
+          className={`relative flex flex-1 min-h-0 ${focusMode ? "z-50" : "z-10"}`}
+          style={
+            focusMode
+              ? {
+                  background:
+                    "radial-gradient(circle at 12% 18%, rgba(245, 158, 11, 0.18), transparent 55%), radial-gradient(circle at 88% 12%, rgba(45, 212, 191, 0.14), transparent 48%), radial-gradient(circle at 50% 85%, rgba(59, 130, 246, 0.12), transparent 54%), #0b111a",
+                }
+              : undefined
+          }
+        >
         {/* LEFT: Chapter Nav */}
         <aside
           className={`hidden lg:flex flex-col w-72 shrink-0 border-r transition-all duration-300 ${
             focusMode
-              ? "bg-slate-900/95 border-slate-700 backdrop-blur-xl"
+              ? "bg-transparent border-white/10 backdrop-blur-xl"
               : "bg-white/60 backdrop-blur-xl border-sky-100/60"
           }`}
         >
@@ -470,13 +499,13 @@ export function LessonDetail({
         </aside>
 
         {/* CENTER: Content */}
-        <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
           {/* Top Toolbar */}
-          <header className={`shrink-0 px-6 py-4 border-b flex items-center justify-between gap-4 ${
-            focusMode
-              ? "bg-slate-900/95 border-slate-700 backdrop-blur-xl"
-              : "bg-white/70 backdrop-blur-xl border-sky-100/60"
-          }`}>
+           <header className={`shrink-0 px-6 py-4 border-b flex items-center justify-between gap-4 ${
+             focusMode
+               ? "bg-transparent border-white/10 backdrop-blur-xl"
+               : "bg-white/70 backdrop-blur-xl border-sky-100/60"
+           }`}>
             {/* Left: chapter title + info */}
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-0.5 lg:hidden">
@@ -506,8 +535,29 @@ export function LessonDetail({
               </div>
             </div>
 
-            {/* Right: controls */}
-            <div className="flex items-center gap-2 shrink-0">
+             {/* Right: controls */}
+             <div className="flex items-center gap-2 shrink-0">
+                 {onOpenPdf ? (
+                   <motion.button
+                     whileHover={{ scale: 1.04 }}
+                     whileTap={{ scale: 0.95 }}
+                     onClick={onOpenPdf}
+                     disabled={!pdfAvailable}
+                     title={pdfAvailable ? "Open lesson PDF" : "PDF not available"}
+                     className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all border text-xs font-black ${
+                       focusMode
+                         ? pdfAvailable
+                           ? "bg-white/10 text-white border-white/20 hover:bg-white/20"
+                           : "bg-white/5 text-white/40 border-white/10"
+                         : pdfAvailable
+                           ? "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                           : "bg-slate-50 text-slate-300 border-slate-200"
+                     }`}
+                   >
+                     <FileText size={14} strokeWidth={2.5} />
+                     PDF
+                   </motion.button>
+                 ) : null}
               {/* Ambient sound */}
               <motion.button
                 whileHover={{ scale: 1.06 }}
@@ -525,39 +575,57 @@ export function LessonDetail({
                 {ambientSound ? <Volume2 size={16} strokeWidth={2.5} /> : <VolumeX size={16} strokeWidth={2.5} />}
               </motion.button>
 
-              {/* Attention tracker toggle */}
-              <motion.button
-                whileHover={{ scale: 1.06 }}
-                whileTap={{ scale: 0.94 }}
-                onClick={() => { setShowAttentionSetup(true); setShowCameraPrompt(false); }}
-                title="Smart Attention"
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all border text-sm font-black ${
-                  attentionActive
-                    ? "bg-violet-500 text-white border-violet-500 shadow-md shadow-violet-400/30"
-                    : focusMode
-                    ? "bg-slate-800 text-slate-300 border-slate-700 hover:bg-violet-900/40 hover:text-violet-300 hover:border-violet-700"
-                    : "bg-violet-50 text-violet-700 border-violet-200 hover:bg-violet-100"
-                }`}
-              >
-                <Brain size={16} strokeWidth={2.5} />
-                <span className="hidden sm:inline">Attention</span>
-              </motion.button>
+               {/* Attention tracker toggle */}
+               <motion.button
+                 whileHover={{ scale: 1.06 }}
+                 whileTap={{ scale: 0.94 }}
+                 onClick={() => {
+                   setShowAttentionSetup(true);
+                   setShowCameraPrompt(false);
+                   setAttentionActive(true);
+                 }}
+                 title="Smart Attention"
+                 className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all border text-sm font-black ${
+                   attentionActive
+                     ? "bg-violet-500 text-white border-violet-500 shadow-md shadow-violet-400/30"
+                     : focusMode
+                     ? "bg-white/10 text-white border-white/20 hover:bg-white/20"
+                     : "bg-violet-50 text-violet-700 border-violet-200 hover:bg-violet-100"
+                 }`}
+               >
+                 <Brain size={16} strokeWidth={2.5} />
+                 <span className="hidden sm:inline">Attention</span>
+               </motion.button>
 
-              {/* Focus mode toggle */}
-              <motion.button
-                whileHover={{ scale: 1.06 }}
-                whileTap={{ scale: 0.94 }}
-                onClick={() => setFocusMode(!focusMode)}
-                title="Focus Mode"
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all border text-sm font-black ${
-                  focusMode
-                    ? "bg-amber-400 text-white border-amber-400 shadow-md shadow-amber-400/30"
-                    : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
-                }`}
-              >
-                {focusMode ? <Minimize2 size={16} strokeWidth={2.5} /> : <Maximize2 size={16} strokeWidth={2.5} />}
-                <span className="hidden sm:inline">{focusMode ? "Exit Focus" : "Focus Mode"}</span>
-              </motion.button>
+               {/* Focus mode toggle */}
+               <motion.button
+                 whileHover={{ scale: 1.06 }}
+                 whileTap={{ scale: 0.94 }}
+                 onClick={() => setFocusMode(!focusMode)}
+                 title="Focus Mode"
+                 className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all border text-sm font-black ${
+                   focusMode
+                     ? "bg-white/15 text-white border-white/30 shadow-md shadow-white/10"
+                     : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
+                 }`}
+               >
+                 {focusMode ? <Minimize2 size={16} strokeWidth={2.5} /> : <Maximize2 size={16} strokeWidth={2.5} />}
+                 <span className="hidden sm:inline">{focusMode ? "Exit Focus" : "Focus Mode"}</span>
+               </motion.button>
+               {onContinue ? (
+                 <motion.button
+                   whileHover={{ scale: 1.05 }}
+                   whileTap={{ scale: 0.95 }}
+                   onClick={onContinue}
+                   className={`hidden lg:flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all border text-sm font-black ${
+                     focusMode
+                       ? "bg-gradient-to-r from-emerald-400/90 to-teal-400/90 text-white border-transparent shadow-lg"
+                       : `bg-gradient-to-r ${lesson.gradient} text-white border-transparent shadow-lg`
+                   }`}
+                 >
+                   <Play size={16} strokeWidth={2.5} /> Continue
+                 </motion.button>
+               ) : null}
             </div>
           </header>
 
@@ -584,11 +652,11 @@ export function LessonDetail({
           {/* Scrollable content */}
           <div
             ref={contentRef}
-            className={`flex-1 overflow-y-auto ${
+            className={`flex-1 min-h-0 overflow-y-auto ${
               focusMode ? "bg-slate-900/80" : "bg-transparent"
             }`}
           >
-            <div className="max-w-2xl mx-auto px-6 py-8">
+            <div className="w-full px-6 py-8 lg:px-10">
               {/* Chapter header */}
               <div className={`mb-8 pb-6 border-b ${focusMode ? "border-slate-700/60" : "border-slate-100"}`}>
                 <div className="flex items-center gap-3 mb-4">
@@ -718,11 +786,11 @@ export function LessonDetail({
         {/* RIGHT: Tools Panel */}
         <aside className={`hidden xl:flex flex-col w-64 shrink-0 border-l p-4 gap-4 ${
           focusMode
-            ? "bg-slate-900/95 border-slate-700 backdrop-blur-xl"
+            ? "bg-transparent border-white/10 backdrop-blur-xl"
             : "bg-white/50 backdrop-blur-xl border-sky-100/40"
         }`}>
           {/* Quick stats */}
-          <div className={`rounded-2xl p-4 border ${focusMode ? "bg-slate-800/80 border-slate-700" : "bg-gradient-to-br from-sky-50 to-cyan-50 border-sky-100"}`}>
+          <div className={`rounded-2xl p-4 border ${focusMode ? "bg-white/5 border-white/10" : "bg-gradient-to-br from-sky-50 to-cyan-50 border-sky-100"}`}>
             <p className={`text-[10px] font-black uppercase tracking-widest mb-3 ${focusMode ? "text-slate-500" : "text-slate-400"}`}>
               Session
             </p>
@@ -744,7 +812,7 @@ export function LessonDetail({
           </div>
 
           {/* Key points */}
-          <div className={`rounded-2xl p-4 border flex-1 ${focusMode ? "bg-slate-800/80 border-slate-700" : "bg-gradient-to-br from-slate-50 to-sky-50/40 border-slate-100"}`}>
+          <div className={`rounded-2xl p-4 border flex-1 ${focusMode ? "bg-white/5 border-white/10" : "bg-gradient-to-br from-slate-50 to-sky-50/40 border-slate-100"}`}>
             <div className="flex items-center gap-2 mb-3">
               <Sparkles size={14} className={focusMode ? "text-sky-400" : "text-sky-500"} strokeWidth={2.5} />
               <p className={`text-[10px] font-black uppercase tracking-widest ${focusMode ? "text-slate-400" : "text-slate-400"}`}>Key Points</p>
@@ -774,7 +842,7 @@ export function LessonDetail({
               onClick={() => setFocusMode(!focusMode)}
               className={`w-full py-3 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-all ${
                 focusMode
-                  ? "bg-amber-400 text-white shadow-lg shadow-amber-400/30 hover:bg-amber-500"
+                  ? "bg-white/15 text-white border border-white/25 shadow-lg shadow-white/10 hover:bg-white/25"
                   : "bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100"
               }`}
             >
@@ -784,10 +852,14 @@ export function LessonDetail({
             <motion.button
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.97 }}
-              onClick={() => { setShowAttentionSetup(true); setShowCameraPrompt(false); }}
+              onClick={() => {
+                setShowAttentionSetup(true);
+                setShowCameraPrompt(false);
+                setAttentionActive(true);
+              }}
               className={`w-full py-3 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-all ${
                 focusMode
-                  ? "bg-violet-500/30 text-violet-300 border border-violet-600 hover:bg-violet-500/40"
+                  ? "bg-white/10 text-white border border-white/20 hover:bg-white/20"
                   : "bg-violet-50 text-violet-700 border border-violet-200 hover:bg-violet-100"
               }`}
             >
@@ -797,9 +869,10 @@ export function LessonDetail({
             <motion.button
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.97 }}
+              onClick={onContinue}
               className={`w-full py-3 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-all ${
                 focusMode
-                  ? "bg-sky-500/35 text-white border border-sky-300/60 hover:bg-sky-500/45"
+                  ? "bg-gradient-to-r from-emerald-400/90 to-teal-400/90 text-white border border-white/5 shadow-lg"
                   : `bg-gradient-to-r ${lesson.gradient} text-white shadow-md`
               }`}
             >

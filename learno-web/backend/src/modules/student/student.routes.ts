@@ -4,6 +4,7 @@ import {
   getLessons,
   getDraftLessons,
   getLessonDetail,
+  getLessonPdf,
   approveLesson,
   rejectLesson,
   // Student Progress
@@ -68,6 +69,9 @@ route.get("/lessons", getLessons);
 
 // Get single lesson detail
 route.get("/lessons/:lessonId", getLessonDetail);
+
+// Get lesson PDF (student only)
+route.get("/lessons/:lessonId/pdf", checkRole("STUDENT"), getLessonPdf);
 
 // ═════════════════════════════════════════════════════
 // STUDENT ROUTES — Progress & XP
