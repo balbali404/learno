@@ -202,6 +202,7 @@ class StopSessionRequest(BaseModel):
     """Request from Express.js to stop a session."""
     session_id: str
     reason: Optional[str] = "manual"
+    force: bool = False
 
 class AnalyzeSessionRequest(BaseModel):
     """Request to summarize a processed session."""
@@ -329,6 +330,9 @@ class TeacherConnectionManager:
     def has_pending_auto_start(self, teacher_id: str, timetable_id: str) -> bool:
         return self.pending_auto_start.get(teacher_id) == timetable_id
 
+    def has_any_pending_auto_start(self, teacher_id: str) -> bool:
+        return teacher_id in self.pending_auto_start
+
     async def send_alert(self, teacher_id: str, message: str, alert_type: str = "alert"):
         await self.send_to_teacher(teacher_id, {
             "type": alert_type,
@@ -396,39 +400,71 @@ async def check_upcoming_session(teacher_id: str) -> Optional[Dict[str, Any]]:
     
     return None
 
+def has_teacher_live_session(teacher_id: str) -> bool:
+    """True if teacher currently has a non-terminal active session in FastAPI memory."""
+    for session in active_sessions.values():
+        if session.get("professor_id") != teacher_id:
+            continue
+        status = session.get("status")
+        if status in [SessionStatus.RECORDING, SessionStatus.WAITING_UPLOAD, SessionStatus.PROCESSING]:
+            return True
+    return False
+
 async def auto_start_countdown(teacher_id: str, timetable_entry: Dict[str, Any]):
     """Send countdown alerts and auto-start session."""
     timetable_id = timetable_entry.get("id")
+    if has_teacher_live_session(teacher_id):
+        await teacher_manager.send_to_teacher(teacher_id, {
+            "type": "auto_start_cancelled",
+            "message": "Auto-start skipped because you already have an active session.",
+        })
+        return
+
     if timetable_id:
+        # Prevent duplicate countdown tasks for the same teacher/timetable.
+        if teacher_manager.has_pending_auto_start(teacher_id, timetable_id):
+            return
+        if teacher_manager.has_any_pending_auto_start(teacher_id):
+            return
         teacher_manager.set_pending_auto_start(teacher_id, timetable_id)
 
-    # Send initial alert
-    await teacher_manager.send_to_teacher(teacher_id, {
-        "type": "auto_start_alert",
-        "message": "Session starting in 5 seconds...",
-        "countdown": 5,
-        "timetable": timetable_entry
-    })
-    
-    # Countdown from 5 to 1
-    for i in range(5, 0, -1):
-        await asyncio.sleep(1)
-        if timetable_id and not teacher_manager.has_pending_auto_start(teacher_id, timetable_id):
+    session_id = f"auto_{teacher_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+
+    try:
+        # Send initial alert
+        await teacher_manager.send_to_teacher(teacher_id, {
+            "type": "auto_start_alert",
+            "message": "Session starting in 5 seconds...",
+            "countdown": 5,
+            "seconds": 5,
+            "timetable": timetable_entry
+        })
+
+        # Countdown from 5 to 1
+        for i in range(5, 0, -1):
+            await asyncio.sleep(1)
+            if timetable_id and not teacher_manager.has_pending_auto_start(teacher_id, timetable_id):
+                await teacher_manager.send_to_teacher(teacher_id, {
+                    "type": "auto_start_cancelled",
+                    "message": "Auto-start cancelled",
+                })
+                return
+
+            remaining = i - 1
+            await teacher_manager.send_to_teacher(teacher_id, {
+                "type": "auto_start_countdown",
+                "countdown": remaining,
+                "seconds": remaining,
+                "message": f"Starting in {remaining}..." if i > 1 else "Starting now!"
+            })
+
+        if has_teacher_live_session(teacher_id):
             await teacher_manager.send_to_teacher(teacher_id, {
                 "type": "auto_start_cancelled",
-                "message": "Auto-start cancelled",
+                "message": "Auto-start skipped because another session is already active.",
             })
             return
-        await teacher_manager.send_to_teacher(teacher_id, {
-            "type": "auto_start_countdown",
-            "countdown": i - 1,
-            "message": f"Starting in {i-1}..." if i > 1 else "Starting now!"
-        })
-    
-    # Auto-start the session by calling Express.js
-    session_id = f"auto_{teacher_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-    
-    try:
+
         async with httpx.AsyncClient() as client:
             response = await client.post(
                 "http://localhost:4000/api/learno/sessions/start",
@@ -444,7 +480,7 @@ async def auto_start_countdown(teacher_id: str, timetable_entry: Dict[str, Any])
                 },
                 timeout=10.0
             )
-            
+
             if response.status_code in [200, 201]:
                 result = response.json()
                 await teacher_manager.send_to_teacher(teacher_id, {
@@ -464,6 +500,12 @@ async def auto_start_countdown(teacher_id: str, timetable_entry: Dict[str, Any])
                         "data": {"auto_start": True}
                     }
                 ))
+            else:
+                await teacher_manager.send_to_teacher(teacher_id, {
+                    "type": "auto_start_failed",
+                    "message": "Failed to auto-start session",
+                    "error": f"HTTP {response.status_code}",
+                })
     except Exception as e:
         await teacher_manager.send_to_teacher(teacher_id, {
             "type": "auto_start_failed",
@@ -471,7 +513,7 @@ async def auto_start_countdown(teacher_id: str, timetable_entry: Dict[str, Any])
             "message": "Failed to auto-start session"
         })
     finally:
-        if timetable_id:
+        if timetable_id and teacher_manager.has_pending_auto_start(teacher_id, timetable_id):
             teacher_manager.clear_pending_auto_start(teacher_id)
 
 async def auto_stop_session(session_id: str, teacher_id: str, duration_minutes: int):
@@ -1201,7 +1243,74 @@ async def stop_session(request: StopSessionRequest, background_tasks: Background
     session_id = request.session_id
 
     if session_id not in active_sessions:
+        if request.force:
+            return {
+                "success": True,
+                "session_id": session_id,
+                "status": "not_found",
+                "message": "Session not found in FastAPI; treated as already stopped."
+            }
         raise HTTPException(404, f"Session {session_id} not found")
+
+    session_data = active_sessions[session_id]
+    teacher_id = session_data.get("professor_id")
+
+    # Cancel auto-stop timer if exists
+    if session_id in teacher_manager.session_timers:
+        teacher_manager.session_timers[session_id].cancel()
+        del teacher_manager.session_timers[session_id]
+
+    if request.force:
+        previous_status = session_data.get("status")
+        previous_status_value = (
+            previous_status.value
+            if isinstance(previous_status, SessionStatus)
+            else str(previous_status)
+        )
+
+        session_data["status"] = SessionStatus.FAILED
+        session_data["stopped_at"] = datetime.utcnow().isoformat()
+        session_data["stop_reason"] = request.reason or "force_stop"
+        session_data["forced_stop"] = True
+
+        # If recorder is still running, stop it immediately without processing.
+        if previous_status == SessionStatus.RECORDING:
+            try:
+                recording_path = generate_recording_filename(session_data)
+                saved_path = local_recorder.stop(recording_path)
+                if saved_path:
+                    session_data["recording_path"] = saved_path
+            except Exception as e:
+                print(f"Error force-stopping local recording: {e}")
+
+        if teacher_id:
+            if teacher_manager.get_active_session(teacher_id) == session_id:
+                teacher_manager.clear_active_session(teacher_id)
+            teacher_manager.clear_pending_auto_start(teacher_id)
+            await teacher_manager.send_to_teacher(teacher_id, {
+                "type": "session_force_stopped",
+                "session_id": session_id,
+                "message": "Session force-stopped."
+            })
+
+        await add_alert(
+            session_id,
+            AlertType.SESSION_ENDED,
+            "Session force-stopped.",
+            severity="warning",
+            data={
+                "reason": request.reason or "force_stop",
+                "forced": True,
+                "previous_status": previous_status_value,
+            }
+        )
+
+        return {
+            "success": True,
+            "session_id": session_id,
+            "status": "failed",
+            "message": "Session force-stopped."
+        }
 
     # Update session status
     active_sessions[session_id]["status"] = SessionStatus.WAITING_UPLOAD
@@ -1217,12 +1326,7 @@ async def stop_session(request: StopSessionRequest, background_tasks: Background
         if saved_path:
             active_sessions[session_id]["recording_path"] = saved_path
             active_sessions[session_id]["upload_at"] = datetime.utcnow().isoformat()
-            
-            # Cancel auto-stop timer if exists
-            if session_id in teacher_manager.session_timers:
-                teacher_manager.session_timers[session_id].cancel()
-                del teacher_manager.session_timers[session_id]
-            
+
             # Start background processing automatically (skip Raspberry Pi upload)
             background_tasks.add_task(
                 process_audio_background,
@@ -1740,14 +1844,24 @@ async def teacher_websocket_endpoint(websocket: WebSocket, teacher_id: str):
         # Check for upcoming sessions on connect
         upcoming_session = await check_upcoming_session(teacher_id)
         if upcoming_session:
-            # Session starting soon - initiate auto-start
-            await websocket.send_json({
-                "type": "upcoming_session",
-                "message": "You have a session starting now!",
-                "timetable": upcoming_session
-            })
-            # Start the countdown in background
-            asyncio.create_task(auto_start_countdown(teacher_id, upcoming_session))
+            timetable_id = upcoming_session.get("id")
+            can_schedule_auto_start = (
+                not has_teacher_live_session(teacher_id)
+                and not teacher_manager.has_any_pending_auto_start(teacher_id)
+                and not (
+                    timetable_id
+                    and teacher_manager.has_pending_auto_start(teacher_id, timetable_id)
+                )
+            )
+            if can_schedule_auto_start:
+                # Session starting soon - initiate auto-start
+                await websocket.send_json({
+                    "type": "upcoming_session",
+                    "message": "You have a session starting now!",
+                    "timetable": upcoming_session
+                })
+                # Start the countdown in background
+                asyncio.create_task(auto_start_countdown(teacher_id, upcoming_session))
         else:
             missed_session = await check_missed_session(teacher_id)
             if missed_session:
@@ -1771,12 +1885,22 @@ async def teacher_websocket_endpoint(websocket: WebSocket, teacher_id: str):
                 await websocket.send_json({"type": "pong"})
                 upcoming = await check_upcoming_session(teacher_id)
                 if upcoming:
-                    await websocket.send_json({
-                        "type": "upcoming_session",
-                        "message": "You have a session starting now!",
-                        "timetable": upcoming,
-                    })
-                    asyncio.create_task(auto_start_countdown(teacher_id, upcoming))
+                    timetable_id = upcoming.get("id")
+                    can_schedule_auto_start = (
+                        not has_teacher_live_session(teacher_id)
+                        and not teacher_manager.has_any_pending_auto_start(teacher_id)
+                        and not (
+                            timetable_id
+                            and teacher_manager.has_pending_auto_start(teacher_id, timetable_id)
+                        )
+                    )
+                    if can_schedule_auto_start:
+                        await websocket.send_json({
+                            "type": "upcoming_session",
+                            "message": "You have a session starting now!",
+                            "timetable": upcoming,
+                        })
+                        asyncio.create_task(auto_start_countdown(teacher_id, upcoming))
                 else:
                     missed = await check_missed_session(teacher_id)
                     if missed:

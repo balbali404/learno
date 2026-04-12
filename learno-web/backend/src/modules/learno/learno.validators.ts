@@ -165,6 +165,7 @@ export type StartSessionInput = z.infer<typeof StartSessionSchema>;
 export const StopSessionSchema = z.object({
   sessionId: z.string(),
   reason: z.string().optional().default("manual"),
+  force: z.boolean().optional().default(false),
 });
 
 export type StopSessionInput = z.infer<typeof StopSessionSchema>;

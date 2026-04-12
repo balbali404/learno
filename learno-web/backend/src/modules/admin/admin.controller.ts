@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import http from "node:http";
 import https from "node:https";
 import prisma from "../../config/prisma.js";
+import { refreshEnvironmentIngest } from "../../core/jobs/environmentIngest.js";
 import { calculateAge } from "../../utils/calculateAge.js";
 import type { AdminStartSessionInput, AdminStopSessionInput } from "./admin.validators.js";
 
@@ -161,6 +162,9 @@ type SensorTelemetryPayload = {
   metrics?: {
     lightLux?: number | null;
     mq7LevelPct?: number | null;
+    co2Ppm?: number | null;
+    temperatureC?: number | null;
+    humidityPct?: number | null;
   };
 };
 
@@ -203,13 +207,16 @@ const buildEnvironmentSnapshot = (telemetry?: SensorTelemetryPayload | null) => 
 
   const lightLux = telemetry.metrics?.lightLux ?? null;
   const mq7LevelPct = telemetry.metrics?.mq7LevelPct ?? null;
+  const directCo2Ppm = telemetry.metrics?.co2Ppm ?? null;
 
   const lightPct =
     lightLux == null ? 0 : clamp(Math.round((lightLux / 800) * 100), 0, 100);
-  const co2Ppm =
+  const computedCo2 =
     mq7LevelPct == null
-      ? 0
+      ? null
       : clamp(Math.round(400 + (mq7LevelPct / 100) * 1600), 400, 2000);
+  const co2PpmRaw = directCo2Ppm ?? computedCo2;
+  const co2Ppm = co2PpmRaw == null ? 0 : clamp(Math.round(co2PpmRaw), 400, 2000);
 
   return {
     noise: 0,
@@ -1664,6 +1671,10 @@ export const startSessionAsAdmin = async (req: Request, res: Response): Promise<
       },
     });
 
+    refreshEnvironmentIngest().catch((err) => {
+      console.error("environmentIngest refresh failed:", err);
+    });
+
     let fastApiForwarded = true;
     let fastApiWarning: string | null = null;
 
@@ -1738,6 +1749,10 @@ export const stopSessionAsAdmin = async (req: Request, res: Response): Promise<v
           ? Math.round((Date.now() - session.actualStart.getTime()) / 60000)
           : null,
       },
+    });
+
+    refreshEnvironmentIngest().catch((err) => {
+      console.error("environmentIngest refresh failed:", err);
     });
 
     let fastApiForwarded = true;

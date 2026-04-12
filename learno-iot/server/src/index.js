@@ -27,6 +27,7 @@ app.use(express.static(publicDir));
 
 let latestTelemetry = null;
 const history = [];
+const announcedSessionStarts = new Set();
 
 function toNumberOrNull(value) {
   if (value == null || value === "") {
@@ -105,6 +106,62 @@ function normalizeTelemetry(payload) {
   };
 }
 
+function extractSessionContext(payload) {
+  const sessionIdCandidates = [
+    payload?.sessionId,
+    payload?.session_id,
+    payload?.session?.id
+  ];
+  const teacherIdCandidates = [
+    payload?.teacherId,
+    payload?.teacher_id,
+    payload?.teacher?.id,
+    payload?.professor_id
+  ];
+
+  const sessionId = sessionIdCandidates.find(
+    (value) => typeof value === "string" && value.trim()
+  );
+  const teacherId = teacherIdCandidates.find(
+    (value) => typeof value === "string" && value.trim()
+  );
+  const status = [
+    payload?.status,
+    payload?.sessionStatus,
+    payload?.session?.status
+  ].find((value) => typeof value === "string" && value.trim());
+
+  return {
+    sessionId: sessionId?.trim() ?? null,
+    teacherId: teacherId?.trim() ?? null,
+    status: status?.toLowerCase() ?? null
+  };
+}
+
+function logSessionStartIfPresent(payload) {
+  const { sessionId, teacherId, status } = extractSessionContext(payload);
+  const eventType =
+    typeof payload?.event === "string" ? payload.event.toLowerCase() : null;
+  const hasStartSignal =
+    eventType === "session_started" ||
+    payload?.sessionStarted === true ||
+    status === "recording" ||
+    status === "started";
+
+  if (!sessionId || !hasStartSignal) {
+    return;
+  }
+
+  if (announcedSessionStarts.has(sessionId)) {
+    return;
+  }
+
+  announcedSessionStarts.add(sessionId);
+  console.log(
+    `[SESSION] started | teacherId=${teacherId ?? "unknown"} | sessionId=${sessionId}`
+  );
+}
+
 function pushHistory(entry) {
   history.push(entry);
   if (history.length > MAX_HISTORY) {
@@ -169,6 +226,8 @@ app.get("/api/history", (request, response) => {
 });
 
 app.post("/api/telemetry", async (request, response) => {
+  logSessionStartIfPresent(request.body);
+
   const telemetry = normalizeTelemetry(request.body);
   latestTelemetry = telemetry;
   pushHistory(telemetry);
@@ -316,7 +375,18 @@ function broadcast(message) {
   });
 }
 
-wss.on("connection", (socket) => {
+wss.on("connection", (socket, request) => {
+  const remoteAddress = request?.socket?.remoteAddress ?? "unknown";
+  console.log(
+    `[WS] client connected | ip=${remoteAddress} | clients=${wss.clients.size}`
+  );
+
+  socket.on("close", () => {
+    console.log(
+      `[WS] client disconnected | ip=${remoteAddress} | clients=${wss.clients.size}`
+    );
+  });
+
   socket.send(
     JSON.stringify({
       type: "snapshot",

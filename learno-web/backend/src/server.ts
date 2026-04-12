@@ -17,6 +17,7 @@ import adminRoutes from "./modules/admin/admin.routes.js";
 import neuroRoutes from "./modules/neuro/neuro.routes.js";
 import { initSocket } from "./core/socket.js";
 import { startSessionScheduler } from "./core/jobs/sessionScheduler.js";
+import { refreshEnvironmentIngest } from "./core/jobs/environmentIngest.js";
 
 const app = express();
 const httpServer = createServer(app);
@@ -73,5 +74,8 @@ httpServer.listen(PORT, () => {
 });
 
 startSessionScheduler();
+refreshEnvironmentIngest().catch((err) => {
+  console.error("environmentIngest refresh failed:", err);
+});
 
 export { app, httpServer, io };

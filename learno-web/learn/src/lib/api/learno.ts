@@ -18,6 +18,7 @@ export interface StartSessionInput {
 export interface StopSessionInput {
   sessionId: string;
   reason?: string;
+  force?: boolean;
 }
 
 export const learnoApi = {
@@ -39,7 +40,7 @@ export const learnoApi = {
   },
 
   stopSession(input: StopSessionInput) {
-    return apiRequest<{ success: boolean; sessionId: string; status: string }>(
+    return apiRequest<{ success: boolean; sessionId: string; status: string; force?: boolean }>(
       "/learno/sessions/stop",
       {
         method: "POST",

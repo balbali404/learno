@@ -29,6 +29,12 @@ interface FeedItem {
   timestamp: string;
 }
 
+interface AutoStartPrompt {
+  subject: string;
+  className: string;
+  countdown: number;
+}
+
 const emptyDashboard: TeacherDashboard = {
   teacher: null,
   unreadMessages: 0,
@@ -109,6 +115,7 @@ export function DashboardOverview() {
   const [error, setError] = useState<string | null>(null);
   const [socketState, setSocketState] = useState<ConnectionState>('disconnected');
   const [fastApiState, setFastApiState] = useState<ConnectionState>('disconnected');
+  const [autoStartPrompt, setAutoStartPrompt] = useState<AutoStartPrompt | null>(null);
 
   const fastApiSocketRef = useRef<WebSocket | null>(null);
   const fastApiPingRef = useRef<number | null>(null);
@@ -319,7 +326,19 @@ export function DashboardOverview() {
             type?: string;
             message?: string;
             seconds?: number;
+            countdown?: number;
+            timetable?: {
+              class?: { name?: string };
+              subject?: { name?: string };
+            };
           };
+
+          const countdown =
+            typeof payload.countdown === 'number'
+              ? payload.countdown
+              : typeof payload.seconds === 'number'
+                ? payload.seconds
+                : 0;
 
           switch (payload.type) {
             case 'connected':
@@ -329,14 +348,37 @@ export function DashboardOverview() {
               addFeed('warning', payload.message ?? 'Upcoming session detected.');
               break;
             case 'auto_start_alert':
+              setAutoStartPrompt({
+                subject: payload.timetable?.subject?.name ?? 'Scheduled Session',
+                className: payload.timetable?.class?.name ?? 'Your class',
+                countdown: countdown || 5,
+              });
               addFeed('warning', payload.message ?? 'Auto-start alert received.');
               break;
             case 'auto_start_countdown':
-              addFeed('warning', `Auto-start in ${payload.seconds ?? 0}s.`);
+              setAutoStartPrompt((prev) =>
+                prev
+                  ? { ...prev, countdown }
+                  : {
+                      subject: 'Scheduled Session',
+                      className: 'Your class',
+                      countdown,
+                    },
+              );
+              addFeed('warning', `Auto-start in ${countdown}s.`);
               break;
             case 'session_auto_started':
+              setAutoStartPrompt(null);
               addFeed('success', payload.message ?? 'Session auto-started.');
               loadData().catch(() => null);
+              break;
+            case 'auto_start_cancelled':
+              setAutoStartPrompt(null);
+              addFeed('info', payload.message ?? 'Auto-start cancelled.');
+              break;
+            case 'auto_start_failed':
+              setAutoStartPrompt(null);
+              addFeed('error', payload.message ?? 'Auto-start failed.');
               break;
             case 'auto_stop_alert':
               addFeed('warning', payload.message ?? 'Auto-stop alert received.');
@@ -380,6 +422,7 @@ export function DashboardOverview() {
         }
 
         setFastApiState('disconnected');
+        setAutoStartPrompt(null);
         clearFastApiTimers();
         addFeed('warning', 'FastAPI realtime disconnected. Reconnecting...');
         fastApiReconnectRef.current = window.setTimeout(connectFastApi, 5_000);
@@ -391,6 +434,7 @@ export function DashboardOverview() {
     return () => {
       cancelled = true;
       clearFastApiTimers();
+      setAutoStartPrompt(null);
       fastApiSocketRef.current?.close();
       fastApiSocketRef.current = null;
       setFastApiState('disconnected');
@@ -404,6 +448,10 @@ export function DashboardOverview() {
       ) ?? null,
     [sessions],
   );
+
+  const hasRecordingSession = activeSession?.status === 'RECORDING';
+  const hasStuckSession =
+    activeSession?.status === 'WAITING_UPLOAD' || activeSession?.status === 'PROCESSING';
 
   const startSession = async (entry: TimetableEntry) => {
     setIsMutating(true);
@@ -439,7 +487,7 @@ export function DashboardOverview() {
   };
 
   const stopSession = async () => {
-    if (!activeSession) {
+    if (!activeSession || activeSession.status !== 'RECORDING') {
       return;
     }
 
@@ -458,6 +506,40 @@ export function DashboardOverview() {
         setError(err.message);
       } else {
         setError('Failed to stop session.');
+      }
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const forceStopStuckSession = async () => {
+    if (!activeSession || !hasStuckSession) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Force-stop this stuck session (${activeSession.status})? This marks it as failed.`,
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    setIsMutating(true);
+    setError(null);
+
+    try {
+      await learnoApi.stopSession({
+        sessionId: activeSession.id,
+        reason: 'force_stop_stuck',
+        force: true,
+      });
+      addFeed('warning', `Session ${activeSession.id.slice(0, 8)} force-stopped.`);
+      await loadData();
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError('Failed to force-stop session.');
       }
     } finally {
       setIsMutating(false);
@@ -515,6 +597,11 @@ export function DashboardOverview() {
     }
 
     socket.send(JSON.stringify(payload));
+  };
+
+  const cancelAutoStart = () => {
+    requestFastApiAction({ type: 'cancel_auto_start' });
+    setAutoStartPrompt(null);
   };
 
   if (!token || !user) {
@@ -616,7 +703,7 @@ export function DashboardOverview() {
         <section className="xl:col-span-2 bg-white rounded-xl border border-slate-100 overflow-hidden">
           <header className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
             <div>
-              <h2 className="font-semibold text-slate-800">Today's Timetable</h2>
+              <h2 className="font-semibold text-slate-800">Today&apos;s Timetable</h2>
               <p className="text-xs text-slate-500 mt-0.5">Start sessions directly from your schedule</p>
             </div>
             <span className="text-xs text-slate-400">{timetable.length} entries</span>
@@ -650,7 +737,7 @@ export function DashboardOverview() {
                 <button
                   type="button"
                   onClick={() => startSession(entry)}
-                  disabled={isMutating || isLoading || Boolean(activeSession)}
+                  disabled={isMutating || isLoading || hasRecordingSession}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <PlayCircle size={13} />
@@ -694,20 +781,34 @@ export function DashboardOverview() {
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={stopSession}
-                disabled={isMutating || activeSession.status !== 'RECORDING'}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <Square size={13} />
-                Stop Active Session
-              </button>
+              {activeSession.status === 'RECORDING' ? (
+                <button
+                  type="button"
+                  onClick={stopSession}
+                  disabled={isMutating}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <Square size={13} />
+                  Stop Active Session
+                </button>
+              ) : null}
+
+              {hasStuckSession ? (
+                <button
+                  type="button"
+                  onClick={forceStopStuckSession}
+                  disabled={isMutating}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-700 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <Square size={13} />
+                  Force Stop Stuck Session
+                </button>
+              ) : null}
 
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => requestFastApiAction({ type: 'cancel_auto_start' })}
+                  onClick={cancelAutoStart}
                   className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
                 >
                   Cancel Auto-start
@@ -801,6 +902,28 @@ export function DashboardOverview() {
           ))}
         </div>
       </section>
+
+      {autoStartPrompt ? (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/45 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-sky-200 bg-white p-5 shadow-xl">
+            <p className="text-xs font-semibold uppercase tracking-wide text-sky-600">Auto-start alert</p>
+            <p className="mt-2 text-lg font-semibold text-slate-900">
+              {autoStartPrompt.subject}
+            </p>
+            <p className="mt-1 text-sm text-slate-600">{autoStartPrompt.className}</p>
+            <p className="mt-4 rounded-lg border border-sky-100 bg-sky-50 px-3 py-2 text-center text-sm font-medium text-sky-700">
+              Starts in {autoStartPrompt.countdown}s
+            </p>
+            <button
+              type="button"
+              onClick={cancelAutoStart}
+              className="mt-4 w-full rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100"
+            >
+              Cancel Auto-start
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {isMutating ? (
         <div className="fixed bottom-5 right-5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600 shadow-lg flex items-center gap-2">

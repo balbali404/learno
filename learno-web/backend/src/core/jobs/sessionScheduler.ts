@@ -1,5 +1,6 @@
 import prisma from "../../config/prisma.js";
 import { io } from "../socket.js";
+import { refreshEnvironmentIngest } from "./environmentIngest.js";
 
 const DAY_ORDER = [
   "SUNDAY",
@@ -93,6 +94,10 @@ const autoStartSession = async (timetable: {
     },
   });
 
+  refreshEnvironmentIngest().catch((err) => {
+    console.error("environmentIngest refresh failed:", err);
+  });
+
   try {
     await fetch(`${resolveFastApiBaseUrl()}/session/start`, {
       method: "POST",
@@ -130,6 +135,10 @@ const autoStopSession = async (session: { id: string; teacherId: string; actualS
         ? Math.round((Date.now() - session.actualStart.getTime()) / 60000)
         : null,
     },
+  });
+
+  refreshEnvironmentIngest().catch((err) => {
+    console.error("environmentIngest refresh failed:", err);
   });
 
   try {

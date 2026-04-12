@@ -3,6 +3,7 @@ import {
   getDashboard,
   getClasses,
   getClassStudents,
+  getClassEnvironmentLatest,
   getStudents,
   getTimetable,
   getNotifications,
@@ -26,6 +27,7 @@ route.use(authenticate, checkRole("TEACHER"));
 route.get("/dashboard", getDashboard);
 route.get("/classes", getClasses);
 route.get("/classes/:classId/students", getClassStudents);
+route.get("/classes/:classId/environment/latest", getClassEnvironmentLatest);
 route.get("/students", getStudents);
 route.get("/timetable", getTimetable);
 

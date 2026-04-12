@@ -145,6 +145,51 @@ export const getClassStudents = async (req: Request, res: Response): Promise<voi
   }
 };
 
+// â”€â”€ GET Latest Class Environment Reading â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+export const getClassEnvironmentLatest = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const teacherId = req.user!.id;
+    const classId = req.params.classId as string;
+
+    const teachesClass = await prisma.timetable.findFirst({
+      where: { teacherId, classId },
+      select: { id: true },
+    });
+
+    if (!teachesClass) {
+      res.status(403).json({ message: "Forbidden. You do not teach this class." });
+      return;
+    }
+
+    const reading = await prisma.environmentReading.findFirst({
+      where: { classId },
+      orderBy: { receivedAt: "desc" },
+    });
+
+    if (!reading) {
+      res.json({ reading: null });
+      return;
+    }
+
+    res.json({
+      reading: {
+        id: reading.id,
+        classId: reading.classId,
+        sessionId: reading.sessionId,
+        deviceId: reading.deviceId,
+        co2Ppm: reading.co2Ppm,
+        temperatureC: reading.temperatureC,
+        humidityPct: reading.humidityPct,
+        lightLux: reading.lightLux,
+        receivedAt: reading.receivedAt,
+      },
+    });
+  } catch (error) {
+    console.error("getClassEnvironmentLatest error:", error);
+    res.status(500).json({ message: "Failed to fetch class environment" });
+  }
+};
+
 // ── GET All Students ────────────────────────────────
 export const getStudents = async (req: Request, res: Response): Promise<void> => {
   try {

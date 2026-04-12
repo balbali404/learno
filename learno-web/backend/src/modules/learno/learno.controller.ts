@@ -3,6 +3,7 @@ import path from "path";
 import fs from "fs";
 import prisma from "../../config/prisma.js";
 import { io } from "../../core/socket.js";
+import { refreshEnvironmentIngest } from "../../core/jobs/environmentIngest.js";
 import {
   WebhookPayloadSchema,
   ProcessingCompleteDataSchema,
@@ -645,6 +646,10 @@ export const startSession = async (req: Request, res: Response): Promise<void> =
       },
     });
 
+    refreshEnvironmentIngest().catch((err) => {
+      console.error("environmentIngest refresh failed:", err);
+    });
+
     let fastApiForwarded = true;
     let fastApiWarning: string | null = null;
 
@@ -700,6 +705,7 @@ export const stopSession = async (req: Request, res: Response): Promise<void> =>
   try {
     const teacherId = req.user!.id;
     const body = req.body as StopSessionInput;
+    const forceStop = body.force === true;
 
     // Verify ownership
     const session = await prisma.session.findUnique({
@@ -711,16 +717,35 @@ export const stopSession = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
+    if (!forceStop && session.status !== "RECORDING") {
+      res.status(409).json({
+        message: `Session is ${session.status} and cannot be stopped normally.`,
+      });
+      return;
+    }
+
+    const nextStatus = forceStop ? "FAILED" : "WAITING_UPLOAD";
+    const now = new Date();
+
     // Update local session
     await prisma.session.update({
       where: { id: body.sessionId },
       data: {
-        status: "WAITING_UPLOAD",
-        actualEnd: new Date(),
-        durationMinutes: session.actualStart
-          ? Math.round((Date.now() - session.actualStart.getTime()) / 60000)
-          : null,
+        status: nextStatus,
+        actualEnd: session.actualEnd ?? now,
+        durationMinutes:
+          session.durationMinutes ??
+          (session.actualStart
+            ? Math.round((Date.now() - session.actualStart.getTime()) / 60000)
+            : null),
+        errorMessage: forceStop
+          ? `Force-stopped by teacher (${body.reason ?? "manual"}).`
+          : undefined,
       },
+    });
+
+    refreshEnvironmentIngest().catch((err) => {
+      console.error("environmentIngest refresh failed:", err);
     });
 
     // Forward to FastAPI
@@ -731,13 +756,19 @@ export const stopSession = async (req: Request, res: Response): Promise<void> =>
         body: JSON.stringify({
           session_id: body.sessionId,
           reason: body.reason,
+          force: forceStop,
         }),
       });
     } catch (err) {
       console.error("Failed to reach FastAPI for session stop:", err);
     }
 
-    res.json({ success: true, sessionId: body.sessionId, status: "waiting_upload" });
+    res.json({
+      success: true,
+      sessionId: body.sessionId,
+      status: nextStatus.toLowerCase(),
+      force: forceStop,
+    });
   } catch (error) {
     console.error("stopSession error:", error);
     res.status(500).json({ message: "Failed to stop session" });
