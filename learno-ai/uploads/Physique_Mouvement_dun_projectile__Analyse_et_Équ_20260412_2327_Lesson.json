@@ -1,0 +1,145 @@
+{
+  "lessonId": "lesson_e354f0a1aa4e",
+  "sessionId": "upl_cmnt2n68_1776032218243",
+  "teacherId": "cmnt2n68o0002s4wbtr31vpqd",
+  "classId": null,
+  "subjectId": null,
+  "title": "Mouvement d'un projectile : Analyse et Équation de Trajectoire",
+  "subject": "Physique",
+  "subjectColor": "#F59E0B",
+  "description": "Plongez dans l'étude du mouvement des projectiles, des balles lancées aux satellites en orbite. Cette leçon avancée vous guidera à travers les principes fondamentaux de la cinématique pour établir l'équation de la trajectoire d'un projectile, un concept clé en physique.",
+  "difficulty": "ADVANCED",
+  "gradeLevel": 10,
+  "ageGroup": "14-16",
+  "totalDurationMin": 25,
+  "totalXP": 120,
+  "rating": 0.0,
+  "ratingCount": 0,
+  "studentsEnrolled": 0,
+  "completionRate": 0.0,
+  "chapters": [
+    {
+      "chapterId": "ch_f2f42f3b",
+      "chapterNumber": 1,
+      "title": "Introduction au Mouvement de Projectile",
+      "content": "Imaginez lancer une balle ou tirer une flèche. Ces objets, une fois lancés, sont appelés projectiles. Leur mouvement est fascinant et complexe, mais il peut être décrit avec précision grâce à la physique. Dans cette leçon, nous allons explorer le mouvement de projectiles, en particulier lorsqu'ils sont lancés depuis une certaine hauteur avec une vitesse initiale. Nous allons établir l'équation mathématique qui décrit leur chemin, ou trajectoire, dans l'espace. Un projectile est soumis principalement à la force de gravité, qui le tire vers le bas. Nous ignorerons la résistance de l'air pour simplifier notre analyse et nous concentrer sur les principes fondamentaux de la cinématique. La compréhension de ces mouvements est essentielle dans de nombreux domaines, de l'ingénierie à l'astronomie, et constitue la base pour des études plus avancées en mécanique.",
+      "summary": "Ce chapitre introduit la notion de projectile et le contexte de son mouvement sous l'effet de la gravité, en préparant l'étude de sa trajectoire.",
+      "durationMin": 5,
+      "readingTimeSec": 120,
+      "xpReward": 25,
+      "keyInsight": "La trajectoire d'un projectile est principalement déterminée par la gravité et ses conditions de lancement, et non par la force initiale qui l'a propulsé.",
+      "keyPoints": [
+        "Définition d'un projectile",
+        "Forces agissant sur un projectile",
+        "Importance des conditions initiales"
+      ]
+    },
+    {
+      "chapterId": "ch_37554676",
+      "chapterNumber": 2,
+      "title": "Les Équations Horaires du Mouvement",
+      "content": "Pour décrire le mouvement d'un projectile, nous devons d'abord établir un système de coordonnées. Nous utiliserons un repère cartésien (O; x, y) avec l'origine O au point de lancement, l'axe des x horizontal et l'axe des y vertical, orienté vers le haut. L'accélération de la pesanteur, g (environ 9,81 m/s²), agit uniquement verticalement vers le bas. Par conséquent, l'accélération axiale est ax = 0 et ay = -g (si y est vers le haut). La vitesse initiale V0 est un vecteur qui fait un angle alpha avec l'horizontale. Ses composantes sont V0x = V0 * cos(alpha) et V0y = V0 * sin(alpha). En intégrant l'accélération par rapport au temps, nous obtenons les équations de la vitesse: Vx(t) = V0x et Vy(t) = V0y - gt. En intégrant à nouveau, nous obtenons les équations horaires de la position: x(t) = V0x * t et y(t) = H + V0y * t - (1/2)gt². H représente la hauteur initiale de lancement. Ces équations décrivent la position du projectile à tout instant t et sont les fondations pour dériver l'équation de la trajectoire.",
+      "summary": "Ce chapitre explique comment établir les équations horaires de la position (x(t) et y(t)) en décomposant la vitesse initiale et en intégrant l'accélération de la pesanteur.",
+      "durationMin": 7,
+      "readingTimeSec": 160,
+      "xpReward": 35,
+      "keyInsight": "Le mouvement horizontal d'un projectile est uniforme (vitesse constante), tandis que son mouvement vertical est uniformément varié (accélération constante due à la gravité).",
+      "keyPoints": [
+        "Système de coordonnées",
+        "Décomposition de la vitesse initiale",
+        "Équations de l'accélération",
+        "Équations de la vitesse",
+        "Équations de la position"
+      ]
+    },
+    {
+      "chapterId": "ch_7679adde",
+      "chapterNumber": 3,
+      "title": "L'Équation de la Trajectoire Parabolique",
+      "content": "L'objectif principal est de trouver la forme de la trajectoire, c'est-à-dire une relation directe entre y et x, sans la variable temps (t). Nous avons les équations paramétriques: x(t) = V0x * t et y(t) = H + V0y * t - (1/2)gt². À partir de l'équation pour x(t), nous pouvons exprimer le temps t en fonction de x: t = x / V0x. Il est crucial de noter que V0x ne doit pas être nul, ce qui signifie que l'angle alpha ne doit pas être de 90 degrés (lancement purement vertical). Maintenant, nous substituons cette expression de t dans l'équation de y(t): y(x) = H + V0y * (x / V0x) - (1/2)g * (x / V0x)². En réarrangeant les termes, nous obtenons: y(x) = (-g / (2 * V0x²)) * x² + (V0y / V0x) * x + H. Cette équation est de la forme y = ax² + bx + c, qui est l'équation caractéristique d'une parabole. Cela confirme que la trajectoire d'un projectile dans un champ de gravité uniforme (sans résistance de l'air) est toujours parabolique, une découverte fondamentale en physique.",
+      "summary": "Ce chapitre détaille la dérivation de l'équation cartésienne de la trajectoire (y(x)) en éliminant le temps des équations horaires, révélant sa nature parabolique.",
+      "durationMin": 7,
+      "readingTimeSec": 180,
+      "xpReward": 35,
+      "keyInsight": "La trajectoire d'un projectile est une parabole parfaite, une caractéristique fondamentale du mouvement sous l'effet de la seule gravité.",
+      "keyPoints": [
+        "Élimination du temps",
+        "Substitution des expressions",
+        "Forme de l'équation de trajectoire",
+        "Nature parabolique du mouvement"
+      ]
+    },
+    {
+      "chapterId": "ch_94794045",
+      "chapterNumber": 4,
+      "title": "Analyse et Applications de la Trajectoire",
+      "content": "L'équation de la trajectoire y(x) = (-g / (2 * (V0 * cos(alpha))²)) * x² + (tan(alpha)) * x + H nous permet d'analyser en profondeur le mouvement d'un projectile. Le coefficient du terme x² est négatif, ce qui confirme que la parabole est ouverte vers le bas, comme on s'y attend pour un objet sous l'influence de la gravité. Cette équation est fondamentale pour prédire où le projectile atterrira (sa portée), quelle sera sa hauteur maximale, et le temps de vol. Par exemple, pour trouver la portée, on chercherait la valeur de x lorsque y atteint le niveau du sol (y=0). Pour la hauteur maximale, on trouverait le sommet de la parabole, où la composante verticale de la vitesse est nulle. La compréhension de cette équation est cruciale dans des applications pratiques telles que le calcul des trajectoires de missiles, la conception de lanceurs sportifs, ou même l'analyse de la trajectoire d'une balle de golf. Chaque paramètre (H, V0, alpha) joue un rôle distinct et modifie la forme et la portée de la parabole, offrant un large éventail de scénarios possibles.",
+      "summary": "Ce chapitre explore les implications de l'équation de trajectoire, permettant de calculer la portée et la hauteur maximale, et discute des applications pratiques de cette compréhension.",
+      "durationMin": 6,
+      "readingTimeSec": 140,
+      "xpReward": 25,
+      "keyInsight": "Chaque paramètre initial (hauteur, vitesse, angle) influence de manière prévisible la forme et les caractéristiques de la trajectoire parabolique du projectile.",
+      "keyPoints": [
+        "Interprétation des coefficients",
+        "Calcul de la portée",
+        "Calcul de la hauteur maximale",
+        "Applications pratiques"
+      ]
+    }
+  ],
+  "keyVocabulary": [
+    {
+      "term": "Projectile",
+      "definition": "Objet lancé ou projeté, dont le mouvement est principalement influencé par la gravité."
+    },
+    {
+      "term": "Trajectoire",
+      "definition": "Chemin suivi par un projectile dans l'espace, généralement une parabole."
+    },
+    {
+      "term": "Vitesse initiale (V0)",
+      "definition": "Vitesse à laquelle le projectile est lancé au début de son mouvement."
+    },
+    {
+      "term": "Angle de tir (alpha)",
+      "definition": "Angle entre le vecteur vitesse initiale et l'horizontale."
+    },
+    {
+      "term": "Gravité (g)",
+      "definition": "Accélération due à la pesanteur, agissant verticalement vers le bas (environ 9,81 m/s²)."
+    },
+    {
+      "term": "Équations horaires",
+      "definition": "Équations qui décrivent la position (x(t), y(t)) et la vitesse (Vx(t), Vy(t)) d'un objet en fonction du temps."
+    },
+    {
+      "term": "Parabole",
+      "definition": "Courbe plane dont l'équation est de la forme y = ax² + bx + c, caractérisant la trajectoire d'un projectile."
+    },
+    {
+      "term": "Cinématique",
+      "definition": "Branche de la mécanique qui décrit le mouvement des corps sans considérer les causes de ce mouvement."
+    },
+    {
+      "term": "Repère cartésien",
+      "definition": "Système de coordonnées orthogonales (x, y) utilisé pour localiser un point dans un plan."
+    },
+    {
+      "term": "Portée",
+      "definition": "Distance horizontale maximale parcourue par un projectile avant d'atteindre le niveau de référence (souvent le sol)."
+    },
+    {
+      "term": "Hauteur maximale",
+      "definition": "Altitude la plus élevée atteinte par le projectile au cours de sa trajectoire."
+    }
+  ],
+  "learningObjectives": [
+    "Définir un projectile et identifier les forces agissant sur lui dans un modèle simplifié.",
+    "Établir les équations horaires de la position et de la vitesse d'un projectile en fonction des conditions initiales.",
+    "Dériver l'équation cartésienne de la trajectoire d'un projectile et reconnaître sa nature parabolique.",
+    "Analyser l'influence des paramètres initiaux (hauteur, vitesse, angle) sur la forme et les caractéristiques de la trajectoire.",
+    "Appliquer les concepts du mouvement de projectile pour résoudre des problèmes de portée et de hauteur maximale."
+  ],
+  "language": "FR",
+  "createdAt": "2026-04-12T22:27:02.906342"
+}

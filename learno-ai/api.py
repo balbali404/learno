@@ -21,7 +21,7 @@ from typing import Optional, List, Dict, Any
 from enum import Enum
 from collections import deque
 
-from fastapi import FastAPI, HTTPException, UploadFile, File, BackgroundTasks, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form, BackgroundTasks, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -1431,8 +1431,19 @@ async def receive_recording_from_pi(
 # -----------------------------------------------------------------------------
 
 @app.post("/upload/{session_id}")
-async def upload_audio(session_id: str, file: UploadFile = File(...),
-                       background_tasks: BackgroundTasks = None):
+async def upload_audio(
+    session_id: str,
+    file: UploadFile = File(...),
+    professor_id: Optional[str] = Form(None),
+    timetable_id: Optional[str] = Form(None),
+    class_id: Optional[str] = Form(None),
+    subject_id: Optional[str] = Form(None),
+    course_name: Optional[str] = Form(None),
+    room_id: Optional[str] = Form(None),
+    grade_level: int = Form(10),
+    student_age: Optional[int] = Form(None),
+    background_tasks: BackgroundTasks = None,
+):
     """
     Upload pre-recorded audio file for processing.
     Useful for prototype testing without Raspberry Pi.
@@ -1443,13 +1454,38 @@ async def upload_audio(session_id: str, file: UploadFile = File(...),
     # Create session if not exists
     if session_id not in active_sessions:
         active_sessions[session_id] = {
-            "professor_id": "uploaded",
-            "timetable_id": None,
-            "course_name": "Uploaded Recording",
+            "professor_id": professor_id or "uploaded",
+            "timetable_id": timetable_id,
+            "class_id": class_id,
+            "subject_id": subject_id,
+            "course_name": course_name or "Uploaded Recording",
+            "room_id": room_id,
+            "grade_level": grade_level,
+            "student_age": student_age,
             "status": SessionStatus.PENDING,
             "started_at": datetime.utcnow().isoformat(),
-            "recording_path": None
+            "recording_path": None,
+            "source": "dashboard_upload",
         }
+
+    # Allow metadata updates if session already exists
+    session_data = active_sessions[session_id]
+    if professor_id:
+        session_data["professor_id"] = professor_id
+    if timetable_id:
+        session_data["timetable_id"] = timetable_id
+    if class_id:
+        session_data["class_id"] = class_id
+    if subject_id:
+        session_data["subject_id"] = subject_id
+    if course_name:
+        session_data["course_name"] = course_name
+    if room_id:
+        session_data["room_id"] = room_id
+    if grade_level is not None:
+        session_data["grade_level"] = grade_level
+    if student_age is not None:
+        session_data["student_age"] = student_age
 
     # Save uploaded file
     upload_path = os.path.join(UPLOAD_DIR, f"{session_id}_{file.filename}")
@@ -1458,6 +1494,8 @@ async def upload_audio(session_id: str, file: UploadFile = File(...),
         shutil.copyfileobj(file.file, f)
 
     active_sessions[session_id]["recording_path"] = upload_path
+    active_sessions[session_id]["status"] = SessionStatus.WAITING_UPLOAD
+    active_sessions[session_id]["upload_at"] = datetime.utcnow().isoformat()
 
     # Start processing
     if background_tasks:
