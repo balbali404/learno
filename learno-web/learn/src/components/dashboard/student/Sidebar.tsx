@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Brain,
   BookOpen,
   ChevronLeft,
   ChevronRight,
@@ -24,6 +25,7 @@ const navItems = [
   { href: "/student", icon: LayoutDashboard, label: "Dashboard", exact: true },
   { href: "/student/lessons", icon: BookOpen, label: "My Lessons", exact: false },
   { href: "/student/progress", icon: TrendingUp, label: "Progress", exact: false },
+  { href: "/student/neuro-tests", icon: Brain, label: "Neuro Tests", exact: false },
 ];
 
 const conditionLabelMap: Record<string, string> = {

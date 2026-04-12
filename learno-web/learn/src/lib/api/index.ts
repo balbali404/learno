@@ -7,4 +7,5 @@ export { studentApi } from "@/lib/api/student";
 export { adminApi } from "@/lib/api/admin";
 export { learnoApi } from "@/lib/api/learno";
 export { messagesApi } from "@/lib/api/messages";
+export { neuroApi } from "@/lib/api/neuro";
 export type * from "@/lib/api/types";

@@ -3,26 +3,35 @@ import { authenticate } from "../../core/middleware/auth.middleware.js";
 import { checkRole } from "../../core/middleware/rbac.js";
 import { validate } from "../../core/middleware/validateRequest.js";
 import {
+  assignNeuroTestByCriteria,
   assignNeuroTestToStudent,
+  bootstrapDefaultNeuroTests,
   createNeuroTest,
   getConditionCatalog,
+  getStudentMyNeuroAssignmentDetail,
   getStudentConditionForTheme,
   getStudentConditionHistory,
   getStudentMyNeuroAssignments,
+  getStudentMyNeuroResults,
+  getTeacherNeuroAssignmentDetail,
   getTeacherNeuroAssignments,
+  getTeacherNeuroRecommendations,
   listNeuroTests,
   reviewNeuroAttempt,
   setStudentConditionManually,
   startMyNeuroAssignment,
   submitMyNeuroAttempt,
+  updateNeuroAssignment,
   updateNeuroTest,
 } from "./neuro.controller.js";
 import {
+  AssignNeuroTestByCriteriaSchema,
   AssignNeuroTestSchema,
   CreateNeuroTestSchema,
   ManualSetStudentConditionSchema,
   ReviewNeuroAttemptSchema,
   SubmitNeuroAttemptSchema,
+  UpdateNeuroAssignmentSchema,
   UpdateNeuroTestSchema,
 } from "./neuro.validators.js";
 
@@ -55,6 +64,11 @@ route.patch(
   validate(UpdateNeuroTestSchema),
   updateNeuroTest,
 );
+route.post(
+  "/tests/bootstrap-defaults",
+  checkRole("SCHOOL_ADMIN", "SUPER_ADMIN"),
+  bootstrapDefaultNeuroTests,
+);
 
 // Teacher assignment and review flow
 route.post(
@@ -63,10 +77,32 @@ route.post(
   validate(AssignNeuroTestSchema),
   assignNeuroTestToStudent,
 );
+route.post(
+  "/assignments/bulk",
+  checkRole("TEACHER"),
+  validate(AssignNeuroTestByCriteriaSchema),
+  assignNeuroTestByCriteria,
+);
 route.get(
   "/assignments/teacher",
   checkRole("TEACHER"),
   getTeacherNeuroAssignments,
+);
+route.get(
+  "/assignments/:assignmentId/teacher",
+  checkRole("TEACHER"),
+  getTeacherNeuroAssignmentDetail,
+);
+route.get(
+  "/assignments/teacher/recommendations",
+  checkRole("TEACHER"),
+  getTeacherNeuroRecommendations,
+);
+route.patch(
+  "/assignments/:assignmentId",
+  checkRole("TEACHER"),
+  validate(UpdateNeuroAssignmentSchema),
+  updateNeuroAssignment,
 );
 route.patch(
   "/attempts/:attemptId/review",
@@ -88,6 +124,8 @@ route.get(
 
 // Student assignment flow
 route.get("/assignments/me", checkRole("STUDENT"), getStudentMyNeuroAssignments);
+route.get("/assignments/me/results", checkRole("STUDENT"), getStudentMyNeuroResults);
+route.get("/assignments/:assignmentId/me", checkRole("STUDENT"), getStudentMyNeuroAssignmentDetail);
 route.patch(
   "/assignments/:assignmentId/start",
   checkRole("STUDENT"),

@@ -1,5 +1,6 @@
 import "dotenv/config";
 import bcrypt from "bcrypt";
+import { DEFAULT_NEURO_TEST_TEMPLATES } from "../src/modules/neuro/neuro.templates.js";
 
 const XP_LEVEL_STEP = 120;
 
@@ -547,6 +548,37 @@ async function main() {
         code: condition.code,
         label: condition.label,
         description: condition.description,
+      },
+    });
+  }
+
+  for (const template of DEFAULT_NEURO_TEST_TEMPLATES) {
+    await prisma.neuroTest.upsert({
+      where: { key: template.key },
+      update: {
+        title: template.title,
+        description: template.description,
+        instructionText: template.instructionText,
+        targetCondition: template.targetCondition,
+        lifecycle: template.lifecycle,
+        version: template.version,
+        configJson: template.configJson,
+        questionSetJson: template.questionSetJson,
+        scoringJson: template.scoringJson,
+        estimatedMin: template.estimatedMin,
+      },
+      create: {
+        key: template.key,
+        title: template.title,
+        description: template.description,
+        instructionText: template.instructionText,
+        targetCondition: template.targetCondition,
+        lifecycle: template.lifecycle,
+        version: template.version,
+        configJson: template.configJson,
+        questionSetJson: template.questionSetJson,
+        scoringJson: template.scoringJson,
+        estimatedMin: template.estimatedMin,
       },
     });
   }
