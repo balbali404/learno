@@ -26,6 +26,19 @@ const CONDITION_TO_THEME: Record<string, string> = {
   DEFAULT: "default",
 };
 
+const normalizeThemeCondition = (raw: string | null | undefined): string => {
+  if (!raw) {
+    return "default";
+  }
+
+  const normalized = raw.trim().toUpperCase();
+  if (normalized === "AUTISM" || normalized === "AUTISM_SUPPORT" || normalized === "ASC") {
+    return "asd";
+  }
+
+  return CONDITION_TO_THEME[normalized] ?? "default";
+};
+
 const ACTIVE_ASSIGNMENT_STATUSES: Array<"ASSIGNED" | "IN_PROGRESS" | "SUBMITTED"> = [
   "ASSIGNED",
   "IN_PROGRESS",
@@ -1905,6 +1918,52 @@ export const getStudentConditionForTheme = async (req: Request, res: Response): 
     });
 
     if (!profile) {
+      const latestRecord = await prisma.studentNeuroConditionRecord.findFirst({
+        where: { studentId },
+        orderBy: { diagnosedAt: "desc" },
+        select: {
+          condition: true,
+          confidence: true,
+          sourceAssignmentId: true,
+          sourceAttemptId: true,
+          diagnosedAt: true,
+        },
+      });
+
+      if (latestRecord) {
+        res.json({
+          studentId,
+          condition: normalizeThemeCondition(latestRecord.condition),
+          rawCondition: latestRecord.condition,
+          confidence: latestRecord.confidence,
+          sourceAssignmentId: latestRecord.sourceAssignmentId,
+          sourceAttemptId: latestRecord.sourceAttemptId,
+          updatedAt: latestRecord.diagnosedAt,
+          source: "history_fallback",
+        });
+        return;
+      }
+
+      const latestDiagnosis = await prisma.studentDiagnosis.findFirst({
+        where: { studentId },
+        orderBy: { diagnosedAt: "desc" },
+        select: {
+          condition: true,
+          diagnosedAt: true,
+        },
+      });
+
+      if (latestDiagnosis) {
+        res.json({
+          studentId,
+          condition: normalizeThemeCondition(latestDiagnosis.condition),
+          rawCondition: latestDiagnosis.condition,
+          source: "legacy_diagnosis_fallback",
+          updatedAt: latestDiagnosis.diagnosedAt,
+        });
+        return;
+      }
+
       res.json({
         studentId,
         condition: "default",
@@ -1915,7 +1974,7 @@ export const getStudentConditionForTheme = async (req: Request, res: Response): 
 
     res.json({
       studentId,
-      condition: CONDITION_TO_THEME[profile.activeCondition] ?? "default",
+      condition: normalizeThemeCondition(profile.activeCondition),
       rawCondition: profile.activeCondition,
       confidence: profile.confidence,
       sourceAssignmentId: profile.sourceAssignmentId,

@@ -177,3 +177,59 @@
     line-height: 1.5;
   }
 }
+
+/* Neuro-adaptive overrides for legacy hardcoded student dashboard classes */
+[data-student-condition] .student-themed .text-\[\#2F3A4A\] {
+  color: var(--color-text) !important;
+}
+
+[data-student-condition] .student-themed .text-\[\#8FB8E0\],
+[data-student-condition] .student-themed .text-\[\#6FA8DC\],
+[data-student-condition] .student-themed .text-\[\#4A8CC0\] {
+  color: var(--color-text-muted) !important;
+}
+
+[data-student-condition] .student-themed .border-\[\#D6EAF8\],
+[data-student-condition] .student-themed .border-\[\#EAF4FB\] {
+  border-color: var(--color-border) !important;
+}
+
+[data-student-condition] .student-themed .bg-\[\#EAF4FB\],
+[data-student-condition] .student-themed .bg-\[\#F7FBFF\] {
+  background-color: rgba(
+    var(--student-accent-rgb, 111 168 220),
+    var(--student-accent-soft-opacity, 0.12)
+  ) !important;
+}
+
+[data-student-condition] .student-themed .placeholder\:text-\[\#A7C7E7\]::placeholder {
+  color: var(--color-text-muted) !important;
+  opacity: 0.7;
+}
+
+[data-student-condition] .student-themed .focus\:ring-\[\#EAF4FB\]:focus {
+  --tw-ring-color: rgba(
+    var(--student-accent-rgb, 111 168 220),
+    var(--student-accent-soft-opacity, 0.24)
+  ) !important;
+}
+
+[data-student-condition] .student-themed .from-\[\#A7C7E7\] {
+  --tw-gradient-from: var(--color-highlight) var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: rgb(from var(--color-highlight) r g b / 0) var(--tw-gradient-to-position) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+}
+
+[data-student-condition] .student-themed .to-\[\#6FA8DC\] {
+  --tw-gradient-to: var(--color-accent) var(--tw-gradient-to-position) !important;
+}
+
+[data-student-condition] .student-themed .from-\[\#51B8B8\] {
+  --tw-gradient-from: var(--color-accent) var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: rgb(from var(--color-accent) r g b / 0) var(--tw-gradient-to-position) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+}
+
+[data-student-condition] .student-themed .to-\[\#A7C7E7\] {
+  --tw-gradient-to: var(--color-highlight) var(--tw-gradient-to-position) !important;
+}

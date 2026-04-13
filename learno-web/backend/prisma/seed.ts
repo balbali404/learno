@@ -1364,8 +1364,8 @@ async function main() {
   console.log("TEACHER 1:    edna@springfield.edu (pw: Password123!)");
   console.log("TEACHER 2:    hoover@springfield.edu (pw: Password123!)");
   console.log("GUARDIAN:     homer@simpsons.com (pw: Password123!)");
-  console.log("STUDENTS:     bart@simpsons.com, lisa@simpsons.com, maya.dyslexia@student.learno.com,");
-  console.log("              noah.anxiety@student.learno.com, samir.asd@student.learno.com,");
+  console.log("STUDENTS:     bart@simpsons.com (ADHD), lisa@simpsons.com (DEFAULT), maya.dyslexia@student.learno.com (DYSLEXIA),");
+  console.log("              noah.anxiety@student.learno.com (ANXIETY), samir.asd@student.learno.com (ASD),");
   console.log("              leila.dyscalculia@student.learno.com, omar.depression@student.learno.com");
   console.log("              all with pw: Password123!");
 

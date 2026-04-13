@@ -31,7 +31,11 @@ function Toggle({ checked, onChange }: ToggleProps) {
       type="button"
       onClick={() => onChange(!checked)}
       className="relative h-6 w-11 rounded-full transition-colors"
-      style={{ background: checked ? "linear-gradient(90deg, #51B8B8, #6FA8DC)" : "#C2DFF5" }}
+      style={{
+        background: checked
+          ? "linear-gradient(90deg, var(--color-accent), var(--color-highlight))"
+          : "rgba(var(--student-accent-rgb, 111 168 220), 0.28)",
+      }}
     >
       <span
         className="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all"
@@ -105,6 +109,11 @@ const defaultProfile: StudentProfile = {
 };
 
 const themeOptions = [
+  {
+    id: "adaptive",
+    label: "Adaptive (Profile)",
+    gradient: "linear-gradient(135deg, var(--color-accent), var(--color-highlight))",
+  },
   { id: "blue", label: "Ocean Blue", gradient: "linear-gradient(135deg, #6FA8DC, #A7C7E7)" },
   { id: "teal", label: "Teal Mint", gradient: "linear-gradient(135deg, #51B8B8, #A8D8D8)" },
   { id: "purple", label: "Lavender", gradient: "linear-gradient(135deg, #9B8FDC, #C4B8F0)" },
@@ -123,7 +132,7 @@ export function SettingsPage() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
-  const [theme, setTheme] = useState<ThemeOption>("blue");
+  const [theme, setTheme] = useState<ThemeOption>("adaptive");
   const [language, setLanguage] = useState("English");
   const [studyReminders, setStudyReminders] = useState(true);
   const [compactCards, setCompactCards] = useState(false);
@@ -480,14 +489,18 @@ export function SettingsPage() {
                     className="h-12 w-12 rounded-xl border-2 transition-all"
                     style={{
                       background: option.gradient,
-                      borderColor: theme === option.id ? "#2F3A4A" : "transparent",
+                      borderColor: theme === option.id ? "var(--color-text)" : "transparent",
                       boxShadow:
-                        theme === option.id ? "0 0 0 2px rgba(111, 168, 220, 0.25)" : "none",
+                        theme === option.id
+                          ? "0 0 0 2px rgba(var(--student-accent-rgb, 111 168 220), 0.25)"
+                          : "none",
                     }}
                   />
                   <p
                     className="mt-1 text-[11px] font-medium"
-                    style={{ color: theme === option.id ? "#2F3A4A" : "#8FB8E0" }}
+                    style={{
+                      color: theme === option.id ? "var(--color-text)" : "var(--color-text-muted)",
+                    }}
                   >
                     {option.label}
                   </p>

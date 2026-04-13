@@ -23,10 +23,13 @@ export function FocusModeCard() {
 
       <Link
         href="/student/focus"
-        className="whitespace-nowrap rounded-full px-5 py-2.5 text-sm font-semibold text-white transition-transform hover:scale-105"
+        className="whitespace-nowrap rounded-full px-5 py-2.5 text-sm font-semibold transition-transform hover:scale-105"
         style={{
-          background: "rgba(255, 255, 255, 0.22)",
-          border: "1px solid rgba(255, 255, 255, 0.32)",
+          color: "var(--color-surface)",
+          background:
+            "rgba(var(--student-primary-rgb, 44 62 80), 0.22)",
+          border:
+            "1px solid rgba(var(--student-primary-rgb, 44 62 80), 0.32)",
         }}
       >
         Start Focus

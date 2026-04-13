@@ -313,7 +313,7 @@ export function QuizPage() {
           particleCount: 110,
           spread: 65,
           origin: { y: 0.6 },
-          colors: ["#6FA8DC", "#8FB8E0", "#A7C7E7", "#51B8B8"],
+          colors: ["#1ABC9C", "#7CD6C6", "#2C3E50", "#6FA8DC"],
         });
       }
 

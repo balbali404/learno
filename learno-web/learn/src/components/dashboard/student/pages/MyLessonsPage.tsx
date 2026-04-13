@@ -401,9 +401,13 @@ export function MyLessonsPage() {
             onClick={() => setActiveSubject(subject)}
             className="rounded-full px-3 py-1.5 text-xs font-medium transition-all"
             style={{
-              background: activeSubject === subject ? "#51B8B8" : "#FFFFFF",
-              color: activeSubject === subject ? "#FFFFFF" : "#2F3A4A",
-              border: `1px solid ${activeSubject === subject ? "#6FA8DC" : "#D6EAF8"}`,
+              background: activeSubject === subject ? "var(--color-accent)" : "var(--color-surface)",
+              color: activeSubject === subject ? "var(--color-surface)" : "var(--color-text)",
+              border: `1px solid ${
+                activeSubject === subject
+                  ? "rgba(var(--student-accent-rgb, 111 168 220), 0.9)"
+                  : "var(--color-border)"
+              }`,
             }}
           >
             {subject}
