@@ -9,7 +9,8 @@ __pycache__/
 *.tar
 *.mov
 
-models/
+models/*
+!models/*.pt
 *.bin   
 ./uploads/*
 /video_uploads/
