@@ -209,8 +209,13 @@ const buildEnvironmentSnapshot = (telemetry?: SensorTelemetryPayload | null) => 
   const mq7LevelPct = telemetry.metrics?.mq7LevelPct ?? null;
   const directCo2Ppm = telemetry.metrics?.co2Ppm ?? null;
 
-  const lightPct =
-    lightLux == null ? 0 : clamp(Math.round((lightLux / 800) * 100), 0, 100);
+  let lightPct = 0;
+  if (lightLux != null) {
+    lightPct =
+      lightLux <= 100
+        ? clamp(Math.round(lightLux), 0, 100)
+        : clamp(Math.round((lightLux / 800) * 100), 0, 100);
+  }
   const computedCo2 =
     mq7LevelPct == null
       ? null
