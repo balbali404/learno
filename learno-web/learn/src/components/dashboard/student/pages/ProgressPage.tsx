@@ -158,10 +158,12 @@ export function ProgressPage() {
             onClick={() => setActiveTab(tab)}
             className="rounded-xl px-4 py-1.5 text-sm font-medium capitalize transition-all"
             style={{
-              background: activeTab === tab ? "#FFFFFF" : "transparent",
-              color: activeTab === tab ? "#2F3A4A" : "#6FA8DC",
+              background: activeTab === tab ? "var(--color-surface)" : "transparent",
+              color: activeTab === tab ? "var(--color-text)" : "var(--color-text-muted)",
               boxShadow:
-                activeTab === tab ? "0 2px 10px rgba(111, 168, 220, 0.15)" : "none",
+                activeTab === tab
+                  ? "0 2px 10px rgba(var(--student-accent-rgb, 111 168 220), 0.16)"
+                  : "none",
             }}
           >
             {tab}
@@ -209,6 +211,8 @@ export function ProgressPage() {
                     style={{
                       height: `${item.xp > 0 ? Math.max((item.xp / maxWeeklyXP) * 100, 5) : 4}%`,
                       opacity: item.xp > 0 ? 1 : 0.35,
+                      background:
+                        "linear-gradient(to top, var(--color-accent), var(--color-highlight))",
                     }}
                     title={`${item.day}: ${item.lessons} lessons, ${item.xp} XP`}
                   />
@@ -307,8 +311,10 @@ export function ProgressPage() {
                 }}
                 className="rounded-2xl border p-4 text-left"
                 style={{
-                  background: achievement.unlocked ? "#FFFFFF" : "#F7FBFF",
-                  borderColor: achievement.unlocked ? "#D6EAF8" : "#EAF4FB",
+                  background: achievement.unlocked
+                    ? "var(--color-surface)"
+                    : "rgba(var(--student-accent-rgb, 111 168 220), 0.08)",
+                  borderColor: "var(--color-border)",
                   opacity: achievement.unlocked ? 1 : 0.6,
                 }}
               >
@@ -325,7 +331,7 @@ export function ProgressPage() {
                   </span>
 
                   {achievement.isNew && achievement.unlocked ? (
-                    <span className="rounded-full bg-[#51B8B8] px-2 py-0.5 text-[10px] text-white">
+                    <span className="rounded-full bg-[var(--color-accent)] px-2 py-0.5 text-[10px] text-white">
                       New
                     </span>
                   ) : null}

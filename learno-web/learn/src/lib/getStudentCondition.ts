@@ -7,7 +7,7 @@ export const normalizeCondition = (raw: string | null | undefined): Condition =>
   }
 
   const value = raw.trim().toLowerCase();
-  if (value === 'autism') {
+  if (value === 'autism' || value === 'autism_support' || value === 'asc') {
     return 'asd';
   }
 

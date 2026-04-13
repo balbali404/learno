@@ -31,12 +31,12 @@ export function FloatingActionButton() {
               onClick={() => setOpen(false)}
               className="flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium shadow-lg transition-transform hover:scale-105"
               style={{
-                background: "#FFFFFF",
-                color: "#2F3A4A",
-                border: "1px solid #C2DFF5",
+                background: "var(--color-surface)",
+                color: "var(--color-text)",
+                border: "1px solid var(--color-border)",
               }}
             >
-              <Icon size={15} style={{ color: "#51B8B8" }} />
+              <Icon size={15} style={{ color: "var(--color-accent)" }} />
               {label}
             </Link>
           ))}
@@ -47,7 +47,10 @@ export function FloatingActionButton() {
         type="button"
         onClick={() => setOpen((value) => !value)}
         className="flex h-[52px] w-[52px] items-center justify-center rounded-full shadow-xl transition-transform hover:scale-105"
-        style={{ background: "linear-gradient(135deg, #51B8B8, #A7C7E7)" }}
+        style={{
+          background:
+            "linear-gradient(135deg, var(--color-accent), var(--color-highlight))",
+        }}
       >
         {open ? <X size={20} color="white" /> : <Plus size={22} color="white" />}
       </button>

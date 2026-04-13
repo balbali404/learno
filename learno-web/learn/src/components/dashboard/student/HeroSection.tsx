@@ -93,8 +93,8 @@ export function HeroSection() {
 
         <Link
           href="/student/lessons"
-          className="mt-4 inline-flex rounded-full px-5 py-2.5 text-sm font-semibold text-[#11161A] transition-transform hover:scale-105"
-          style={{ background: "#FFFFFF" }}
+          className="mt-4 inline-flex rounded-full px-5 py-2.5 text-sm font-semibold transition-transform hover:scale-105"
+          style={{ background: "var(--color-surface)", color: "var(--color-text)" }}
         >
           {profile.heroButton} →
         </Link>

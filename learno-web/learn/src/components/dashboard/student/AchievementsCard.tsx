@@ -50,7 +50,9 @@ export function AchievementsCard() {
               className="flex items-center gap-3 rounded-xl border px-3 py-2"
               style={{
                 borderColor: "var(--color-border)",
-                background: achievement.unlocked ? "#FFFFFF" : "#F7FBFF",
+                background: achievement.unlocked
+                  ? "var(--color-surface)"
+                  : "rgba(var(--student-accent-rgb, 111 168 220), 0.08)",
                 opacity: achievement.unlocked ? 1 : 0.65,
               }}
             >
@@ -75,7 +77,7 @@ export function AchievementsCard() {
               {achievement.isNew && achievement.unlocked ? (
                 <span
                   className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                  style={{ background: "var(--color-accent)", color: "#FFFFFF" }}
+                  style={{ background: "var(--color-accent)", color: "var(--color-surface)" }}
                 >
                   New
                 </span>

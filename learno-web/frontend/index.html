@@ -644,6 +644,58 @@
     .session-info h4 { font-size: 14px; font-weight: 600; }
     .session-info p { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
 
+    /* ── Audio Upload ────────────────────── */
+    .upload-grid {
+      display: grid;
+      grid-template-columns: 1.2fr 1.8fr auto;
+      gap: 12px;
+      align-items: end;
+      margin-top: 16px;
+    }
+
+    .upload-field label {
+      display: block;
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+    }
+
+    .upload-field input[type="text"],
+    .upload-field input[type="file"] {
+      width: 100%;
+      padding: 11px 14px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+      transition: var(--transition);
+    }
+
+    .upload-field input[type="text"]:focus,
+    .upload-field input[type="file"]:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    .upload-field input[type="file"] {
+      cursor: pointer;
+    }
+
+    .upload-status {
+      min-height: 18px;
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .upload-status.success { color: var(--success); }
+    .upload-status.error { color: var(--danger); }
+
     /* ── Empty states ────────────────────── */
     .empty-state {
       text-align: center;
@@ -720,6 +772,7 @@
       .stat-grid { grid-template-columns: repeat(2, 1fr); }
       .topbar-right { gap: 8px; }
       .user-name, .user-role { display: none; }
+      .upload-grid { grid-template-columns: 1fr; }
     }
 
     /* ── Utility ──────────────────────────── */
@@ -848,6 +901,31 @@
           <div class="flex justify-between items-center mb-4">
             <div class="section-title" style="margin-bottom:0">🎙️ Recording Sessions</div>
           </div>
+
+          <div id="teacher-upload-card" class="card" style="display:none">
+            <div class="card-header" style="margin-bottom:0">
+              <div class="card-title">🎧 Upload Audio For ML Analysis</div>
+              <span class="badge" style="background:var(--accent-glow);color:var(--accent)">FastAPI</span>
+            </div>
+            <p style="font-size:13px;color:var(--text-secondary);margin-top:12px">
+              Upload a classroom recording to run diarization, transcription, engagement scoring, and lesson generation.
+            </p>
+            <div class="upload-grid">
+              <div class="upload-field">
+                <label for="upload-course-name">Session Name</label>
+                <input type="text" id="upload-course-name" placeholder="e.g., Grade 6 Biology - Photosynthesis">
+              </div>
+              <div class="upload-field">
+                <label for="upload-audio-file">Audio File</label>
+                <input type="file" id="upload-audio-file" accept=".wav,.mp3,.m4a,.ogg,.flac,audio/*">
+              </div>
+              <button class="btn btn-primary" id="upload-audio-btn" onclick="uploadAudioForMlAnalysis()">
+                ⬆️ Upload & Analyze
+              </button>
+            </div>
+            <div id="upload-audio-status" class="upload-status">Supports WAV, MP3, M4A, OGG, and FLAC files.</div>
+          </div>
+
           <div id="sessions-list">
             <div class="empty-state">
               <div class="icon">🎙️</div>
@@ -1132,6 +1210,7 @@
 
     const API = "http://localhost:4000/api";
     const FASTAPI_WS = "ws://localhost:8000";
+    const FASTAPI_HTTP = FASTAPI_WS.replace(/^ws/i, "http");
     let token = localStorage.getItem("learno_token") || null;
     let user = JSON.parse(localStorage.getItem("learno_user") || "null");
     let socket = null;
@@ -1141,6 +1220,7 @@
     let tokenRefreshInterval = null;
     let autoStartCancelled = false;
     let pendingAutoStart = null;
+    let uploadPollInterval = null;
 
     // ═════════════════════════════════════════════════
     // AUTH
@@ -1198,6 +1278,10 @@
       localStorage.removeItem("learno_user");
       stopTokenRefresh();
       if (socket) socket.disconnect();
+      if (uploadPollInterval) {
+        clearInterval(uploadPollInterval);
+        uploadPollInterval = null;
+      }
       if (fastApiPingInterval) {
         clearInterval(fastApiPingInterval);
         fastApiPingInterval = null;
@@ -1205,6 +1289,11 @@
       if (fastApiSocket) {
         fastApiSocket.close();
         fastApiSocket = null;
+      }
+      const uploadStatus = document.getElementById("upload-audio-status");
+      if (uploadStatus) {
+        uploadStatus.className = "upload-status";
+        uploadStatus.textContent = "Supports WAV, MP3, M4A, OGG, and FLAC files.";
       }
       document.getElementById("login-view").style.display = "flex";
       document.getElementById("dashboard-view").style.display = "none";
@@ -1261,6 +1350,11 @@
       document.getElementById("user-name").textContent = user.fullName || "Teacher";
       document.getElementById("user-role").textContent = user.role;
       document.getElementById("user-avatar").textContent = (user.fullName || "T")[0].toUpperCase();
+
+      const uploadCard = document.getElementById("teacher-upload-card");
+      if (uploadCard) {
+        uploadCard.style.display = user.role === "TEACHER" ? "block" : "none";
+      }
 
       connectWebSocket();
       loadTimetable();
@@ -1775,6 +1869,227 @@
     // ═════════════════════════════════════════════════
     // SESSIONS
     // ═════════════════════════════════════════════════
+
+    function escapeHtml(value) {
+      return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/\"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function updateUploadStatus(message, tone = "neutral") {
+      const statusEl = document.getElementById("upload-audio-status");
+      if (!statusEl) return;
+      statusEl.className = `upload-status${tone === "success" ? " success" : tone === "error" ? " error" : ""}`;
+      statusEl.textContent = message;
+    }
+
+    function normalizeFastApiStatus(rawStatus) {
+      const value = String(rawStatus || "").toLowerCase();
+      if (value.includes("completed")) return "completed";
+      if (value.includes("failed")) return "failed";
+      if (value.includes("processing")) return "processing";
+      if (value.includes("waiting_upload") || value.includes("waiting")) return "waiting_upload";
+      if (value.includes("recording")) return "recording";
+      return "pending";
+    }
+
+    function stopUploadPolling() {
+      if (uploadPollInterval) {
+        clearInterval(uploadPollInterval);
+        uploadPollInterval = null;
+      }
+    }
+
+    async function uploadAudioForMlAnalysis() {
+      const fileInput = document.getElementById("upload-audio-file");
+      const courseInput = document.getElementById("upload-course-name");
+      const btn = document.getElementById("upload-audio-btn");
+      const file = fileInput?.files?.[0];
+
+      if (!file) {
+        updateUploadStatus("Please choose an audio file first.", "error");
+        return;
+      }
+
+      if (!user?.id) {
+        updateUploadStatus("You must be logged in as a teacher.", "error");
+        return;
+      }
+
+      const sessionId = `upl_${user.id.slice(0, 8)}_${Date.now()}`;
+      const defaultCourseName = file.name.replace(/\.[^/.]+$/, "");
+      const courseName = (courseInput?.value || "").trim() || defaultCourseName;
+
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("professor_id", user.id);
+      formData.append("course_name", courseName);
+      formData.append("grade_level", "10");
+
+      btn.disabled = true;
+      btn.textContent = "Uploading...";
+      updateUploadStatus("Uploading audio to ML service...");
+
+      try {
+        const res = await fetch(`${FASTAPI_HTTP}/upload/${sessionId}`, {
+          method: "POST",
+          body: formData,
+        });
+
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const detail = payload?.detail || payload?.message || "Upload failed";
+          throw new Error(detail);
+        }
+
+        addFeedItem("info", `📤 Uploaded "${file.name}" for ML analysis (session ${sessionId.slice(-8)}).`);
+        updateUploadStatus("Upload successful. Processing audio with ML models...", "success");
+        if (fileInput) fileInput.value = "";
+
+        await monitorUploadedSession(sessionId);
+      } catch (err) {
+        addFeedItem("error", `Upload failed: ${err.message}`);
+        updateUploadStatus(`Upload failed: ${err.message}`, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "⬆️ Upload & Analyze";
+      }
+    }
+
+    async function monitorUploadedSession(sessionId) {
+      stopUploadPolling();
+      let inFlight = false;
+
+      const checkStatus = async () => {
+        if (inFlight) return;
+        inFlight = true;
+
+        try {
+          const res = await fetch(`${FASTAPI_HTTP}/session/${sessionId}`);
+          if (!res.ok) {
+            throw new Error(`Could not track session (${res.status})`);
+          }
+
+          const data = await res.json();
+          const normalized = normalizeFastApiStatus(data?.session?.status);
+          const labels = {
+            pending: "Queued",
+            recording: "Recording",
+            waiting_upload: "Waiting Upload",
+            processing: "Processing",
+            completed: "Completed",
+            failed: "Failed",
+          };
+
+          updateUploadStatus(
+            `ML status: ${labels[normalized] || normalized}`,
+            normalized === "failed" ? "error" : normalized === "completed" ? "success" : "neutral"
+          );
+
+          if (normalized === "completed") {
+            stopUploadPolling();
+            addFeedItem("success", `✅ ML analysis complete for upload ${sessionId.slice(-8)}.`);
+            loadSessions();
+            setTimeout(loadSessions, 4000);
+            await fetchUploadedAnalysis(sessionId);
+          }
+
+          if (normalized === "failed") {
+            stopUploadPolling();
+            const errorMessage = data?.session?.error || "Processing failed";
+            addFeedItem("error", `❌ Upload analysis failed: ${errorMessage}`);
+            updateUploadStatus(`Processing failed: ${errorMessage}`, "error");
+          }
+        } catch (err) {
+          addFeedItem("warning", `⚠️ Upload tracking warning: ${err.message}`);
+          updateUploadStatus(`Tracking warning: ${err.message}`, "error");
+          stopUploadPolling();
+        } finally {
+          inFlight = false;
+        }
+      };
+
+      await checkStatus();
+      uploadPollInterval = setInterval(checkStatus, 5000);
+    }
+
+    async function fetchUploadedAnalysis(sessionId) {
+      try {
+        const res = await fetch(`${FASTAPI_HTTP}/session/analyze`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session_id: sessionId }),
+        });
+
+        if (!res.ok) {
+          return;
+        }
+
+        const data = await res.json();
+        if (data?.analysis) {
+          showUploadAnalysisModal(sessionId, data.analysis);
+        }
+      } catch {
+        // Optional enhancement only
+      }
+    }
+
+    function showUploadAnalysisModal(sessionId, analysis) {
+      const modal = document.getElementById("session-modal");
+      const title = document.getElementById("modal-title");
+      const body = document.getElementById("modal-body");
+
+      const alerts = Array.isArray(analysis?.alerts) ? analysis.alerts : [];
+      const engagementScore = analysis?.engagementScore ?? "—";
+      const engagementBand = analysis?.engagementBand || "unknown";
+      const stressScore = analysis?.stressScore ?? "—";
+      const stressBand = analysis?.stressBand || "unknown";
+      const summary = analysis?.summary || "No summary available.";
+      const stressSummary = analysis?.stressSummary || "No stress summary available.";
+
+      title.textContent = `ML Analysis · ${sessionId.slice(-8)}`;
+
+      body.innerHTML = `
+        <div class="stat-grid" style="grid-template-columns:repeat(2,1fr)">
+          <div class="stat-card">
+            <div class="stat-value">${escapeHtml(engagementScore)}</div>
+            <div class="stat-label">Engagement Score</div>
+            <div class="stat-sub">${escapeHtml(String(engagementBand).toUpperCase())}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">${escapeHtml(stressScore)}</div>
+            <div class="stat-label">Stress Score</div>
+            <div class="stat-sub">${escapeHtml(String(stressBand).toUpperCase())}</div>
+          </div>
+        </div>
+        <div class="card mt-4">
+          <div class="card-title">Session Summary</div>
+          <p style="font-size:13px;color:var(--text-secondary);margin-top:8px;line-height:1.6">${escapeHtml(summary)}</p>
+          <p style="font-size:13px;color:var(--text-secondary);margin-top:12px;line-height:1.6">${escapeHtml(stressSummary)}</p>
+        </div>
+        <div class="card mt-4">
+          <div class="card-title">Detected Alerts</div>
+          ${
+            alerts.length === 0
+              ? '<p style="font-size:13px;color:var(--text-muted);margin-top:8px">No alerts detected in this upload.</p>'
+              : alerts.map((alert) => `
+                <div class="alert-item ${(alert?.severity || "info").toLowerCase()}">
+                  <span>${(alert?.severity || "").toUpperCase() === "CRITICAL" ? "🚨" : (alert?.severity || "").toUpperCase() === "WARNING" ? "⚠️" : "ℹ️"}</span>
+                  <div>
+                    <div style="font-size:13px;font-weight:500">${escapeHtml(alert?.type || "Alert")}</div>
+                    <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${escapeHtml(alert?.message || "No message")}</div>
+                  </div>
+                </div>
+              `).join("")
+          }
+        </div>
+      `;
+
+      modal.classList.add("active");
+    }
 
     async function startSession(timetableId, classId, subjectId, courseName) {
       try {
