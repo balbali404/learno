@@ -84,10 +84,12 @@ learno-ai/
   test_mic.py                End-to-end local microphone test client
   diarization/               Speaker diarization and analytics pipeline
   transcription/             Whisper transcription and transcript PDF
+  vision/                    YOLO video analysis helpers (mymodel6.pt)
   gemini/                    Lesson/advice generation (JSON + PDF)
   plotting/                  Optional analytics chart generation
   tools/                     Recording helpers
   utils/                     Audio conversion/loading helpers
+  video_test_inputs/         Put local test videos here for `/video/test/{session_id}`
   requirements.txt
 ```
 
@@ -116,12 +118,25 @@ Base URL (default): `http://localhost:8000`
 | GET | `/session/{session_id}/result` | Final result payload |
 | GET | `/sessions` | List in-memory active/completed sessions |
 
+Prototype mode note:
+- If you do not use Raspberry Pi, place one or more videos in `video_test_inputs/`.
+- `POST /session/start` can include optional `test_video_filename`.
+- On `POST /session/stop`, the backend analyzes mic audio + selected test video in parallel and sends one combined `processing_complete` payload.
+
 ### Audio upload
 
 | Method | Path | Description |
 |---|---|---|
 | POST | `/upload/{session_id}` | Upload pre-recorded audio for testing |
 | POST | `/recording/upload/{session_id}` | Upload recording from Raspberry Pi flow |
+
+### Video upload + parallel analysis
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/video/upload/{session_id}` | Upload a video and run audio + YOLO vision analysis in parallel |
+| POST | `/video/test/{session_id}` | Analyze a video already placed in `video_test_inputs/` (send `filename` in form-data) |
+| GET | `/video/test/files` | List available files in `video_test_inputs/` |
 
 ### WebSocket
 
@@ -233,9 +248,15 @@ This script records from the local microphone, uploads to FastAPI, and polls unt
 
 ## Outputs
 
+All artifacts are grouped per session in:
+- `results/<session_id>_<subject_title>/`
+
 Typical generated files:
 - `<audio>_learno_session.json`
 - `<audio>_teacher_recap.wav`
+- `<video>_Vision.json`
+- `<video>_Vision_annotated.mp4`
+- `<session_id>_combined_result.json`
 - `*_Lesson.pdf`
 - `*_Lesson.json`
 - `*_Advice.pdf`
@@ -245,6 +266,7 @@ Important result fields include:
 - engagement: `engagementScore`, `engagementBand`
 - silence: `silenceCount`, `longestSilenceSec`, `totalSilenceSec`
 - content: `transcriptText`, `lessonPdfPath`, `lessonJsonPath`, `advicePdfPath`
+- video vision: `visionSummary`, `visionAnalysis`, `visionJsonPath`, `visionAnnotatedVideoPath`
 - structured student lesson: `lessonData`
 
 ---

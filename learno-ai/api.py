@@ -102,8 +102,19 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 UPLOAD_DIR = os.path.join(os.path.dirname(__file__), "uploads")
 RECORDINGS_DIR = os.path.join(os.path.dirname(__file__), "recordings")
+VIDEO_UPLOAD_DIR = os.path.join(os.path.dirname(__file__), "video_uploads")
+VIDEO_TEST_INPUT_DIR = os.path.join(os.path.dirname(__file__), "video_test_inputs")
+RESULTS_DIR = os.path.join(os.path.dirname(__file__), "results")
+VIDEO_EXTENSIONS = (".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v")
+DEFAULT_SESSION_TEST_VIDEO_FILENAME = os.getenv("SESSION_TEST_VIDEO_FILENAME")
+
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(RECORDINGS_DIR, exist_ok=True)
+os.makedirs(VIDEO_UPLOAD_DIR, exist_ok=True)
+os.makedirs(VIDEO_TEST_INPUT_DIR, exist_ok=True)
+os.makedirs(RESULTS_DIR, exist_ok=True)
+
+VISION_PRELOAD_ERROR: Optional[str] = None
 
 # =====================================================
 # EXPRESS.JS WEBHOOK - FastAPI sends data here
@@ -138,6 +149,7 @@ app.add_middleware(
 async def preload_models():
     """Preload ML models at server startup for faster processing."""
     import asyncio
+    global VISION_PRELOAD_ERROR
     
     print("\n" + "=" * 60)
     print("🎓 LEARNO AI - PRELOADING MODELS AT STARTUP")
@@ -155,21 +167,38 @@ async def preload_models():
     def load_whisper():
         from transcription import preload_whisper_model
         preload_whisper_model("large-v3-turbo")  # Best for Tunisian/Arabic dialects
+
+    # Preload YOLO vision model
+    def load_vision():
+        global VISION_PRELOAD_ERROR
+        try:
+            from vision import preload_vision_model
+
+            preload_vision_model()
+            VISION_PRELOAD_ERROR = None
+        except Exception as exc:
+            VISION_PRELOAD_ERROR = str(exc)
+            print(f"⚠️ Vision preload skipped: {exc}")
     
-    # Load both in parallel threads
+    # Load all in parallel threads
     await asyncio.gather(
         loop.run_in_executor(None, load_diarization),
         loop.run_in_executor(None, load_whisper),
+        loop.run_in_executor(None, load_vision),
     )
+
     from transcription import get_whisper_device_label
+    from vision import get_vision_model_info, is_vision_loaded
+
     whisper_device = get_whisper_device_label("large-v3-turbo")
+    vision_info = get_vision_model_info()
+    vision_status = "ready" if is_vision_loaded() else "not_ready"
     print("\n" + "=" * 60)
-    print(f"ALL MODELS PRELOADED - SERVER READY ({whisper_device})")
-    print("=" * 60 + "\n")
-    return
-    
-    print("\n" + "=" * 60)
-    print("✅ ALL MODELS PRELOADED - SERVER READY (GPU)")
+    print(
+        f"ALL MODELS PRELOADED - SERVER READY "
+        f"(whisper={whisper_device}, vision={vision_status}, "
+        f"vision_model={vision_info.get('model_path')})"
+    )
     print("=" * 60 + "\n")
 
 # =============================================================================
@@ -197,6 +226,7 @@ class StartSessionRequest(BaseModel):
     auto_start: bool = False  # True if auto-triggered after 5 sec countdown
     grade_level: int = 10  # Student grade level for lesson generation
     student_age: Optional[int] = None  # Optional explicit age
+    test_video_filename: Optional[str] = None  # Optional fixed video from video_test_inputs/
 
 class StopSessionRequest(BaseModel):
     """Request from Express.js to stop a session."""
@@ -575,23 +605,38 @@ async def auto_stop_session(session_id: str, teacher_id: str, duration_minutes: 
         
         # Stop local recording and get the file
         session_data = active_sessions[session_id]
+        _ensure_session_result_dir(session_id, session_data)
         recording_path = generate_recording_filename(session_data)
         saved_path = local_recorder.stop(recording_path)
         
         if saved_path:
             active_sessions[session_id]["recording_path"] = saved_path
+            selected_video = _pick_test_video_for_session(active_sessions[session_id])
             
-            # Start background processing
-            asyncio.create_task(
-                process_audio_background(session_id, saved_path, session_data)
-            )
+            if selected_video:
+                asyncio.create_task(
+                    process_audio_with_test_video_background(
+                        session_id,
+                        saved_path,
+                        selected_video,
+                        session_data,
+                    )
+                )
+            else:
+                asyncio.create_task(
+                    process_audio_background(session_id, saved_path, session_data)
+                )
             
             await add_alert(
                 session_id,
                 AlertType.SESSION_ENDED,
                 "Session auto-stopped after scheduled duration",
                 severity="info",
-                data={"reason": "auto_timeout", "duration_minutes": duration_minutes}
+                data={
+                    "reason": "auto_timeout",
+                    "duration_minutes": duration_minutes,
+                    "video_path": selected_video,
+                }
             )
         
         # Clear teacher session
@@ -613,28 +658,193 @@ def generate_recording_filename(session_data: Dict[str, Any]) -> str:
     teacher_id = session_data.get("professor_id", "unknown")
     class_id = session_data.get("class_id", "")
     subject_id = session_data.get("subject_id", "")
-    course_name = session_data.get("course_name", "session")
-    
-    # Clean up the course name for filename
-    safe_course = "".join([c if c.isalnum() else "_" for c in (course_name or "session")]).strip("_")
-    
+
     # Build filename parts
     date_str = datetime.now().strftime("%Y%m%d")
     time_str = datetime.now().strftime("%H%M%S")
-    
+
     # Format: teacherId_date_subject_class_time.wav
     parts = [teacher_id[:8] if teacher_id else "unknown"]  # First 8 chars of teacher ID
     parts.append(date_str)
-    
+
     if subject_id:
         parts.append(subject_id[:8])  # First 8 chars of subject ID
     if class_id:
         parts.append(class_id[:8])  # First 8 chars of class ID
-    
+
     parts.append(time_str)
-    
+
     filename = "_".join(parts) + ".wav"
-    return os.path.join(RECORDINGS_DIR, filename)
+    output_dir = session_data.get("result_dir") or RECORDINGS_DIR
+    os.makedirs(output_dir, exist_ok=True)
+    return os.path.join(output_dir, filename)
+
+
+def _safe_component(value: Optional[str], fallback: str = "session") -> str:
+    raw = (value or "").strip()
+    cleaned = "".join(ch if ch.isalnum() else "_" for ch in raw).strip("_")
+    if not cleaned:
+        cleaned = fallback
+    while "__" in cleaned:
+        cleaned = cleaned.replace("__", "_")
+    return cleaned[:80]
+
+
+def _safe_filename(filename: Optional[str], fallback_stem: str = "file") -> str:
+    base = os.path.basename(filename or "")
+    if not base:
+        return f"{fallback_stem}.bin"
+    stem, ext = os.path.splitext(base)
+    safe_stem = _safe_component(stem, fallback=fallback_stem)
+    safe_ext = ext.lower() if ext else ""
+    return f"{safe_stem}{safe_ext}"
+
+
+def _session_result_dir_name(session_id: str, session_data: Dict[str, Any]) -> str:
+    subject_title = (
+        session_data.get("course_name")
+        or session_data.get("subject_title")
+        or session_data.get("subject_id")
+        or "session"
+    )
+    safe_session = _safe_component(session_id, fallback="session")
+    safe_subject = _safe_component(subject_title, fallback="session")
+    return f"{safe_session}_{safe_subject}"
+
+
+def _ensure_session_result_dir(session_id: str, session_data: Dict[str, Any]) -> str:
+    existing = session_data.get("result_dir")
+    if existing:
+        result_dir = os.path.abspath(existing)
+    else:
+        result_dir = os.path.abspath(
+            os.path.join(RESULTS_DIR, _session_result_dir_name(session_id, session_data))
+        )
+        session_data["result_dir"] = result_dir
+    os.makedirs(result_dir, exist_ok=True)
+    return result_dir
+
+
+def _unique_target_path(target_dir: str, filename: str) -> str:
+    candidate = os.path.join(target_dir, filename)
+    if not os.path.exists(candidate):
+        return candidate
+
+    stem, ext = os.path.splitext(filename)
+    suffix = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+    fallback = os.path.join(target_dir, f"{stem}_{suffix}{ext}")
+    if not os.path.exists(fallback):
+        return fallback
+
+    index = 1
+    while True:
+        indexed = os.path.join(target_dir, f"{stem}_{suffix}_{index}{ext}")
+        if not os.path.exists(indexed):
+            return indexed
+        index += 1
+
+
+def _relocate_file_to_dir(
+    source_path: str,
+    target_dir: str,
+    preferred_name: Optional[str] = None,
+) -> str:
+    source_abs = os.path.abspath(source_path)
+    target_abs = os.path.abspath(target_dir)
+    os.makedirs(target_abs, exist_ok=True)
+
+    if source_abs.startswith(target_abs + os.sep) or source_abs == target_abs:
+        return source_abs
+
+    filename = _safe_filename(preferred_name or os.path.basename(source_abs), fallback_stem="artifact")
+    target_path = _unique_target_path(target_abs, filename)
+
+    try:
+        shutil.move(source_abs, target_path)
+    except Exception:
+        shutil.copy2(source_abs, target_path)
+        try:
+            os.remove(source_abs)
+        except Exception:
+            pass
+
+    return target_path
+
+
+def _copy_video_to_result_dir(video_path: str, target_dir: str) -> str:
+    source_abs = os.path.abspath(video_path)
+    target_abs = os.path.abspath(target_dir)
+    os.makedirs(target_abs, exist_ok=True)
+
+    if source_abs.startswith(target_abs + os.sep) or source_abs == target_abs:
+        return source_abs
+
+    filename = _safe_filename(os.path.basename(source_abs), fallback_stem="session_video")
+    target_path = _unique_target_path(target_abs, filename)
+    shutil.copy2(source_abs, target_path)
+    return target_path
+
+
+def _save_combined_result_json(
+    session_id: str,
+    session_data: Dict[str, Any],
+    payload: Dict[str, Any],
+) -> str:
+    result_dir = _ensure_session_result_dir(session_id, session_data)
+    result_path = os.path.join(result_dir, f"{_safe_component(session_id)}_combined_result.json")
+    payload["finalResultJsonPath"] = result_path
+    with open(result_path, "w", encoding="utf-8") as fh:
+        json.dump(payload, fh, indent=2, ensure_ascii=False)
+    return result_path
+
+
+def _list_test_video_names() -> List[str]:
+    names: List[str] = []
+    for entry in os.listdir(VIDEO_TEST_INPUT_DIR):
+        full_path = os.path.join(VIDEO_TEST_INPUT_DIR, entry)
+        if not os.path.isfile(full_path):
+            continue
+        if os.path.splitext(entry)[1].lower() not in VIDEO_EXTENSIONS:
+            continue
+        names.append(entry)
+    return names
+
+
+def _resolve_test_video_path(preferred_filename: Optional[str] = None) -> Optional[str]:
+    candidate_names: List[str] = []
+    if preferred_filename:
+        candidate_names.append(preferred_filename)
+    if DEFAULT_SESSION_TEST_VIDEO_FILENAME:
+        candidate_names.append(DEFAULT_SESSION_TEST_VIDEO_FILENAME)
+
+    for candidate in candidate_names:
+        safe_name = os.path.basename(candidate)
+        if safe_name != candidate:
+            continue
+        if os.path.splitext(safe_name)[1].lower() not in VIDEO_EXTENSIONS:
+            continue
+        candidate_path = os.path.abspath(os.path.join(VIDEO_TEST_INPUT_DIR, safe_name))
+        if os.path.exists(candidate_path):
+            return candidate_path
+
+    available = _list_test_video_names()
+    if not available:
+        return None
+
+    available.sort(
+        key=lambda name: os.path.getmtime(os.path.join(VIDEO_TEST_INPUT_DIR, name)),
+        reverse=True,
+    )
+    return os.path.abspath(os.path.join(VIDEO_TEST_INPUT_DIR, available[0]))
+
+
+def _pick_test_video_for_session(session_data: Dict[str, Any]) -> Optional[str]:
+    preferred_name = session_data.get("test_video_filename")
+    selected_path = _resolve_test_video_path(preferred_name)
+    session_data["test_video_path"] = selected_path
+    if selected_path:
+        session_data["video_path"] = selected_path
+    return selected_path
 
 # =============================================================================
 # Helper Functions
@@ -785,11 +995,23 @@ async def monitor_startup_noise(session_id: str,
     print(f"✅ [NOISE MONITOR] Finished after {sample_count} samples")
 
 
-async def process_audio_background(session_id: str, audio_path: str, session_data: dict):
+async def process_audio_background(
+    session_id: str,
+    audio_path: str,
+    session_data: dict,
+    defer_completion: bool = False,
+):
     """Background task to process audio and send real-time updates."""
     try:
         # Update status
         active_sessions[session_id]["status"] = SessionStatus.PROCESSING
+
+        result_dir = _ensure_session_result_dir(session_id, session_data)
+        audio_filename = _safe_filename(os.path.basename(audio_path), fallback_stem="session_audio")
+        audio_path = _relocate_file_to_dir(audio_path, result_dir, preferred_name=audio_filename)
+        session_data["recording_path"] = audio_path
+        active_sessions[session_id]["recording_path"] = audio_path
+
         await manager.send_to_session(session_id, {
             "type": "status",
             "status": "processing",
@@ -819,19 +1041,28 @@ async def process_audio_background(session_id: str, audio_path: str, session_dat
             error_msg = f"Recording too short ({audio_duration_sec:.1f}s). Minimum is {MIN_DURATION_SEC}s for analysis."
             print(f"❌ {error_msg}")
             active_sessions[session_id]["status"] = SessionStatus.FAILED
+            error_payload = {
+                "sessionId": session_id,
+                "error": error_msg,
+                "durationSec": audio_duration_sec,
+                "audioPath": audio_path,
+                "resultDir": result_dir,
+            }
+            session_results[session_id] = error_payload
 
             await manager.send_to_session(session_id, {
                 "type": "error",
                 "message": error_msg
             })
 
-            await send_to_express_webhook(WebhookPayload(
-                event="processing_failed",
-                session_id=session_id,
-                timestamp=datetime.utcnow().isoformat(),
-                data={"error": error_msg, "duration_sec": audio_duration_sec}
-            ))
-            return
+            if not defer_completion:
+                await send_to_express_webhook(WebhookPayload(
+                    event="processing_failed",
+                    session_id=session_id,
+                    timestamp=datetime.utcnow().isoformat(),
+                    data={"error": error_msg, "duration_sec": audio_duration_sec}
+                ))
+            return error_payload
         # ─────────────────────────────────────────────────────
 
         # Step 1: Diarization
@@ -886,7 +1117,7 @@ async def process_audio_background(session_id: str, audio_path: str, session_dat
 
         teacher_wav = session_result.get("teacher_recap_path")
         whisper_result = None
-        output_dir = os.path.dirname(audio_path)
+        output_dir = result_dir
         base_name = os.path.splitext(os.path.basename(audio_path))[0]
         whisper_json_path = os.path.join(output_dir, f"{base_name}_Whisper.json")
         whisper_words_json_path = os.path.join(output_dir, f"{base_name}_Whisper_words.json")
@@ -968,13 +1199,13 @@ async def process_audio_background(session_id: str, audio_path: str, session_dat
         advice_text = generate_advice_text(json_data, os.path.basename(audio_path))
         advice_summary = extract_advice_points(advice_text)
 
-        # Complete
-        await manager.send_to_session(session_id, {
-            "type": "progress",
-            "step": "complete",
-            "progress": 100,
-            "message": "Processing complete!"
-        })
+        if not defer_completion:
+            await manager.send_to_session(session_id, {
+                "type": "progress",
+                "step": "complete",
+                "progress": 100,
+                "message": "Processing complete!"
+            })
 
         # Build final result - matches Prisma Session model
         # Extract engagement score (object -> int + band)
@@ -1039,19 +1270,38 @@ async def process_audio_background(session_id: str, audio_path: str, session_dat
             "alerts": [a.model_dump() for a in session_alerts.get(session_id, [])],
 
             # Timestamp
-            "processedAt": datetime.utcnow().isoformat()
+            "processedAt": datetime.utcnow().isoformat(),
+            "audioPath": audio_path,
+            "resultDir": result_dir,
         }
 
+        combined_json_path = _save_combined_result_json(session_id, session_data, final_result)
+        final_result["finalResultJsonPath"] = combined_json_path
+
         session_results[session_id] = final_result
+
+        if defer_completion:
+            await manager.send_to_session(session_id, {
+                "type": "progress",
+                "step": "audio_complete",
+                "progress": 95,
+                "message": "Audio analysis complete. Waiting for video analysis..."
+            })
+            return final_result
+
         active_sessions[session_id]["status"] = SessionStatus.COMPLETED
 
-        # Send completion webhook
         await send_to_express_webhook(WebhookPayload(
             event="processing_complete",
             session_id=session_id,
             timestamp=datetime.utcnow().isoformat(),
             data=final_result
         ))
+
+        await manager.send_to_session(session_id, {
+            "type": "result",
+            "result": final_result,
+        })
 
         await add_alert(
             session_id,
@@ -1060,6 +1310,8 @@ async def process_audio_background(session_id: str, audio_path: str, session_dat
             severity="info",
             data={"lesson_pdf": lesson_pdf_path, "advice_pdf": advice_pdf_path}
         )
+
+        return final_result
 
     except Exception as e:
         import traceback
@@ -1072,7 +1324,9 @@ async def process_audio_background(session_id: str, audio_path: str, session_dat
         session_results[session_id] = {
             "sessionId": session_id,
             "error": error_msg,
-            "traceback": error_trace
+            "traceback": error_trace,
+            "audioPath": active_sessions.get(session_id, {}).get("recording_path"),
+            "resultDir": active_sessions.get(session_id, {}).get("result_dir"),
         }
 
         await manager.send_to_session(session_id, {
@@ -1081,20 +1335,282 @@ async def process_audio_background(session_id: str, audio_path: str, session_dat
             "traceback": error_trace
         })
 
+        if not defer_completion:
+            await send_to_express_webhook(WebhookPayload(
+                event="processing_failed",
+                session_id=session_id,
+                timestamp=datetime.utcnow().isoformat(),
+                data={"error": error_msg}
+            ))
+
+            await add_alert(
+                session_id,
+                AlertType.PROCESSING_COMPLETE,
+                f"Processing failed: {error_msg}",
+                severity="critical",
+                data={"error": error_msg}
+            )
+
+        return session_results[session_id]
+
+
+def _merge_video_analysis(
+    session_id: str,
+    video_path: str,
+    audio_path: str,
+    vision_json_path: str,
+    vision_result: Optional[Dict[str, Any]],
+    result_dir: Optional[str] = None,
+    audio_error: Optional[str] = None,
+    vision_error: Optional[str] = None,
+):
+    """Attach video/vision analysis details to an existing session result."""
+    merged = session_results.get(session_id, {"sessionId": session_id})
+    merged["analysisMode"] = "parallel_audio_vision"
+    merged["videoPath"] = video_path
+    merged["extractedAudioPath"] = audio_path
+    merged["visionJsonPath"] = vision_json_path if os.path.exists(vision_json_path) else None
+    merged["visionAnalysis"] = vision_result
+    merged["visionSummary"] = vision_result.get("summary") if isinstance(vision_result, dict) else None
+    merged["visionAnnotatedVideoPath"] = (
+        vision_result.get("annotatedVideoPath") if isinstance(vision_result, dict) else None
+    )
+    merged["resultDir"] = result_dir or merged.get("resultDir")
+    merged["audioError"] = audio_error
+    merged["visionError"] = vision_error
+    merged["videoProcessedAt"] = datetime.utcnow().isoformat()
+
+    session_results[session_id] = merged
+
+
+async def process_audio_with_test_video_background(
+    session_id: str,
+    audio_path: str,
+    video_path: str,
+    session_data: dict,
+):
+    """Run audio pipeline and YOLO video pipeline in parallel and join final result."""
+    result_dir = _ensure_session_result_dir(session_id, session_data)
+
+    audio_filename = _safe_filename(os.path.basename(audio_path), fallback_stem="session_audio")
+    final_audio_path = _relocate_file_to_dir(audio_path, result_dir, preferred_name=audio_filename)
+
+    staged_video_path = _copy_video_to_result_dir(video_path, result_dir)
+
+    base_name = os.path.splitext(os.path.basename(final_audio_path))[0]
+    vision_json_path = os.path.join(result_dir, f"{base_name}_Vision.json")
+    annotated_video_path = os.path.join(result_dir, f"{base_name}_Vision_annotated.mp4")
+
+    try:
+        active_sessions[session_id]["status"] = SessionStatus.PROCESSING
+        active_sessions[session_id]["recording_path"] = final_audio_path
+        active_sessions[session_id]["video_path"] = staged_video_path
+        active_sessions[session_id]["result_dir"] = result_dir
+        session_data["recording_path"] = final_audio_path
+        session_data["video_path"] = staged_video_path
+        session_data["result_dir"] = result_dir
+
+        await manager.send_to_session(session_id, {
+            "type": "progress",
+            "step": "parallel_start",
+            "progress": 10,
+            "message": "Starting audio and video analysis in parallel...",
+        })
+
+        loop = asyncio.get_event_loop()
+
+        def run_vision_analysis() -> Dict[str, Any]:
+            from vision import analyze_video_file
+
+            return analyze_video_file(
+                video_path=staged_video_path,
+                output_json_path=vision_json_path,
+                output_annotated_video_path=annotated_video_path,
+                frame_stride=5,
+                conf_threshold=0.5,
+            )
+
+        vision_task = loop.run_in_executor(None, run_vision_analysis)
+        audio_task = asyncio.create_task(
+            process_audio_background(
+                session_id,
+                final_audio_path,
+                session_data,
+                defer_completion=True,
+            )
+        )
+
+        audio_result, vision_result = await asyncio.gather(
+            audio_task,
+            vision_task,
+            return_exceptions=True,
+        )
+
+        if isinstance(audio_result, Exception):
+            audio_error = str(audio_result)
+            audio_payload = session_results.get(session_id)
+        else:
+            audio_payload = audio_result if isinstance(audio_result, dict) else session_results.get(session_id)
+            if isinstance(audio_payload, dict) and audio_payload.get("error"):
+                audio_error = str(audio_payload.get("error"))
+            else:
+                audio_error = None
+
+        vision_error = str(vision_result) if isinstance(vision_result, Exception) else None
+        vision_payload = None if vision_error else vision_result
+
+        _merge_video_analysis(
+            session_id=session_id,
+            video_path=staged_video_path,
+            audio_path=final_audio_path,
+            vision_json_path=vision_json_path,
+            vision_result=vision_payload,
+            result_dir=result_dir,
+            audio_error=audio_error,
+            vision_error=vision_error,
+        )
+
+        active_sessions[session_id]["vision_json_path"] = (
+            vision_json_path if os.path.exists(vision_json_path) else None
+        )
+        active_sessions[session_id]["vision_annotated_video_path"] = (
+            annotated_video_path if os.path.exists(annotated_video_path) else None
+        )
+
+        if audio_error:
+            active_sessions[session_id]["status"] = SessionStatus.FAILED
+            await manager.send_to_session(session_id, {
+                "type": "error",
+                "message": f"Audio analysis failed: {audio_error}",
+            })
+        else:
+            active_sessions[session_id]["status"] = SessionStatus.COMPLETED
+            await manager.send_to_session(session_id, {
+                "type": "progress",
+                "step": "complete",
+                "progress": 100,
+                "message": "Audio and video analysis complete",
+            })
+
+        final_payload = session_results.get(session_id, {"sessionId": session_id})
+        if isinstance(final_payload, dict):
+            final_payload["resultDir"] = result_dir
+            final_payload["videoPath"] = staged_video_path
+            final_payload["audioPath"] = final_audio_path
+            final_payload["visionJsonPath"] = (
+                vision_json_path if os.path.exists(vision_json_path) else None
+            )
+            final_payload["visionAnnotatedVideoPath"] = (
+                annotated_video_path if os.path.exists(annotated_video_path) else None
+            )
+            final_payload["finalResultJsonPath"] = _save_combined_result_json(
+                session_id,
+                session_data,
+                final_payload,
+            )
+            session_results[session_id] = final_payload
+
+        await send_to_express_webhook(WebhookPayload(
+            event="processing_complete",
+            session_id=session_id,
+            timestamp=datetime.utcnow().isoformat(),
+            data=final_payload,
+        ))
+
+        await manager.send_to_session(session_id, {
+            "type": "result",
+            "result": final_payload,
+        })
+
+        if audio_error:
+            await add_alert(
+                session_id,
+                AlertType.PROCESSING_COMPLETE,
+                f"Audio processing failed while waiting for video: {audio_error}",
+                severity="critical",
+                data={"video_path": staged_video_path, "vision_error": vision_error},
+            )
+        elif vision_error:
+            await add_alert(
+                session_id,
+                AlertType.PROCESSING_COMPLETE,
+                f"Audio complete, but video analysis failed: {vision_error}",
+                severity="warning",
+                data={"video_path": staged_video_path, "audio_path": final_audio_path},
+            )
+        else:
+            await add_alert(
+                session_id,
+                AlertType.PROCESSING_COMPLETE,
+                "Audio and video processing completed successfully",
+                severity="info",
+                data={
+                    "audio_path": final_audio_path,
+                    "video_path": staged_video_path,
+                    "vision_json_path": vision_json_path,
+                    "vision_annotated_video_path": (
+                        annotated_video_path if os.path.exists(annotated_video_path) else None
+                    ),
+                },
+            )
+
+    except Exception as exc:
+        error_msg = str(exc)
+        active_sessions[session_id]["status"] = SessionStatus.FAILED
+        active_sessions[session_id]["error"] = error_msg
+        await manager.send_to_session(session_id, {
+            "type": "error",
+            "message": error_msg,
+        })
         await send_to_express_webhook(WebhookPayload(
             event="processing_failed",
             session_id=session_id,
             timestamp=datetime.utcnow().isoformat(),
-            data={"error": error_msg}
+            data={"error": error_msg, "video_path": staged_video_path, "audio_path": final_audio_path},
         ))
 
-        await add_alert(
-            session_id,
-            AlertType.PROCESSING_COMPLETE,
-            f"Processing failed: {error_msg}",
-            severity="critical",
-            data={"error": error_msg}
+
+async def process_video_background(session_id: str, video_path: str, session_data: dict):
+    """Run audio and vision analysis in parallel for uploaded video."""
+    result_dir = _ensure_session_result_dir(session_id, session_data)
+    output_dir = result_dir
+    base_name = os.path.splitext(os.path.basename(video_path))[0]
+    extracted_audio_path = os.path.join(output_dir, f"{base_name}_audio.wav")
+
+    try:
+        await manager.send_to_session(session_id, {
+            "type": "progress",
+            "step": "video_prepare",
+            "progress": 5,
+            "message": "Extracting audio from video...",
+        })
+
+        loop = asyncio.get_event_loop()
+        from utils import convert_to_wav_16k
+
+        await loop.run_in_executor(None, convert_to_wav_16k, video_path, extracted_audio_path)
+        active_sessions[session_id]["source"] = session_data.get("source", "video_upload")
+
+        await process_audio_with_test_video_background(
+            session_id=session_id,
+            audio_path=extracted_audio_path,
+            video_path=video_path,
+            session_data=session_data,
         )
+    except Exception as exc:
+        error_msg = str(exc)
+        active_sessions[session_id]["status"] = SessionStatus.FAILED
+        active_sessions[session_id]["error"] = error_msg
+        await manager.send_to_session(session_id, {
+            "type": "error",
+            "message": error_msg,
+        })
+        await send_to_express_webhook(WebhookPayload(
+            event="processing_failed",
+            session_id=session_id,
+            timestamp=datetime.utcnow().isoformat(),
+            data={"error": error_msg, "video_path": video_path},
+        ))
 
 # =============================================================================
 # API Endpoints
@@ -1109,21 +1625,37 @@ async def health():
     """Health check with model status."""
     from diarization.pipeline import are_models_loaded
     from transcription import is_whisper_loaded, get_whisper_device_label
+    from vision import get_vision_model_info, is_vision_loaded
     
     diarization_ready = are_models_loaded()
     whisper_model_size = "large-v3-turbo"
     whisper_ready = is_whisper_loaded(whisper_model_size)
-    all_ready = diarization_ready and whisper_ready
+    vision_ready = is_vision_loaded()
+    vision_info = get_vision_model_info()
+
+    audio_ready = diarization_ready and whisper_ready
+    video_ready = audio_ready and vision_ready
+
+    if vision_ready:
+        vision_status = "ready"
+    elif VISION_PRELOAD_ERROR:
+        vision_status = "error"
+    else:
+        vision_status = "loading"
     
     return {
-        "status": "healthy" if all_ready else "warming_up",
+        "status": "healthy" if audio_ready else "warming_up",
         "models": {
             "diarization": "ready" if diarization_ready else "loading",
             "whisper": "ready" if whisper_ready else "loading",
             "whisper_model": whisper_model_size,
             "whisper_device": get_whisper_device_label(whisper_model_size) if whisper_ready else None,
+            "vision": vision_status,
+            "vision_model_path": vision_info.get("model_path"),
+            "vision_preload_error": VISION_PRELOAD_ERROR,
         },
-        "ready_for_processing": all_ready,
+        "ready_for_processing": audio_ready,
+        "ready_for_video_processing": video_ready,
         "timestamp": datetime.utcnow().isoformat()
     }
 
@@ -1139,9 +1671,19 @@ async def serve_file(file_path: str):
     # Security: Only allow files from recordings directory
     full_path = os.path.abspath(file_path)
     recordings_abs = os.path.abspath(RECORDINGS_DIR)
+    uploads_abs = os.path.abspath(UPLOAD_DIR)
+    video_upload_abs = os.path.abspath(VIDEO_UPLOAD_DIR)
+    video_test_abs = os.path.abspath(VIDEO_TEST_INPUT_DIR)
+    results_abs = os.path.abspath(RESULTS_DIR)
     
     # Check if file is within allowed directories
-    if not (full_path.startswith(recordings_abs) or full_path.startswith(os.path.abspath(UPLOAD_DIR))):
+    if not (
+        full_path.startswith(recordings_abs)
+        or full_path.startswith(uploads_abs)
+        or full_path.startswith(video_upload_abs)
+        or full_path.startswith(video_test_abs)
+        or full_path.startswith(results_abs)
+    ):
         # Also check if the path itself is valid
         if not os.path.exists(full_path):
             raise HTTPException(404, "File not found")
@@ -1157,6 +1699,8 @@ async def serve_file(file_path: str):
         media_type = "application/json"
     elif full_path.endswith('.wav'):
         media_type = "audio/wav"
+    elif full_path.endswith(('.mp4', '.mov', '.mkv', '.avi', '.webm', '.m4v')):
+        media_type = "video/mp4"
     else:
         media_type = "application/octet-stream"
     
@@ -1177,22 +1721,30 @@ async def start_session(request: StartSessionRequest):
     if session_id in active_sessions:
         raise HTTPException(400, f"Session {session_id} already active")
 
+    selected_test_video = _resolve_test_video_path(request.test_video_filename)
+
     # Store session data
     active_sessions[session_id] = {
+        "session_id": session_id,
         "professor_id": request.professor_id,
         "timetable_id": request.timetable_id,
         "class_id": request.class_id,
         "subject_id": request.subject_id,
+        "subject_title": request.course_name,
         "course_name": request.course_name,
         "room_id": request.room_id,
         "scheduled_duration": request.scheduled_duration_minutes,
         "auto_start": request.auto_start,
         "grade_level": request.grade_level,
         "student_age": request.student_age,
+        "test_video_filename": request.test_video_filename,
+        "test_video_path": selected_test_video,
+        "video_path": selected_test_video,
         "status": SessionStatus.RECORDING,
         "started_at": datetime.utcnow().isoformat(),
         "recording_path": None
     }
+    _ensure_session_result_dir(session_id, active_sessions[session_id])
 
     # Start local testing recording
     try:
@@ -1224,14 +1776,21 @@ async def start_session(request: StartSessionRequest):
         AlertType.SESSION_STARTED,
         f"Session started for {request.course_name}",
         severity="info",
-        data={"auto_start": request.auto_start, "professor_id": request.professor_id}
+        data={
+            "auto_start": request.auto_start,
+            "professor_id": request.professor_id,
+            "test_video_path": selected_test_video,
+            "result_dir": active_sessions[session_id].get("result_dir"),
+        }
     )
 
     return {
         "success": True,
         "session_id": session_id,
         "status": "recording",
-        "message": f"Session started. {recording_msg}"
+        "message": f"Session started. {recording_msg}",
+        "test_video_path": selected_test_video,
+        "result_dir": active_sessions[session_id].get("result_dir"),
     }
 
 @app.post("/session/stop")
@@ -1317,9 +1876,13 @@ async def stop_session(request: StopSessionRequest, background_tasks: Background
     active_sessions[session_id]["stopped_at"] = datetime.utcnow().isoformat()
     active_sessions[session_id]["stop_reason"] = request.reason
 
+    processing_message = "Session stopped. Audio processing started from local mic."
+    ended_message = "Session ended. Processing audio..."
+
     # Stop local recording and process
     try:
         session_data = active_sessions[session_id]
+        _ensure_session_result_dir(session_id, session_data)
         recording_path = generate_recording_filename(session_data)
         saved_path = local_recorder.stop(recording_path)
         
@@ -1327,21 +1890,39 @@ async def stop_session(request: StopSessionRequest, background_tasks: Background
             active_sessions[session_id]["recording_path"] = saved_path
             active_sessions[session_id]["upload_at"] = datetime.utcnow().isoformat()
 
-            # Start background processing automatically (skip Raspberry Pi upload)
-            background_tasks.add_task(
-                process_audio_background,
-                session_id,
-                saved_path,
-                active_sessions[session_id]
-            )
-            
-            await add_alert(
-                session_id,
-                AlertType.RECORDING_RECEIVED,
-                "Local PC recording stopped, starting processing...",
-                severity="info",
-                data={"recording_path": saved_path}
-            )
+            selected_video = _pick_test_video_for_session(active_sessions[session_id])
+
+            if selected_video:
+                background_tasks.add_task(
+                    process_audio_with_test_video_background,
+                    session_id,
+                    saved_path,
+                    selected_video,
+                    active_sessions[session_id],
+                )
+                processing_message = "Session stopped. Audio + test video processing started in parallel."
+                ended_message = "Session ended. Processing audio and test video in parallel..."
+                await add_alert(
+                    session_id,
+                    AlertType.RECORDING_RECEIVED,
+                    "Local recording stopped, starting parallel audio + test video processing...",
+                    severity="info",
+                    data={"recording_path": saved_path, "video_path": selected_video},
+                )
+            else:
+                background_tasks.add_task(
+                    process_audio_background,
+                    session_id,
+                    saved_path,
+                    active_sessions[session_id]
+                )
+                await add_alert(
+                    session_id,
+                    AlertType.RECORDING_RECEIVED,
+                    "Local recording stopped, starting audio processing...",
+                    severity="info",
+                    data={"recording_path": saved_path}
+                )
     except Exception as e:
         print(f"Error stopping local recording: {e}")
 
@@ -1349,16 +1930,21 @@ async def stop_session(request: StopSessionRequest, background_tasks: Background
     await add_alert(
         session_id,
         AlertType.SESSION_ENDED,
-        f"Session ended. Processing audio...",
+        ended_message,
         severity="info",
-        data={"reason": request.reason}
+        data={
+            "reason": request.reason,
+            "video_path": active_sessions.get(session_id, {}).get("video_path"),
+        }
     )
 
     return {
         "success": True,
         "session_id": session_id,
         "status": "waiting_upload",
-        "message": "Session stopped. Audio processing started from local mic."
+        "message": processing_message,
+        "result_dir": active_sessions.get(session_id, {}).get("result_dir"),
+        "video_path": active_sessions.get(session_id, {}).get("video_path"),
     }
 
 # -----------------------------------------------------------------------------
@@ -1378,8 +1964,11 @@ async def receive_recording_from_pi(
     # Create session if not exists (for direct upload without start)
     if session_id not in active_sessions:
         active_sessions[session_id] = {
+            "session_id": session_id,
             "professor_id": "raspberry_pi",
             "timetable_id": None,
+            "subject_id": None,
+            "subject_title": "Direct Upload",
             "course_name": "Direct Upload",
             "status": SessionStatus.WAITING_UPLOAD,
             "started_at": datetime.utcnow().isoformat(),
@@ -1389,14 +1978,18 @@ async def receive_recording_from_pi(
     if not file.filename.endswith(('.wav', '.mp3', '.m4a', '.ogg', '.flac')):
         raise HTTPException(400, "Invalid audio format")
 
+    session_data = active_sessions[session_id]
+    result_dir = _ensure_session_result_dir(session_id, session_data)
+
     # Save the recording
-    recording_path = os.path.join(RECORDINGS_DIR, f"{session_id}_{file.filename}")
+    recording_filename = _safe_filename(f"{session_id}_{file.filename}", fallback_stem="recording")
+    recording_path = os.path.join(result_dir, recording_filename)
 
     with open(recording_path, "wb") as f:
         shutil.copyfileobj(file.file, f)
 
-    active_sessions[session_id]["recording_path"] = recording_path
-    active_sessions[session_id]["upload_at"] = datetime.utcnow().isoformat()
+    session_data["recording_path"] = recording_path
+    session_data["upload_at"] = datetime.utcnow().isoformat()
 
     # Notify Express.js that recording received
     await add_alert(
@@ -1412,12 +2005,22 @@ async def receive_recording_from_pi(
 
     # Start background processing
     if background_tasks:
-        background_tasks.add_task(
-            process_audio_background,
-            session_id,
-            recording_path,
-            active_sessions[session_id]
-        )
+        selected_video = _pick_test_video_for_session(session_data)
+        if selected_video:
+            background_tasks.add_task(
+                process_audio_with_test_video_background,
+                session_id,
+                recording_path,
+                selected_video,
+                session_data,
+            )
+        else:
+            background_tasks.add_task(
+                process_audio_background,
+                session_id,
+                recording_path,
+                session_data
+            )
 
     return {
         "success": True,
@@ -1454,10 +2057,12 @@ async def upload_audio(
     # Create session if not exists
     if session_id not in active_sessions:
         active_sessions[session_id] = {
+            "session_id": session_id,
             "professor_id": professor_id or "uploaded",
             "timetable_id": timetable_id,
             "class_id": class_id,
             "subject_id": subject_id,
+            "subject_title": course_name,
             "course_name": course_name or "Uploaded Recording",
             "room_id": room_id,
             "grade_level": grade_level,
@@ -1479,6 +2084,7 @@ async def upload_audio(
     if subject_id:
         session_data["subject_id"] = subject_id
     if course_name:
+        session_data["subject_title"] = course_name
         session_data["course_name"] = course_name
     if room_id:
         session_data["room_id"] = room_id
@@ -1487,30 +2093,261 @@ async def upload_audio(
     if student_age is not None:
         session_data["student_age"] = student_age
 
+    result_dir = _ensure_session_result_dir(session_id, session_data)
+
     # Save uploaded file
-    upload_path = os.path.join(UPLOAD_DIR, f"{session_id}_{file.filename}")
+    upload_filename = _safe_filename(f"{session_id}_{file.filename}", fallback_stem="upload_audio")
+    upload_path = os.path.join(result_dir, upload_filename)
 
     with open(upload_path, "wb") as f:
         shutil.copyfileobj(file.file, f)
 
-    active_sessions[session_id]["recording_path"] = upload_path
-    active_sessions[session_id]["status"] = SessionStatus.WAITING_UPLOAD
-    active_sessions[session_id]["upload_at"] = datetime.utcnow().isoformat()
+    session_data["recording_path"] = upload_path
+    session_data["status"] = SessionStatus.WAITING_UPLOAD
+    session_data["upload_at"] = datetime.utcnow().isoformat()
 
     # Start processing
     if background_tasks:
-        background_tasks.add_task(
-            process_audio_background,
-            session_id,
-            upload_path,
-            active_sessions[session_id]
-        )
+        selected_video = _pick_test_video_for_session(session_data)
+        if selected_video:
+            background_tasks.add_task(
+                process_audio_with_test_video_background,
+                session_id,
+                upload_path,
+                selected_video,
+                session_data,
+            )
+        else:
+            background_tasks.add_task(
+                process_audio_background,
+                session_id,
+                upload_path,
+                session_data
+            )
 
     return {
         "success": True,
         "session_id": session_id,
         "audio_path": upload_path,
         "message": "Upload successful, processing started"
+    }
+
+
+@app.post("/video/upload/{session_id}")
+async def upload_video(
+    session_id: str,
+    file: UploadFile = File(...),
+    professor_id: Optional[str] = Form(None),
+    timetable_id: Optional[str] = Form(None),
+    class_id: Optional[str] = Form(None),
+    subject_id: Optional[str] = Form(None),
+    course_name: Optional[str] = Form(None),
+    room_id: Optional[str] = Form(None),
+    grade_level: int = Form(10),
+    student_age: Optional[int] = Form(None),
+    background_tasks: BackgroundTasks = None,
+):
+    """Upload a video, then run audio + vision analysis in parallel."""
+    filename = os.path.basename(file.filename or "")
+    if not filename:
+        raise HTTPException(400, "Missing video filename")
+    file_ext = os.path.splitext(filename)[1].lower()
+    if file_ext not in VIDEO_EXTENSIONS:
+        raise HTTPException(400, "Invalid video format")
+
+    if session_id not in active_sessions:
+        active_sessions[session_id] = {
+            "session_id": session_id,
+            "professor_id": professor_id or "uploaded",
+            "timetable_id": timetable_id,
+            "class_id": class_id,
+            "subject_id": subject_id,
+            "subject_title": course_name,
+            "course_name": course_name or "Uploaded Video",
+            "room_id": room_id,
+            "grade_level": grade_level,
+            "student_age": student_age,
+            "status": SessionStatus.PENDING,
+            "started_at": datetime.utcnow().isoformat(),
+            "recording_path": None,
+            "video_path": None,
+            "source": "video_upload",
+        }
+
+    session_data = active_sessions[session_id]
+    if professor_id:
+        session_data["professor_id"] = professor_id
+    if timetable_id:
+        session_data["timetable_id"] = timetable_id
+    if class_id:
+        session_data["class_id"] = class_id
+    if subject_id:
+        session_data["subject_id"] = subject_id
+    if course_name:
+        session_data["subject_title"] = course_name
+        session_data["course_name"] = course_name
+    if room_id:
+        session_data["room_id"] = room_id
+    if grade_level is not None:
+        session_data["grade_level"] = grade_level
+    if student_age is not None:
+        session_data["student_age"] = student_age
+
+    result_dir = _ensure_session_result_dir(session_id, session_data)
+    video_filename = _safe_filename(f"{session_id}_{filename}", fallback_stem="upload_video")
+    video_path = os.path.join(result_dir, video_filename)
+    with open(video_path, "wb") as fh:
+        shutil.copyfileobj(file.file, fh)
+
+    session_data["video_path"] = video_path
+    session_data["status"] = SessionStatus.WAITING_UPLOAD
+    session_data["upload_at"] = datetime.utcnow().isoformat()
+
+    await add_alert(
+        session_id,
+        AlertType.RECORDING_RECEIVED,
+        "Video received, starting audio + vision processing...",
+        severity="info",
+        data={
+            "video_path": video_path,
+            "file_size_mb": os.path.getsize(video_path) / (1024 * 1024),
+        },
+    )
+
+    if background_tasks:
+        background_tasks.add_task(
+            process_video_background,
+            session_id,
+            video_path,
+            session_data,
+        )
+
+    return {
+        "success": True,
+        "session_id": session_id,
+        "video_path": video_path,
+        "message": "Video upload successful, parallel processing started",
+    }
+
+
+@app.post("/video/test/{session_id}")
+async def analyze_test_video(
+    session_id: str,
+    filename: str = Form(...),
+    professor_id: Optional[str] = Form(None),
+    timetable_id: Optional[str] = Form(None),
+    class_id: Optional[str] = Form(None),
+    subject_id: Optional[str] = Form(None),
+    course_name: Optional[str] = Form(None),
+    room_id: Optional[str] = Form(None),
+    grade_level: int = Form(10),
+    student_age: Optional[int] = Form(None),
+    background_tasks: BackgroundTasks = None,
+):
+    """Analyze a video already placed inside video_test_inputs/."""
+    safe_name = os.path.basename(filename)
+    if safe_name != filename:
+        raise HTTPException(400, "Invalid filename")
+
+    file_ext = os.path.splitext(safe_name)[1].lower()
+    if file_ext not in VIDEO_EXTENSIONS:
+        raise HTTPException(400, "Invalid video format")
+
+    video_path = os.path.abspath(os.path.join(VIDEO_TEST_INPUT_DIR, safe_name))
+    test_root = os.path.abspath(VIDEO_TEST_INPUT_DIR)
+    if not video_path.startswith(test_root):
+        raise HTTPException(400, "Invalid test video path")
+    if not os.path.exists(video_path):
+        raise HTTPException(404, f"Test video not found: {safe_name}")
+
+    if session_id not in active_sessions:
+        active_sessions[session_id] = {
+            "session_id": session_id,
+            "professor_id": professor_id or "test_video",
+            "timetable_id": timetable_id,
+            "class_id": class_id,
+            "subject_id": subject_id,
+            "subject_title": course_name,
+            "course_name": course_name or "Test Video",
+            "room_id": room_id,
+            "grade_level": grade_level,
+            "student_age": student_age,
+            "status": SessionStatus.PENDING,
+            "started_at": datetime.utcnow().isoformat(),
+            "recording_path": None,
+            "video_path": video_path,
+            "source": "video_test_folder",
+        }
+
+    session_data = active_sessions[session_id]
+    if professor_id:
+        session_data["professor_id"] = professor_id
+    if timetable_id:
+        session_data["timetable_id"] = timetable_id
+    if class_id:
+        session_data["class_id"] = class_id
+    if subject_id:
+        session_data["subject_id"] = subject_id
+    if course_name:
+        session_data["subject_title"] = course_name
+        session_data["course_name"] = course_name
+    if room_id:
+        session_data["room_id"] = room_id
+    if grade_level is not None:
+        session_data["grade_level"] = grade_level
+    if student_age is not None:
+        session_data["student_age"] = student_age
+
+    _ensure_session_result_dir(session_id, session_data)
+
+    session_data["video_path"] = video_path
+    session_data["status"] = SessionStatus.WAITING_UPLOAD
+    session_data["upload_at"] = datetime.utcnow().isoformat()
+
+    await add_alert(
+        session_id,
+        AlertType.RECORDING_RECEIVED,
+        "Test video selected, starting audio + vision processing...",
+        severity="info",
+        data={"video_path": video_path},
+    )
+
+    if background_tasks:
+        background_tasks.add_task(
+            process_video_background,
+            session_id,
+            video_path,
+            session_data,
+        )
+
+    return {
+        "success": True,
+        "session_id": session_id,
+        "video_path": video_path,
+        "message": "Test video accepted, parallel processing started",
+    }
+
+
+@app.get("/video/test/files")
+async def list_test_videos():
+    """List test videos available in video_test_inputs/."""
+    files = []
+    for name in os.listdir(VIDEO_TEST_INPUT_DIR):
+        ext = os.path.splitext(name)[1].lower()
+        if ext not in VIDEO_EXTENSIONS:
+            continue
+        full_path = os.path.join(VIDEO_TEST_INPUT_DIR, name)
+        if not os.path.isfile(full_path):
+            continue
+        files.append({
+            "name": name,
+            "sizeMb": round(os.path.getsize(full_path) / (1024 * 1024), 2),
+        })
+
+    return {
+        "folder": VIDEO_TEST_INPUT_DIR,
+        "count": len(files),
+        "files": sorted(files, key=lambda item: item["name"].lower()),
     }
 
 # -----------------------------------------------------------------------------

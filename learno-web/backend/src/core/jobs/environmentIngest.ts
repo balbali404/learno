@@ -19,8 +19,33 @@ type SensorMessage =
   | { type: "snapshot"; payload?: { latestTelemetry?: SensorTelemetry } }
   | { type: string; payload?: unknown };
 
-const SENSOR_WS_URL = process.env.SENSOR_WS_URL ?? "ws://127.0.0.1:3000/ws";
-const SENSOR_API_URL = process.env.SENSOR_API_URL ?? "http://127.0.0.1:3000/api/latest";
+const parseBool = (value: string | undefined, fallback: boolean): boolean => {
+  if (value === undefined) {
+    return fallback;
+  }
+
+  const normalized = value.trim().toLowerCase();
+  if (["1", "true", "yes", "on"].includes(normalized)) {
+    return true;
+  }
+  if (["0", "false", "no", "off"].includes(normalized)) {
+    return false;
+  }
+
+  return fallback;
+};
+
+const SENSOR_WS_URL_ENV = process.env.SENSOR_WS_URL?.trim();
+const SENSOR_API_URL_ENV = process.env.SENSOR_API_URL?.trim();
+const hasConfiguredSensorEndpoint = Boolean(SENSOR_WS_URL_ENV || SENSOR_API_URL_ENV);
+
+const SENSOR_INGEST_ENABLED = parseBool(
+  process.env.SENSOR_INGEST_ENABLED,
+  hasConfiguredSensorEndpoint,
+);
+
+const SENSOR_WS_URL = SENSOR_WS_URL_ENV || "ws://127.0.0.1:3000/ws";
+const SENSOR_API_URL = SENSOR_API_URL_ENV || "http://127.0.0.1:3000/api/latest";
 const SENSOR_POLL_INTERVAL_MS = Number.parseInt(process.env.SENSOR_POLL_INTERVAL_MS ?? "5000", 10);
 const SENSOR_CAPTURE_MODE = (process.env.SENSOR_CAPTURE_MODE ?? "session").toLowerCase();
 const SENSOR_CLASS_ID = process.env.SENSOR_CLASS_ID?.trim() || null;
@@ -58,6 +83,8 @@ let pollHandle: NodeJS.Timeout | null = null;
 let socket: WebSocket | null = null;
 let reconnectHandle: NodeJS.Timeout | null = null;
 let isRunning = false;
+let wsErrorLogged = false;
+let pollingErrorLogged = false;
 
 const shouldCaptureAlways = SENSOR_CAPTURE_MODE === "always";
 
@@ -184,7 +211,7 @@ const handleMessage = (raw: RawData) => {
 };
 
 const startPollingFallback = () => {
-  if (!isRunning || pollHandle) {
+  if (!isRunning || pollHandle || !SENSOR_API_URL) {
     return;
   }
 
@@ -199,7 +226,10 @@ const startPollingFallback = () => {
         await persistTelemetry(data.telemetry);
       }
     } catch (err) {
-      console.error("Sensor polling failed:", err);
+      if (!pollingErrorLogged) {
+        console.warn("Sensor polling unavailable, ignoring sensor ingest.");
+        pollingErrorLogged = true;
+      }
     }
   }, Number.isFinite(SENSOR_POLL_INTERVAL_MS) ? SENSOR_POLL_INTERVAL_MS : 5000);
 };
@@ -232,15 +262,26 @@ const connectWebSocket = () => {
   try {
     socket = new WebSocket(SENSOR_WS_URL);
   } catch (err) {
-    console.error("Failed to connect to sensor websocket:", err);
+    if (!wsErrorLogged) {
+      console.warn("Sensor websocket unavailable, switching to polling fallback.");
+      wsErrorLogged = true;
+    }
     startPollingFallback();
     scheduleReconnect();
     return;
   }
 
+  socket.on("open", () => {
+    wsErrorLogged = false;
+    pollingErrorLogged = false;
+  });
   socket.on("message", handleMessage);
-  socket.on("error", (err) => {
-    console.error("Sensor websocket error:", err);
+  socket.on("error", () => {
+    if (!wsErrorLogged) {
+      console.warn("Sensor websocket unavailable, switching to polling fallback.");
+      wsErrorLogged = true;
+    }
+    startPollingFallback();
   });
   socket.on("close", () => {
     socket = null;
@@ -249,7 +290,7 @@ const connectWebSocket = () => {
 };
 
 export const startEnvironmentIngest = () => {
-  if (isRunning || (!SENSOR_WS_URL && !SENSOR_API_URL)) {
+  if (!SENSOR_INGEST_ENABLED || isRunning || (!SENSOR_WS_URL && !SENSOR_API_URL)) {
     return;
   }
 
@@ -275,7 +316,8 @@ export const stopEnvironmentIngest = () => {
 };
 
 export const refreshEnvironmentIngest = async () => {
-  if (!SENSOR_WS_URL && !SENSOR_API_URL) {
+  if (!SENSOR_INGEST_ENABLED || (!SENSOR_WS_URL && !SENSOR_API_URL)) {
+    stopEnvironmentIngest();
     return;
   }
 

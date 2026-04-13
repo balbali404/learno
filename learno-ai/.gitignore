@@ -12,3 +12,7 @@ __pycache__/
 models/
 *.bin   
 ./uploads/*
+/video_uploads/
+/video_test_inputs/*
+!/video_test_inputs/.gitkeep
+/results/
