@@ -65,6 +65,15 @@ type RetryState = {
   retryAvailableAt: Date | null;
 };
 
+type ThemeCondition =
+  | "adhd"
+  | "asd"
+  | "dyslexia"
+  | "dyscalculia"
+  | "anxiety"
+  | "depression"
+  | "default";
+
 const DEFAULT_ATTEMPT_POLICY: AttemptPolicy = {
   maxAttempts: 3,
   lowScoreThreshold: 60,
@@ -96,6 +105,49 @@ const parseBoolean = (value: unknown, fallback = false): boolean => {
   }
 
   return fallback;
+};
+
+const clamp = (value: number, min: number, max: number): number => {
+  if (Number.isNaN(value)) {
+    return min;
+  }
+
+  return Math.max(min, Math.min(max, value));
+};
+
+const parseSupportLevel = (value: unknown): SupportLevel | null => {
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  if (
+    value === "no_strong_concern" ||
+    value === "monitor" ||
+    value === "repeated_difficulty_indicator" ||
+    value === "support_review_recommended"
+  ) {
+    return value;
+  }
+
+  return null;
+};
+
+const toThemeCondition = (raw: string | null | undefined): ThemeCondition => {
+  const normalized = normalizeThemeCondition(raw) as ThemeCondition;
+
+  if (
+    normalized === "adhd" ||
+    normalized === "asd" ||
+    normalized === "dyslexia" ||
+    normalized === "dyscalculia" ||
+    normalized === "anxiety" ||
+    normalized === "depression" ||
+    normalized === "default"
+  ) {
+    return normalized;
+  }
+
+  return "default";
 };
 
 const averageNumberArray = (values: number[]): number => {
@@ -282,6 +334,22 @@ const ensureTeacherOwnsStudent = async (teacherId: string, studentId: string) =>
   return teaches;
 };
 
+const ensureGuardianOwnsStudent = async (guardianId: string, studentId: string): Promise<boolean> => {
+  const link = await prisma.guardianStudent.findUnique({
+    where: {
+      guardianId_studentId: {
+        guardianId,
+        studentId,
+      },
+    },
+    select: {
+      guardianId: true,
+    },
+  });
+
+  return Boolean(link);
+};
+
 const toNullableJsonInput = (
   value: unknown,
 ): Prisma.InputJsonValue | Prisma.NullTypes.JsonNull | undefined => {
@@ -406,6 +474,127 @@ const withAssignmentAttemptPolicy = <T extends {
                 ? "passed"
                 : "max_attempts_reached",
     },
+  };
+};
+
+interface ThemeSignalSnapshot {
+  averageEngagement: number;
+  averageConcentration: number;
+  latestAttemptCondition: NeuroConditionCodeInput | null;
+  latestTargetCondition: NeuroConditionCodeInput | null;
+  latestScore: number | null;
+  latestSupportLevel: SupportLevel | null;
+  latestCompletedAt: Date | null;
+}
+
+const getThemeSignalSnapshot = async (studentId: string): Promise<ThemeSignalSnapshot> => {
+  const [studentXP, latestAttempt] = await Promise.all([
+    prisma.studentXP.findUnique({
+      where: { studentId },
+      select: {
+        averageEngagement: true,
+        averageConcentration: true,
+      },
+    }),
+    prisma.neuroTestAttempt.findFirst({
+      where: {
+        studentId,
+        completedAt: { not: null },
+      },
+      orderBy: {
+        completedAt: "desc",
+      },
+      select: {
+        inferredCondition: true,
+        score: true,
+        completedAt: true,
+        analysisJson: true,
+        test: {
+          select: {
+            targetCondition: true,
+          },
+        },
+      },
+    }),
+  ]);
+
+  const analysis = toPlainObject(latestAttempt?.analysisJson);
+  const supportLevelFromAnalysis = parseSupportLevel(analysis?.supportLevel);
+  const fallbackSupportLevel =
+    typeof latestAttempt?.score === "number"
+      ? getSupportLevelFromScore(latestAttempt.score)
+      : null;
+
+  return {
+    averageEngagement: clamp(Math.round(studentXP?.averageEngagement ?? 0), 0, 100),
+    averageConcentration: clamp(Math.round(studentXP?.averageConcentration ?? 0), 0, 100),
+    latestAttemptCondition: latestAttempt?.inferredCondition ?? null,
+    latestTargetCondition: latestAttempt?.test?.targetCondition ?? null,
+    latestScore: typeof latestAttempt?.score === "number" ? latestAttempt.score : null,
+    latestSupportLevel: supportLevelFromAnalysis ?? fallbackSupportLevel,
+    latestCompletedAt: latestAttempt?.completedAt ?? null,
+  };
+};
+
+const inferThemeConditionFromSignals = (signals: ThemeSignalSnapshot): ThemeCondition => {
+  const hasBehaviorSignals =
+    signals.latestScore !== null ||
+    signals.averageEngagement > 0 ||
+    signals.averageConcentration > 0;
+
+  if (!hasBehaviorSignals) {
+    return "default";
+  }
+
+  const recentAttemptThemeCondition = toThemeCondition(
+    signals.latestAttemptCondition ?? signals.latestTargetCondition,
+  );
+  const hasStrongAttemptConcern =
+    signals.latestSupportLevel === "support_review_recommended" ||
+    signals.latestSupportLevel === "repeated_difficulty_indicator";
+
+  if (hasStrongAttemptConcern && recentAttemptThemeCondition !== "default") {
+    return recentAttemptThemeCondition;
+  }
+
+  if (signals.averageConcentration <= 45 && signals.averageEngagement >= 50) {
+    return "adhd";
+  }
+
+  if (signals.averageEngagement <= 44 && signals.averageConcentration <= 58) {
+    return "depression";
+  }
+
+  if (signals.averageEngagement <= 54 && signals.averageConcentration >= 55) {
+    return "anxiety";
+  }
+
+  if (signals.averageConcentration <= 52 && signals.averageEngagement <= 62) {
+    return "asd";
+  }
+
+  if (
+    (recentAttemptThemeCondition === "dyslexia" ||
+      recentAttemptThemeCondition === "dyscalculia") &&
+    signals.averageConcentration <= 54
+  ) {
+    return recentAttemptThemeCondition;
+  }
+
+  if (signals.latestScore !== null && signals.latestScore <= 55 && recentAttemptThemeCondition !== "default") {
+    return recentAttemptThemeCondition;
+  }
+
+  return "default";
+};
+
+const resolveSignalBasedTheme = async (studentId: string) => {
+  const signals = await getThemeSignalSnapshot(studentId);
+  const inferredCondition = inferThemeConditionFromSignals(signals);
+
+  return {
+    inferredCondition,
+    signals,
   };
 };
 
@@ -1895,18 +2084,23 @@ export const getStudentConditionForTheme = async (req: Request, res: Response): 
 
     let studentId = actor.id;
     if (requestedStudentId && requestedStudentId !== actor.id) {
-      if (actor.role !== "TEACHER" && actor.role !== "SCHOOL_ADMIN" && actor.role !== "SUPER_ADMIN") {
-        res.status(403).json({ message: "Forbidden" });
-        return;
-      }
-
       studentId = requestedStudentId;
+
       if (actor.role === "TEACHER") {
         const canAccess = await ensureTeacherOwnsStudent(actor.id, studentId);
         if (!canAccess) {
           res.status(403).json({ message: "Forbidden" });
           return;
         }
+      } else if (actor.role === "GUARDIAN") {
+        const canAccess = await ensureGuardianOwnsStudent(actor.id, studentId);
+        if (!canAccess) {
+          res.status(403).json({ message: "Forbidden" });
+          return;
+        }
+      } else if (actor.role !== "SCHOOL_ADMIN" && actor.role !== "SUPER_ADMIN") {
+        res.status(403).json({ message: "Forbidden" });
+        return;
       }
     }
 
@@ -1917,69 +2111,133 @@ export const getStudentConditionForTheme = async (req: Request, res: Response): 
       },
     });
 
-    if (!profile) {
-      const latestRecord = await prisma.studentNeuroConditionRecord.findFirst({
-        where: { studentId },
-        orderBy: { diagnosedAt: "desc" },
-        select: {
-          condition: true,
-          confidence: true,
-          sourceAssignmentId: true,
-          sourceAttemptId: true,
-          diagnosedAt: true,
-        },
-      });
+    if (profile) {
+      const profileCondition = toThemeCondition(profile.activeCondition);
 
-      if (latestRecord) {
+      if (profileCondition !== "default") {
         res.json({
           studentId,
-          condition: normalizeThemeCondition(latestRecord.condition),
-          rawCondition: latestRecord.condition,
-          confidence: latestRecord.confidence,
-          sourceAssignmentId: latestRecord.sourceAssignmentId,
-          sourceAttemptId: latestRecord.sourceAttemptId,
-          updatedAt: latestRecord.diagnosedAt,
-          source: "history_fallback",
+          condition: profileCondition,
+          rawCondition: profile.activeCondition,
+          confidence: profile.confidence,
+          sourceAssignmentId: profile.sourceAssignmentId,
+          sourceAttemptId: profile.sourceAttemptId,
+          updatedAt: profile.updatedAt,
+          source: "profile",
         });
         return;
       }
 
-      const latestDiagnosis = await prisma.studentDiagnosis.findFirst({
-        where: { studentId },
-        orderBy: { diagnosedAt: "desc" },
-        select: {
-          condition: true,
-          diagnosedAt: true,
-        },
-      });
-
-      if (latestDiagnosis) {
+      const signalResult = await resolveSignalBasedTheme(studentId);
+      if (signalResult.inferredCondition !== "default") {
         res.json({
           studentId,
-          condition: normalizeThemeCondition(latestDiagnosis.condition),
-          rawCondition: latestDiagnosis.condition,
-          source: "legacy_diagnosis_fallback",
-          updatedAt: latestDiagnosis.diagnosedAt,
+          condition: signalResult.inferredCondition,
+          rawCondition:
+            signalResult.signals.latestAttemptCondition ??
+            signalResult.signals.latestTargetCondition ??
+            "DEFAULT",
+          confidence: profile.confidence,
+          sourceAssignmentId: profile.sourceAssignmentId,
+          sourceAttemptId: profile.sourceAttemptId,
+          updatedAt: signalResult.signals.latestCompletedAt ?? profile.updatedAt,
+          source: "signal_inference",
+          signals: {
+            averageEngagement: signalResult.signals.averageEngagement,
+            averageConcentration: signalResult.signals.averageConcentration,
+            latestScore: signalResult.signals.latestScore,
+            latestSupportLevel: signalResult.signals.latestSupportLevel,
+            latestCompletedAt: signalResult.signals.latestCompletedAt,
+          },
         });
         return;
       }
 
       res.json({
         studentId,
-        condition: "default",
-        source: "fallback",
+        condition: profileCondition,
+        rawCondition: profile.activeCondition,
+        confidence: profile.confidence,
+        sourceAssignmentId: profile.sourceAssignmentId,
+        sourceAttemptId: profile.sourceAttemptId,
+        updatedAt: profile.updatedAt,
+        source: "profile_default",
+      });
+      return;
+    }
+
+    const latestRecord = await prisma.studentNeuroConditionRecord.findFirst({
+      where: { studentId },
+      orderBy: { diagnosedAt: "desc" },
+      select: {
+        condition: true,
+        confidence: true,
+        sourceAssignmentId: true,
+        sourceAttemptId: true,
+        diagnosedAt: true,
+      },
+    });
+
+    if (latestRecord) {
+      res.json({
+        studentId,
+        condition: normalizeThemeCondition(latestRecord.condition),
+        rawCondition: latestRecord.condition,
+        confidence: latestRecord.confidence,
+        sourceAssignmentId: latestRecord.sourceAssignmentId,
+        sourceAttemptId: latestRecord.sourceAttemptId,
+        updatedAt: latestRecord.diagnosedAt,
+        source: "history_fallback",
+      });
+      return;
+    }
+
+    const latestDiagnosis = await prisma.studentDiagnosis.findFirst({
+      where: { studentId },
+      orderBy: { diagnosedAt: "desc" },
+      select: {
+        condition: true,
+        diagnosedAt: true,
+      },
+    });
+
+    if (latestDiagnosis) {
+      res.json({
+        studentId,
+        condition: normalizeThemeCondition(latestDiagnosis.condition),
+        rawCondition: latestDiagnosis.condition,
+        source: "legacy_diagnosis_fallback",
+        updatedAt: latestDiagnosis.diagnosedAt,
+      });
+      return;
+    }
+
+    const signalResult = await resolveSignalBasedTheme(studentId);
+    if (signalResult.inferredCondition !== "default") {
+      res.json({
+        studentId,
+        condition: signalResult.inferredCondition,
+        rawCondition:
+          signalResult.signals.latestAttemptCondition ??
+          signalResult.signals.latestTargetCondition ??
+          "DEFAULT",
+        source: "signal_inference",
+        updatedAt: signalResult.signals.latestCompletedAt,
+        signals: {
+          averageEngagement: signalResult.signals.averageEngagement,
+          averageConcentration: signalResult.signals.averageConcentration,
+          latestScore: signalResult.signals.latestScore,
+          latestSupportLevel: signalResult.signals.latestSupportLevel,
+          latestCompletedAt: signalResult.signals.latestCompletedAt,
+        },
       });
       return;
     }
 
     res.json({
       studentId,
-      condition: normalizeThemeCondition(profile.activeCondition),
-      rawCondition: profile.activeCondition,
-      confidence: profile.confidence,
-      sourceAssignmentId: profile.sourceAssignmentId,
-      sourceAttemptId: profile.sourceAttemptId,
-      updatedAt: profile.updatedAt,
+      condition: "default",
+      source: "fallback",
     });
   } catch (error) {
     console.error("getStudentConditionForTheme error:", error);

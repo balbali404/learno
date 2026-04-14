@@ -25,6 +25,44 @@ import { NeuroScreenerRunner } from "./NeuroScreenerRunner";
 
 type ActiveTab = "assigned" | "results";
 
+type SupportLevelKey =
+  | "no_strong_concern"
+  | "monitor"
+  | "repeated_difficulty_indicator"
+  | "support_review_recommended";
+
+const supportLevelStyles: Record<
+  SupportLevelKey,
+  { label: string; chipClassName: string }
+> = {
+  no_strong_concern: {
+    label: "No strong concern",
+    chipClassName: "bg-emerald-50 text-emerald-700",
+  },
+  monitor: {
+    label: "Monitor",
+    chipClassName: "bg-amber-50 text-amber-700",
+  },
+  repeated_difficulty_indicator: {
+    label: "Repeated difficulty indicator",
+    chipClassName: "bg-orange-50 text-orange-700",
+  },
+  support_review_recommended: {
+    label: "Support review recommended",
+    chipClassName: "bg-rose-50 text-rose-700",
+  },
+};
+
+const conditionBadgeClassName: Record<string, string> = {
+  ADHD: "bg-sky-50 text-sky-700",
+  ASD: "bg-emerald-50 text-emerald-700",
+  DYSLEXIA: "bg-cyan-50 text-cyan-700",
+  DYSCALCULIA: "bg-orange-50 text-orange-700",
+  ANXIETY: "bg-indigo-50 text-indigo-700",
+  DEPRESSION: "bg-rose-50 text-rose-700",
+  DEFAULT: "bg-slate-100 text-slate-700",
+};
+
 const parsePlainObject = (value: unknown): Record<string, unknown> | null => {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return null;
@@ -51,7 +89,7 @@ const parseAttemptPolicy = (value: unknown): {
   };
 };
 
-const getSupportLevelLabel = (attempt?: NeuroTestAttemptItem): string => {
+const resolveSupportLevel = (attempt?: NeuroTestAttemptItem): SupportLevelKey => {
   const analysis = parsePlainObject(attempt?.analysisJson);
   const supportLevel =
     typeof analysis?.supportLevel === "string"
@@ -60,17 +98,33 @@ const getSupportLevelLabel = (attempt?: NeuroTestAttemptItem): string => {
         ? getRuntimeSupportLevel(attempt.score)
         : null;
 
-  if (supportLevel === "support_review_recommended") {
-    return "Support review recommended";
-  }
-  if (supportLevel === "repeated_difficulty_indicator") {
-    return "Repeated difficulty indicator";
-  }
-  if (supportLevel === "monitor") {
-    return "Monitor";
+  if (
+    supportLevel === "support_review_recommended" ||
+    supportLevel === "repeated_difficulty_indicator" ||
+    supportLevel === "monitor"
+  ) {
+    return supportLevel;
   }
 
-  return "No strong concern";
+  return "no_strong_concern";
+};
+
+const getSupportLevelLabel = (attempt?: NeuroTestAttemptItem): string => {
+  const key = resolveSupportLevel(attempt);
+  return supportLevelStyles[key].label;
+};
+
+const getSupportLevelClassName = (attempt?: NeuroTestAttemptItem): string => {
+  const key = resolveSupportLevel(attempt);
+  return supportLevelStyles[key].chipClassName;
+};
+
+const getConditionBadgeClassName = (condition: string | null | undefined): string => {
+  if (!condition) {
+    return conditionBadgeClassName.DEFAULT;
+  }
+
+  return conditionBadgeClassName[condition] ?? conditionBadgeClassName.DEFAULT;
 };
 
 const conditionLabelMap: Record<string, string> = {
@@ -273,7 +327,7 @@ export function NeuroTestsPage() {
   );
 
   return (
-    <div className="flex flex-col gap-6 pb-24">
+    <div className="flex flex-col gap-6 pb-20 md:pb-24">
       <div className="flex items-center gap-3">
         <Link
           href="/student"
@@ -484,14 +538,20 @@ export function NeuroTestsPage() {
                               <span className="rounded-full bg-[#EAF4FB] px-2 py-0.5 text-[11px] font-semibold text-[#4A8CC0]">
                                 {assignment.status}
                               </span>
-                              <span className="rounded-full bg-[#F7FBFF] px-2 py-0.5 text-[11px] font-semibold text-[#6FA8DC]">
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${getSupportLevelClassName(latestAttempt)}`}
+                              >
                                 {getSupportLevelLabel(latestAttempt)}
                               </span>
                             </div>
                           </div>
 
                           <div className="mt-3 grid grid-cols-1 gap-2 text-xs text-[#6FA8DC] md:grid-cols-3">
-                            <div className="rounded-lg bg-[#F7FBFF] px-3 py-2">
+                            <div
+                              className={`rounded-lg px-3 py-2 ${getConditionBadgeClassName(
+                                latestAttempt?.inferredCondition,
+                              )}`}
+                            >
                               <p className="text-[10px] uppercase tracking-wide text-[#8FB8E0]">Condition</p>
                               <p className="mt-1 font-semibold text-[#2F3A4A]">
                                 {conditionLabelMap[latestAttempt?.inferredCondition ?? "DEFAULT"] ??

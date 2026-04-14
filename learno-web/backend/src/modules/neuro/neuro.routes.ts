@@ -40,10 +40,14 @@ const route = express.Router();
 route.use(authenticate);
 
 // Shared read endpoint for dashboard theming
-route.get("/student-condition", checkRole("STUDENT", "TEACHER", "SCHOOL_ADMIN", "SUPER_ADMIN"), getStudentConditionForTheme);
+route.get(
+  "/student-condition",
+  checkRole("STUDENT", "TEACHER", "GUARDIAN", "SCHOOL_ADMIN", "SUPER_ADMIN"),
+  getStudentConditionForTheme,
+);
 route.get(
   "/student-condition/:studentId",
-  checkRole("STUDENT", "TEACHER", "SCHOOL_ADMIN", "SUPER_ADMIN"),
+  checkRole("STUDENT", "TEACHER", "GUARDIAN", "SCHOOL_ADMIN", "SUPER_ADMIN"),
   getStudentConditionForTheme,
 );
 

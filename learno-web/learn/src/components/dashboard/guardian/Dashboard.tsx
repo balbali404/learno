@@ -26,6 +26,7 @@ interface ChildSnapshot {
   sessionCount: number;
   trend: 'UP' | 'DOWN' | 'STABLE';
   guidance: string;
+  themeCondition: string;
 }
 
 const QUICK_REPLIES = [
@@ -90,6 +91,40 @@ const concentrationStatusText = (score: number) => {
   return 'Needs support';
 };
 
+const conditionLabelMap: Record<string, string> = {
+  ADHD: 'ADHD',
+  ASD: 'ASD',
+  DYSLEXIA: 'Dyslexia',
+  DYSCALCULIA: 'Dyscalculia',
+  ANXIETY: 'Anxiety',
+  DEPRESSION: 'Depression',
+  DEFAULT: 'Default',
+};
+
+const conditionTone: Record<string, string> = {
+  ADHD: 'bg-sky-50 text-sky-700 border-sky-100',
+  ASD: 'bg-emerald-50 text-emerald-700 border-emerald-100',
+  DYSLEXIA: 'bg-cyan-50 text-cyan-700 border-cyan-100',
+  DYSCALCULIA: 'bg-orange-50 text-orange-700 border-orange-100',
+  ANXIETY: 'bg-indigo-50 text-indigo-700 border-indigo-100',
+  DEPRESSION: 'bg-rose-50 text-rose-700 border-rose-100',
+  DEFAULT: 'bg-slate-100 text-slate-700 border-slate-200',
+};
+
+const toConditionCode = (value: string | null | undefined): string => {
+  const normalized = (value ?? 'DEFAULT').toUpperCase();
+
+  if (normalized === 'AUTISM' || normalized === 'AUTISM_SUPPORT' || normalized === 'ASC') {
+    return 'ASD';
+  }
+
+  if (normalized in conditionLabelMap) {
+    return normalized;
+  }
+
+  return 'DEFAULT';
+};
+
 export function Dashboard() {
   const { token } = useStoredAuth();
   const { guardianStats } = useRealtimeDashboard();
@@ -132,6 +167,10 @@ export function Dashboard() {
           students.map((student) => guardianApi.getStudentProgress(student.id)),
         );
 
+        const conditionResults = await Promise.allSettled(
+          students.map((student) => guardianApi.getStudentThemeCondition(student.id)),
+        );
+
         const snapshots = students.map((student, index) => {
           const progressResult = progressResults[index];
 
@@ -147,6 +186,7 @@ export function Dashboard() {
               trend: 'STABLE',
               guidance:
                 'No classroom concentration data yet. Ask your child to join sessions consistently this week.',
+              themeCondition: 'DEFAULT',
             } satisfies ChildSnapshot;
           }
 
@@ -198,6 +238,13 @@ export function Dashboard() {
                 ? `${firstName} is moderately focused. A short review before class can improve attention.`
                 : `${firstName} needs concentration support. Start with small goals and fewer distractions during study time.`;
 
+          const conditionResult = conditionResults[index];
+          const rawCondition =
+            conditionResult && conditionResult.status === 'fulfilled'
+              ? conditionResult.value.rawCondition ?? conditionResult.value.condition
+              : 'DEFAULT';
+          const themeCondition = toConditionCode(rawCondition);
+
           return {
             student,
             concentrationScore,
@@ -208,6 +255,7 @@ export function Dashboard() {
             sessionCount,
             trend,
             guidance,
+            themeCondition,
           } satisfies ChildSnapshot;
         });
 
@@ -545,6 +593,14 @@ export function Dashboard() {
                         <span className="font-medium text-gray-700">{snapshot.student.fullName}</span>
                         <span className={`text-xs font-semibold ${trendTextColor(snapshot.trend)}`}>
                           {trendLabel(snapshot.trend)}
+                        </span>
+                      </div>
+
+                      <div className="mt-2">
+                        <span
+                          className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${conditionTone[snapshot.themeCondition] ?? conditionTone.DEFAULT}`}
+                        >
+                          {conditionLabelMap[snapshot.themeCondition] ?? conditionLabelMap.DEFAULT}
                         </span>
                       </div>
 

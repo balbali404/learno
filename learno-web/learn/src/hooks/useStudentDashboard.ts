@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiError, studentApi } from '@/lib/api';
-import type { StudentLessonProgress, StudentXP } from '@/lib/api/types';
+import type {
+  NeuroAssignmentItem,
+  StudentLessonProgress,
+  StudentXP,
+} from '@/lib/api/types';
 import { useStoredAuth } from '@/hooks/useStoredAuth';
 
 export interface BrainChallengeInput {
@@ -20,6 +24,14 @@ interface StudentDashboardState {
   xp: StudentXP;
   recentProgress: StudentLessonProgress[];
   availableLessonsCount: number;
+  neuroAssignments: {
+    hasPending: boolean;
+    pendingCount: number;
+    inProgressCount: number;
+    nextDueAt: string | null;
+    pending: NeuroAssignmentItem[];
+    recent: NeuroAssignmentItem[];
+  };
   quizzesSummary: {
     attempts: number;
     completedAttempts: number;
@@ -90,6 +102,14 @@ const initialState: StudentDashboardState = {
   xp: DEFAULT_XP,
   recentProgress: [],
   availableLessonsCount: 0,
+  neuroAssignments: {
+    hasPending: false,
+    pendingCount: 0,
+    inProgressCount: 0,
+    nextDueAt: null,
+    pending: [],
+    recent: [],
+  },
   quizzesSummary: {
     attempts: 0,
     completedAttempts: 0,
@@ -187,6 +207,17 @@ export function useStudentDashboard() {
           dashboardResult.status === 'fulfilled'
             ? dashboardResult.value.availableLessonsCount ?? 0
             : current.availableLessonsCount,
+        neuroAssignments:
+          dashboardResult.status === 'fulfilled'
+            ? {
+                hasPending: dashboardResult.value.neuroAssignments?.hasPending ?? false,
+                pendingCount: dashboardResult.value.neuroAssignments?.pendingCount ?? 0,
+                inProgressCount: dashboardResult.value.neuroAssignments?.inProgressCount ?? 0,
+                nextDueAt: dashboardResult.value.neuroAssignments?.nextDueAt ?? null,
+                pending: dashboardResult.value.neuroAssignments?.pending ?? [],
+                recent: dashboardResult.value.neuroAssignments?.recent ?? [],
+              }
+            : current.neuroAssignments,
         quizzesSummary:
           quizStatsResult.status === 'fulfilled'
             ? {

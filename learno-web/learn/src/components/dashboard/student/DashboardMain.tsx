@@ -7,6 +7,7 @@ import { HeroSection } from "./HeroSection";
 import { LearningPath } from "./LearningPath";
 import { LessonSummaries } from "./LessonSummaries";
 import { MoodCheckIn } from "./MoodCheckIn";
+import { NeuroAssignmentsCard } from "./NeuroAssignmentsCard";
 import { SmartAttentionCard } from "./SmartAttentionCard";
 import { StatsSection } from "./StatsSection";
 import { XPLevelCard } from "./XPLevelCard";
@@ -20,6 +21,7 @@ export function DashboardMain() {
       <XPLevelCard />
 
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <NeuroAssignmentsCard />
         <LessonSummaries />
         <DailyChallenge />
         <AchievementsCard />

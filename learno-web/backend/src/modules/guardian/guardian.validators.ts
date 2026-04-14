@@ -9,4 +9,27 @@ export const CreateGuardianStudentSchema = z.object({
   classId: z.string().min(1, "Class ID is required"),
 });
 
+// ── Guardian neuro test assignment schemas ───────────
+export const AssignGuardianNeuroTestSchema = z.object({
+  testId: z.string().min(1, "Test ID is required"),
+  studentId: z.string().min(1, "Student ID is required"),
+  visibleToStudent: z.boolean().optional(),
+  dueAt: z
+    .string()
+    .datetime({ offset: true, message: "dueAt must be an ISO datetime with timezone" })
+    .optional()
+    .nullable(),
+  notes: z.string().max(4000, "Notes are too long").optional().nullable(),
+});
+
+export const GuardianNeuroAssignmentStatusSchema = z.enum([
+  "ASSIGNED",
+  "IN_PROGRESS",
+  "SUBMITTED",
+  "REVIEWED",
+  "CANCELLED",
+]);
+
 export type CreateGuardianStudentInput = z.infer<typeof CreateGuardianStudentSchema>;
+export type AssignGuardianNeuroTestInput = z.infer<typeof AssignGuardianNeuroTestSchema>;
+export type GuardianNeuroAssignmentStatusInput = z.infer<typeof GuardianNeuroAssignmentStatusSchema>;

@@ -1,5 +1,10 @@
 import { apiRequest } from "@/lib/api/http";
-import type { GuardianStudent } from "@/lib/api/types";
+import type {
+  GuardianNeuroTestsResponse,
+  GuardianStudent,
+  GuardianStudentNeuroAssignmentsResponse,
+  NeuroAssignmentItem,
+} from "@/lib/api/types";
 
 export interface GuardianCreateStudentInput {
   fullName: string;
@@ -7,6 +12,14 @@ export interface GuardianCreateStudentInput {
   dateOfBirth: string;
   schoolId: string;
   classId: string;
+}
+
+export interface GuardianAssignNeuroTestInput {
+  testId: string;
+  studentId: string;
+  visibleToStudent?: boolean;
+  dueAt?: string | null;
+  notes?: string | null;
 }
 
 export const guardianApi = {
@@ -99,5 +112,54 @@ export const guardianApi = {
         trend: "UP" | "DOWN" | "STABLE";
       } | null;
     }>(`/guardian/students/${studentId}/progress`);
+  },
+
+  getStudentThemeCondition(studentId: string) {
+    return apiRequest<{
+      studentId: string;
+      condition: string;
+      rawCondition?: string;
+      source?: string;
+      updatedAt?: string | null;
+    }>(`/neuro/student-condition/${studentId}`);
+  },
+
+  getAssignableNeuroTests(query?: {
+    limit?: number;
+    targetCondition?:
+      | "ADHD"
+      | "ASD"
+      | "DYSLEXIA"
+      | "DYSCALCULIA"
+      | "ANXIETY"
+      | "DEPRESSION"
+      | "DEFAULT";
+  }) {
+    return apiRequest<GuardianNeuroTestsResponse>("/guardian/neuro/tests", {
+      query,
+    });
+  },
+
+  assignNeuroTestToChild(input: GuardianAssignNeuroTestInput) {
+    return apiRequest<NeuroAssignmentItem>("/guardian/neuro/assignments", {
+      method: "POST",
+      body: input,
+    });
+  },
+
+  getStudentNeuroAssignments(
+    studentId: string,
+    query?: {
+      scope?: "active" | "history" | "all";
+      status?: "ASSIGNED" | "IN_PROGRESS" | "SUBMITTED" | "REVIEWED" | "CANCELLED";
+      limit?: number;
+    },
+  ) {
+    return apiRequest<GuardianStudentNeuroAssignmentsResponse>(
+      `/guardian/students/${studentId}/neuro-assignments`,
+      {
+        query,
+      },
+    );
   },
 };

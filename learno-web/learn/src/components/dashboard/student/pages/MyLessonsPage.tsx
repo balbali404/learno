@@ -41,6 +41,15 @@ interface SubjectTheme {
   badgeBorder: string;
 }
 
+interface ConditionThemeAccent {
+  focusBannerBg: string;
+  focusBannerBorder: string;
+  focusBannerDot: string;
+  focusBannerText: string;
+  focusBannerSubtext: string;
+  keyInsightColor: "sky" | "teal" | "violet" | "green" | "rose" | "orange" | "amber";
+}
+
 const subjectThemes: Record<string, SubjectTheme> = {
   Biology: {
     emoji: "BI",
@@ -110,6 +119,86 @@ const subjectThemes: Record<string, SubjectTheme> = {
   },
 };
 
+const conditionThemeAccents: Record<
+  "default" | "adhd" | "asd" | "dyslexia" | "dyscalculia" | "anxiety" | "depression",
+  ConditionThemeAccent
+> = {
+  default: {
+    focusBannerBg: "from-slate-500/20 to-cyan-500/20",
+    focusBannerBorder: "border-cyan-500/30",
+    focusBannerDot: "bg-cyan-400",
+    focusBannerText: "text-cyan-300",
+    focusBannerSubtext: "text-cyan-200/70",
+    keyInsightColor: "teal",
+  },
+  adhd: {
+    focusBannerBg: "from-sky-500/20 to-blue-500/20",
+    focusBannerBorder: "border-sky-500/30",
+    focusBannerDot: "bg-sky-400",
+    focusBannerText: "text-sky-300",
+    focusBannerSubtext: "text-sky-200/70",
+    keyInsightColor: "sky",
+  },
+  asd: {
+    focusBannerBg: "from-emerald-500/18 to-teal-500/18",
+    focusBannerBorder: "border-emerald-500/25",
+    focusBannerDot: "bg-emerald-400",
+    focusBannerText: "text-emerald-300",
+    focusBannerSubtext: "text-emerald-200/70",
+    keyInsightColor: "green",
+  },
+  dyslexia: {
+    focusBannerBg: "from-cyan-500/20 to-indigo-500/20",
+    focusBannerBorder: "border-cyan-500/30",
+    focusBannerDot: "bg-cyan-300",
+    focusBannerText: "text-cyan-200",
+    focusBannerSubtext: "text-cyan-100/70",
+    keyInsightColor: "sky",
+  },
+  dyscalculia: {
+    focusBannerBg: "from-orange-500/18 to-emerald-500/18",
+    focusBannerBorder: "border-emerald-500/25",
+    focusBannerDot: "bg-emerald-400",
+    focusBannerText: "text-emerald-300",
+    focusBannerSubtext: "text-emerald-200/70",
+    keyInsightColor: "green",
+  },
+  anxiety: {
+    focusBannerBg: "from-indigo-500/18 to-sky-500/18",
+    focusBannerBorder: "border-indigo-500/25",
+    focusBannerDot: "bg-indigo-300",
+    focusBannerText: "text-indigo-200",
+    focusBannerSubtext: "text-indigo-100/70",
+    keyInsightColor: "violet",
+  },
+  depression: {
+    focusBannerBg: "from-amber-500/18 to-emerald-500/18",
+    focusBannerBorder: "border-emerald-500/25",
+    focusBannerDot: "bg-emerald-300",
+    focusBannerText: "text-emerald-200",
+    focusBannerSubtext: "text-emerald-100/70",
+    keyInsightColor: "green",
+  },
+};
+
+const resolveConditionThemeAccent = (): ConditionThemeAccent => {
+  if (typeof document === "undefined") {
+    return conditionThemeAccents.default;
+  }
+
+  const rawCondition =
+    document.documentElement.getAttribute("data-student-condition") ?? "default";
+  const normalized = rawCondition.trim().toLowerCase();
+
+  if (normalized in conditionThemeAccents) {
+    return conditionThemeAccents[
+      normalized as keyof typeof conditionThemeAccents
+    ];
+  }
+
+  return conditionThemeAccents.default;
+};
+
 function mapLesson(item: LessonItem): LessonCardItem {
     const subject = item.subject?.name ?? "General";
   const objectives =
@@ -159,7 +248,10 @@ const normalizeVocabulary = (
     .filter((entry): entry is { term: string; definition?: string } => Boolean(entry?.term));
 };
 
-const buildLessonBlocks = (chapter: LessonChapter | undefined): LessonBlock[] => {
+const buildLessonBlocks = (
+  chapter: LessonChapter | undefined,
+  keyInsightColor: ConditionThemeAccent["keyInsightColor"],
+): LessonBlock[] => {
   if (!chapter) return [];
 
   const blocks: LessonBlock[] = [];
@@ -181,7 +273,7 @@ const buildLessonBlocks = (chapter: LessonChapter | undefined): LessonBlock[] =>
       icon: "!",
       title: "Key insight",
       text: chapter.keyInsight,
-      color: "amber",
+      color: keyInsightColor,
     });
   }
   const keyPoints = normalizeKeyPoints(chapter.keyPoints);
@@ -225,6 +317,9 @@ function mapLessonDetail(item: LessonItem, rating: number | null): LessonDetailI
 
 export function MyLessonsPage() {
   const { refresh, allProgress } = useStudentDashboardContext();
+  const [conditionAccent, setConditionAccent] = useState<ConditionThemeAccent>(
+    conditionThemeAccents.default,
+  );
 
   const [lessons, setLessons] = useState<LessonCardItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -285,6 +380,28 @@ export function MyLessonsPage() {
   useEffect(() => {
     loadLessons().catch(() => null);
   }, [loadLessons]);
+
+  useEffect(() => {
+    if (typeof document === "undefined") {
+      return;
+    }
+
+    const updateConditionAccent = () => {
+      setConditionAccent(resolveConditionThemeAccent());
+    };
+
+    updateConditionAccent();
+
+    const observer = new MutationObserver(updateConditionAccent);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-student-condition"],
+    });
+
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
 
   const subjects = useMemo(() => {
     const options = Array.from(new Set(lessons.map((lesson) => lesson.subject))).sort();
@@ -368,7 +485,7 @@ export function MyLessonsPage() {
   };
 
   return (
-    <div className="relative z-10 flex flex-col gap-6 pb-20">
+    <div className="relative z-10 flex flex-col gap-6 pb-20 md:pb-24">
       <div>
         <h1 className="text-2xl font-bold text-[#2F3A4A]">My Lessons</h1>
         <p className="mt-1 text-sm text-[#8FB8E0]">
@@ -469,7 +586,7 @@ export function MyLessonsPage() {
                     id: chapter.id,
                     title: chapter.title,
                     duration: Math.max(1, chapter.durationMin ?? 5),
-                    content: buildLessonBlocks(chapter),
+                    content: buildLessonBlocks(chapter, conditionAccent.keyInsightColor),
                     completed: selectedLesson.completedChapterIds.includes(chapter.id),
                   }))
                 : [
@@ -498,7 +615,8 @@ export function MyLessonsPage() {
                 onContinue={() => void startLesson(selectedLesson.id)}
                 onOpenPdf={() => void openLessonPdf()}
                 pdfAvailable={Boolean(selectedLesson.pdfPath)}
-                fullScreen
+                fullScreen={true}
+                focusThemeAccent={conditionAccent}
               />
             );
           })()

@@ -1,6 +1,7 @@
 import { apiRequest } from "@/lib/api/http";
 import type {
   LessonItem,
+  NeuroAssignmentItem,
   Pagination,
   Role,
   StudentLessonProgress,
@@ -147,6 +148,20 @@ export const studentApi = {
         };
       }>;
       availableLessonsCount: number;
+      neuro?: {
+        condition: string;
+        rawCondition: string;
+        confidence: number | null;
+        updatedAt: string | null;
+      };
+      neuroAssignments?: {
+        hasPending: boolean;
+        pendingCount: number;
+        inProgressCount: number;
+        nextDueAt: string | null;
+        pending: NeuroAssignmentItem[];
+        recent: NeuroAssignmentItem[];
+      };
     }>("/student/dashboard");
   },
 
