@@ -205,6 +205,7 @@ model User {
   // Learno AI session relations
   sessions Session[]       @relation("TeacherSessions")
   advices  TeacherAdvice[] @relation("TeacherAdvices")
+  visionStudentRows SessionVisionStudent[]
 
   @@index([schoolId])
   @@index([role])
@@ -636,6 +637,8 @@ model Session {
   lessonSummary       LessonSummary?
   teacherAdvice       TeacherAdvice?
   lesson              Lesson?
+  visionAnalysis      SessionVisionAnalysis?
+  visionStudents      SessionVisionStudent[]
   environmentReadings EnvironmentReading[]
 
   @@index([teacherId])
@@ -815,6 +818,69 @@ model WebhookLog {
   @@index([eventType])
   @@index([createdAt])
   @@map("webhook_logs")
+}
+
+/// Persisted vision analysis payload from FastAPI/YOLO
+model SessionVisionAnalysis {
+  id        String @id @default(cuid())
+  sessionId String @unique @map("session_id")
+
+  // File pointers
+  visionJsonPath      String? @map("vision_json_path")
+  annotatedVideoPath  String? @map("annotated_video_path")
+  smartOption         String? @map("smart_option")
+  classEngagementAvg  Float?  @map("class_engagement_avg")
+  classEngagementMin  Float?  @map("class_engagement_min")
+  classEngagementMax  Float?  @map("class_engagement_max")
+  classStudentCount   Int?    @map("class_student_count")
+  lowEngagementCount  Int?    @map("low_engagement_count")
+  totalFramesAnalyzed Int?    @map("total_frames_analyzed")
+
+  // Parsed payloads
+  summary Json?
+  raw     Json?
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  session  Session                @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  students SessionVisionStudent[]
+
+  @@index([createdAt])
+  @@map("session_vision_analyses")
+}
+
+/// Per-student (seat-linked) records extracted from vision outputs
+model SessionVisionStudent {
+  id               String  @id @default(cuid())
+  visionAnalysisId String  @map("vision_analysis_id")
+  sessionId        String  @map("session_id")
+  studentId        String? @map("student_id")
+  seatNumber       Int?    @map("seat_number")
+
+  // Student key coming from vision analyzer payload (e.g., "0", "1", ...)
+  detectedStudentId String? @map("detected_student_id")
+
+  meanCaes      Float?   @map("mean_caes")
+  minCaes       Float?   @map("min_caes")
+  maxCaes       Float?   @map("max_caes")
+  framesAnalyzed Int?    @map("frames_analyzed")
+  trend         String?
+  lowEngagement Boolean  @default(false) @map("low_engagement")
+  payload       Json?
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  visionAnalysis SessionVisionAnalysis @relation(fields: [visionAnalysisId], references: [id], onDelete: Cascade)
+  session        Session               @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student        User?                 @relation(fields: [studentId], references: [id], onDelete: SetNull)
+
+  @@unique([visionAnalysisId, detectedStudentId])
+  @@index([sessionId])
+  @@index([studentId])
+  @@index([seatNumber])
+  @@map("session_vision_students")
 }
 
 // ═══════════════════════════════════════════════════════════

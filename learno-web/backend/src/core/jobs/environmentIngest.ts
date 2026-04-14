@@ -86,7 +86,84 @@ let isRunning = false;
 let wsErrorLogged = false;
 let pollingErrorLogged = false;
 
+let fakeIngestHandle: NodeJS.Timeout | null = null;
+let fakeBootstrapHandle: NodeJS.Timeout | null = null;
+let hasRealTelemetryThisRun = false;
+
 const shouldCaptureAlways = SENSOR_CAPTURE_MODE === "always";
+const AUTO_FAKE_FALLBACK_DELAY_MS = 12_000;
+const AUTO_FAKE_INTERVAL_MS = 5_000;
+
+const randomInRange = (min: number, max: number): number => {
+  return min + Math.random() * (max - min);
+};
+
+const buildFakeTelemetry = (): SensorTelemetry => {
+  const now = new Date();
+  const phase = (now.getMinutes() * 60 + now.getSeconds()) / 3600;
+  const drift = Math.sin(phase * Math.PI * 2);
+
+  const co2Ppm = Math.max(420, Math.min(1800, Math.round(760 + drift * 120 + randomInRange(-40, 40))));
+  const temperatureC = Number((23.2 + drift * 1.4 + randomInRange(-0.6, 0.6)).toFixed(2));
+  const humidityPct = Number((48 + drift * 5 + randomInRange(-2, 2)).toFixed(2));
+  const lightLux = Number((380 + drift * 80 + randomInRange(-25, 25)).toFixed(1));
+
+  return {
+    receivedAt: now.toISOString(),
+    deviceId: SENSOR_DEVICE_ID || "fake-sensor",
+    metrics: {
+      co2Ppm,
+      temperatureC,
+      humidityPct,
+      lightLux,
+      mq7LevelPct: Number((((co2Ppm - 400) / 1600) * 100).toFixed(1)),
+    },
+  };
+};
+
+const startFakeIngest = (reason: string) => {
+  if (fakeIngestHandle || !isRunning) {
+    return;
+  }
+
+  console.warn(`Sensor data unavailable, using synthetic telemetry (${reason}).`);
+
+  fakeIngestHandle = setInterval(() => {
+    const telemetry = buildFakeTelemetry();
+    persistTelemetry(telemetry, "fake").catch((err) => {
+      console.error("persistTelemetry(fake) error:", err);
+    });
+  }, AUTO_FAKE_INTERVAL_MS);
+};
+
+const stopFakeIngest = () => {
+  if (fakeIngestHandle) {
+    clearInterval(fakeIngestHandle);
+    fakeIngestHandle = null;
+  }
+};
+
+const scheduleAutoFakeBootstrap = () => {
+  if (fakeBootstrapHandle) {
+    clearTimeout(fakeBootstrapHandle);
+    fakeBootstrapHandle = null;
+  }
+
+  fakeBootstrapHandle = setTimeout(() => {
+    fakeBootstrapHandle = null;
+    if (!isRunning || hasRealTelemetryThisRun) {
+      return;
+    }
+    startFakeIngest("no telemetry received after session start");
+  }, AUTO_FAKE_FALLBACK_DELAY_MS);
+};
+
+const clearAutoFakeBootstrap = () => {
+  if (fakeBootstrapHandle) {
+    clearTimeout(fakeBootstrapHandle);
+    fakeBootstrapHandle = null;
+  }
+};
 
 const resolveActiveSession = async (classId?: string | null) => {
   const where: {
@@ -109,9 +186,15 @@ const resolveActiveSession = async (classId?: string | null) => {
   });
 };
 
-const persistTelemetry = async (telemetry: SensorTelemetry) => {
+const persistTelemetry = async (telemetry: SensorTelemetry, source: "real" | "fake" = "real") => {
   if (!telemetry) {
     return;
+  }
+
+  if (source === "real") {
+    hasRealTelemetryThisRun = true;
+    stopFakeIngest();
+    clearAutoFakeBootstrap();
   }
 
   const deviceId = telemetry.deviceId ?? SENSOR_DEVICE_ID ?? "unknown-device";
@@ -223,12 +306,17 @@ const startPollingFallback = () => {
       }
       const data = (await response.json()) as { telemetry?: SensorTelemetry | null };
       if (data?.telemetry) {
-        await persistTelemetry(data.telemetry);
+        await persistTelemetry(data.telemetry, "real");
+      } else if (!hasRealTelemetryThisRun) {
+        startFakeIngest("sensor API has no telemetry");
       }
     } catch (err) {
       if (!pollingErrorLogged) {
         console.warn("Sensor polling unavailable, ignoring sensor ingest.");
         pollingErrorLogged = true;
+      }
+      if (!hasRealTelemetryThisRun) {
+        startFakeIngest("sensor API unreachable");
       }
     }
   }, Number.isFinite(SENSOR_POLL_INTERVAL_MS) ? SENSOR_POLL_INTERVAL_MS : 5000);
@@ -256,6 +344,9 @@ const connectWebSocket = () => {
 
   if (!SENSOR_WS_URL) {
     startPollingFallback();
+    if (!hasRealTelemetryThisRun) {
+      startFakeIngest("sensor websocket URL missing");
+    }
     return;
   }
 
@@ -267,6 +358,9 @@ const connectWebSocket = () => {
       wsErrorLogged = true;
     }
     startPollingFallback();
+    if (!hasRealTelemetryThisRun) {
+      startFakeIngest("sensor websocket unavailable");
+    }
     scheduleReconnect();
     return;
   }
@@ -282,6 +376,9 @@ const connectWebSocket = () => {
       wsErrorLogged = true;
     }
     startPollingFallback();
+    if (!hasRealTelemetryThisRun) {
+      startFakeIngest("sensor websocket disconnected");
+    }
   });
   socket.on("close", () => {
     socket = null;
@@ -295,13 +392,19 @@ export const startEnvironmentIngest = () => {
   }
 
   isRunning = true;
+  hasRealTelemetryThisRun = false;
+  clearAutoFakeBootstrap();
+
   connectWebSocket();
   startPollingFallback();
+  scheduleAutoFakeBootstrap();
 };
 
 export const stopEnvironmentIngest = () => {
   isRunning = false;
+  hasRealTelemetryThisRun = false;
   clearReconnect();
+  clearAutoFakeBootstrap();
 
   if (pollHandle) {
     clearInterval(pollHandle);
@@ -313,6 +416,8 @@ export const stopEnvironmentIngest = () => {
     socket.close();
     socket = null;
   }
+
+  stopFakeIngest();
 };
 
 export const refreshEnvironmentIngest = async () => {

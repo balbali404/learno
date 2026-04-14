@@ -22,6 +22,17 @@ const clamp = (value: number, min: number, max: number): number => {
   return Math.max(min, Math.min(max, value));
 };
 
+const toAsciiFileName = (input: string, fallback: string): string => {
+  const normalized = input
+    .normalize("NFKD")
+    .replace(/[^\x20-\x7E]/g, "")
+    .replace(/[^A-Za-z0-9._-]/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^[_\.]+|[_\.]+$/g, "");
+
+  return normalized || fallback;
+};
+
 const startOfDay = (date: Date): Date => {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
 };
@@ -582,14 +593,16 @@ export const getLessonPdf = async (req: Request, res: Response): Promise<void> =
     }
 
     if (fs.existsSync(pdfAbsPath)) {
+      const safeFileName = toAsciiFileName(path.basename(pdfAbsPath), "lesson.pdf");
       res.setHeader("Content-Type", "application/pdf");
-      res.setHeader("Content-Disposition", `inline; filename="${path.basename(pdfAbsPath)}"`);
+      res.setHeader("Content-Disposition", `inline; filename="${safeFileName}"`);
       const stream = fs.createReadStream(pdfAbsPath);
       stream.pipe(res);
       return;
     }
 
     const fileName = path.basename(pdfAbsPath);
+    const safeFileName = toAsciiFileName(fileName, "lesson.pdf");
     const fastApiUrl = process.env.FASTAPI_URL || "http://localhost:8000";
     const candidates = [
       `${fastApiUrl}/files/${encodeURIComponent(pdfAbsPath)}`,
@@ -604,7 +617,7 @@ export const getLessonPdf = async (req: Request, res: Response): Promise<void> =
         }
 
         res.setHeader("Content-Type", "application/pdf");
-        res.setHeader("Content-Disposition", `inline; filename="${fileName}"`);
+        res.setHeader("Content-Disposition", `inline; filename="${safeFileName}"`);
         const arrayBuffer = await response.arrayBuffer();
         res.send(Buffer.from(arrayBuffer));
         return;

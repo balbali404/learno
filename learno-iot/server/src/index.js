@@ -16,7 +16,31 @@ const publicDir = path.join(rootDir, "public");
 const dataDir = path.join(rootDir, "data");
 const dataFile = path.join(dataDir, "telemetry.ndjson");
 
-const PORT = Number.parseInt(process.env.PORT ?? "3000", 10);
+function resolvePort() {
+  const args = process.argv.slice(2);
+
+  const portFlagIndex = args.findIndex(
+    (arg) => arg === "--port" || arg === "-p"
+  );
+  if (portFlagIndex !== -1) {
+    const fromFlag = Number.parseInt(args[portFlagIndex + 1] ?? "", 10);
+    if (Number.isFinite(fromFlag) && fromFlag > 0) {
+      return fromFlag;
+    }
+  }
+
+  for (const arg of args) {
+    const value = Number.parseInt(arg, 10);
+    if (Number.isFinite(value) && value > 0) {
+      return value;
+    }
+  }
+
+  const fromEnv = Number.parseInt(process.env.PORT ?? "3000", 10);
+  return Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : 3000;
+}
+
+const PORT = resolvePort();
 const HOST = process.env.HOST ?? "0.0.0.0";
 const MAX_HISTORY = Number.parseInt(process.env.MAX_HISTORY ?? "250", 10);
 

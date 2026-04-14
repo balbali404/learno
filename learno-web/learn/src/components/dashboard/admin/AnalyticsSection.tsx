@@ -5,7 +5,7 @@ import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, AreaChart, Area,
 } from "recharts";
-import { RefreshCw, Wifi } from "lucide-react";
+import { RefreshCw, Wifi, AlertTriangle } from "lucide-react";
 import { useId } from "react";
 
 interface TooltipEntry {
@@ -53,6 +53,7 @@ export function AnalyticsSection({ analytics }: AnalyticsSectionProps) {
   const engagementData = analytics.engagementTrend;
   const environmentData = analytics.environmentTrend;
   const environmentSnapshot = analytics.environmentSnapshot;
+  const liveSessionEnvironment = analytics.liveSessionEnvironment ?? [];
   const snapshotNoise = environmentSnapshot?.noise ?? 0;
   const snapshotCo2 = environmentSnapshot?.co2 ?? 0;
   const snapshotLight = environmentSnapshot?.light ?? 0;
@@ -81,6 +82,20 @@ export function AnalyticsSection({ analytics }: AnalyticsSectionProps) {
     return { label: "Bright", color: "text-sky-600", bg: "bg-sky-50" };
   };
   const attentionData = analytics.attentionByClass;
+
+  const formatLiveUpdated = (value?: string | null) => {
+    if (!value) {
+      return "just now";
+    }
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      return "just now";
+    }
+    return new Intl.DateTimeFormat(undefined, {
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(date);
+  };
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
@@ -218,13 +233,72 @@ export function AnalyticsSection({ analytics }: AnalyticsSectionProps) {
                     className="h-1.5 rounded-full"
                     style={{
                       width: `${Math.min(100, Math.max(10, item.metric === "co2" ? (item.value / 1500) * 100 : item.value))}%`,
-                      background: item.metric === "noise" ? "#C084FC" : item.metric === "co2" ? "#6366F1" : "#FBBF24",
+                      background: item.metric === "noise" ? "#06B6D4" : item.metric === "co2" ? "#6366F1" : "#FBBF24",
                     }}
                   />
                 </div>
               </div>
             );
           })}
+        </div>
+
+        <div className="mt-5 rounded-xl border border-slate-100 bg-slate-50 p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+              Live Session Environment
+            </p>
+            <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700">
+              <AlertTriangle size={11} /> {liveSessionEnvironment.length} live
+            </span>
+          </div>
+
+          {liveSessionEnvironment.length === 0 ? (
+            <p className="text-sm text-slate-500">No active sessions right now.</p>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              {liveSessionEnvironment.map((session) => {
+                const co2Status = statusByMetric(session.co2, "co2");
+                const lightStatus = statusByMetric(session.light, "light");
+                const noiseStatus = statusByMetric(session.noise, "noise");
+
+                return (
+                  <div key={session.sessionId} className="rounded-xl border border-slate-200 bg-white p-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-slate-700">{session.className}</p>
+                        <p className="text-xs text-slate-500">{session.teacherName}</p>
+                      </div>
+                      <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                        {session.status}
+                      </span>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-3 gap-2">
+                      <div className="rounded-lg border border-slate-100 bg-slate-50 px-2 py-1.5">
+                        <p className="text-[11px] text-slate-400">CO₂</p>
+                        <p className="text-sm font-semibold text-slate-800">{session.co2} ppm</p>
+                        <p className={`text-[11px] font-medium ${co2Status.color}`}>{co2Status.label}</p>
+                      </div>
+
+                      <div className="rounded-lg border border-slate-100 bg-slate-50 px-2 py-1.5">
+                        <p className="text-[11px] text-slate-400">Light</p>
+                        <p className="text-sm font-semibold text-slate-800">{session.light}%</p>
+                        <p className={`text-[11px] font-medium ${lightStatus.color}`}>{lightStatus.label}</p>
+                      </div>
+
+                      <div className="rounded-lg border border-slate-100 bg-slate-50 px-2 py-1.5">
+                        <p className="text-[11px] text-slate-400">Noise</p>
+                        <p className="text-sm font-semibold text-slate-800">{session.noise} dB</p>
+                        <p className={`text-[11px] font-medium ${noiseStatus.color}`}>{noiseStatus.label}</p>
+                      </div>
+                    </div>
+
+                    <p className="mt-2 text-[11px] text-slate-400">Updated {formatLiveUpdated(session.updatedAt)}</p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <div className="mt-6 rounded-xl border border-slate-100 bg-white p-4">
@@ -234,7 +308,7 @@ export function AnalyticsSection({ analytics }: AnalyticsSectionProps) {
             </p>
             <div className="flex items-center gap-4">
               {[
-                { color: "#C084FC", label: "Noise (dB)" },
+                { color: "#06B6D4", label: "Noise (dB)" },
                 { color: "#6366F1", label: "CO₂ (ppm)" },
                 { color: "#FBBF24", label: "Light (%)" },
               ].map((l) => (
@@ -252,7 +326,7 @@ export function AnalyticsSection({ analytics }: AnalyticsSectionProps) {
               <XAxis dataKey="time" tick={{ fontSize: 11, fill: "#94A3B8" }} axisLine={false} tickLine={false} />
               <YAxis tick={{ fontSize: 11, fill: "#94A3B8" }} axisLine={false} tickLine={false} />
               <Tooltip content={<CustomTooltip />} />
-              <Line type="monotone" dataKey="noise" name="Noise (dB)" stroke="#C084FC" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+              <Line type="monotone" dataKey="noise" name="Noise (dB)" stroke="#06B6D4" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
               <Line type="monotone" dataKey="co2" name="CO₂ (ppm)" stroke="#6366F1" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
               <Line type="monotone" dataKey="light" name="Light (%)" stroke="#FBBF24" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
             </LineChart>

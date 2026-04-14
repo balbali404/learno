@@ -22,6 +22,7 @@ import { refreshEnvironmentIngest } from "./core/jobs/environmentIngest.js";
 const app = express();
 const httpServer = createServer(app);
 const io = initSocket(httpServer);
+const JSON_BODY_LIMIT = process.env.JSON_BODY_LIMIT || "20mb";
 
 // ── Middleware ───────────────────────────────────────
 app.use(cors({
@@ -29,7 +30,7 @@ app.use(cors({
   credentials: true,
   optionsSuccessStatus: 200,
 }));
-app.use(express.json({ limit: "5mb" }));
+app.use(express.json({ limit: JSON_BODY_LIMIT }));
 app.use(cookieParser());
 
 // ── Serve test frontend ────────────────────────────

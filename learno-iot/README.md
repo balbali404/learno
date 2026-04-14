@@ -130,3 +130,26 @@ Once the ESP32 appears on a COM port and the sensors are wired:
 - `firmware/include/secrets.h` is local-only and ignored by git.
 - If your ESP32 board is not a standard DevKit, update the board in [firmware/platformio.ini](c:\Users\pc\Desktop\Learno\firmware\platformio.ini).
 - If your actual sensors are different, I can swap the drivers quickly now that the structure is in place.
+
+## Full requirements (IoT + backend)
+
+### Node / server side
+
+- `Node.js 20+`
+- Telemetry server (`learno-iot/server`): `npm install`
+- Main backend (`learno-web/backend`): `npm install`
+
+### ESP32 firmware side
+
+- `Python 3.10+`
+- `PlatformIO` (`python -m pip install platformio`)
+- USB serial driver for your ESP32 board (CP210x or CH340 depending on board)
+
+Libraries are already declared in `firmware/platformio.ini`:
+
+- `ArduinoJson`
+- `BH1750`
+- `Adafruit DHT sensor library`
+- `Adafruit Unified Sensor`
+
+Create `firmware/include/secrets.h` from `firmware/include/secrets.example.h` and set Wi-Fi + API host.

@@ -1,8 +1,8 @@
 'use client';
 
 import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, Play, Square, FileText, AlertTriangle, BrainCircuit } from 'lucide-react';
-import { adminApi, type AdminSessionAnalysis } from '@/lib/api/admin';
+import { Activity, Play, Square, FileText, AlertTriangle, BrainCircuit, X } from 'lucide-react';
+import { adminApi, type AdminSessionAnalysis, type AdminSessionDetail } from '@/lib/api/admin';
 import { schoolApi } from '@/lib/api/school';
 import { ApiError } from '@/lib/api/http';
 import type { SessionHistoryItem, SessionStatus } from '@/lib/api/types';
@@ -49,11 +49,29 @@ export function SessionsPage() {
   const [stopSessionId, setStopSessionId] = useState('');
   const [analysisSessionId, setAnalysisSessionId] = useState('');
   const [analysisResult, setAnalysisResult] = useState<AdminSessionAnalysis | null>(null);
+  const [selectedSessionDetail, setSelectedSessionDetail] = useState<AdminSessionDetail | null>(null);
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
+  const [isDetailLoading, setIsDetailLoading] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isActing, setIsActing] = useState(false);
   const [analysisWarning, setAnalysisWarning] = useState<string | null>(null);
+
+  const toVisionPercent = (value: number | null | undefined): string => {
+    if (typeof value !== 'number' || Number.isNaN(value)) {
+      return '—';
+    }
+    const normalized = value <= 1 ? value * 100 : value;
+    const rounded = Math.max(0, Math.min(100, Math.round(normalized)));
+    return `${rounded}%`;
+  };
+
+  const openPdfBlob = (blob: Blob) => {
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  };
 
   const liveSessions = useMemo(
     () => sessions.filter((session) => session.status === 'RECORDING'),
@@ -177,6 +195,59 @@ export function SessionsPage() {
       }
     } finally {
       setIsActing(false);
+    }
+  };
+
+  const handleOpenSessionDetail = async (sessionId: string) => {
+    setIsDetailLoading(true);
+    setError(null);
+    setSelectedSessionId(sessionId);
+
+    try {
+      const detail = await adminApi.getSessionDetail(sessionId);
+      setSelectedSessionDetail(detail);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError('Unable to load session detail.');
+      }
+      setSelectedSessionDetail(null);
+    } finally {
+      setIsDetailLoading(false);
+    }
+  };
+
+  const handleCloseSessionDetail = () => {
+    setSelectedSessionDetail(null);
+    setSelectedSessionId(null);
+  };
+
+  const handleOpenLessonPdf = async (sessionId: string) => {
+    setError(null);
+    try {
+      const blob = await adminApi.getSessionLessonPdf(sessionId);
+      openPdfBlob(blob);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError('Unable to open lesson PDF.');
+      }
+    }
+  };
+
+  const handleOpenAdvicePdf = async (sessionId: string) => {
+    setError(null);
+    try {
+      const blob = await adminApi.getSessionAdvicePdf(sessionId);
+      openPdfBlob(blob);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError('Unable to open advice PDF.');
+      }
     }
   };
 
@@ -391,6 +462,160 @@ export function SessionsPage() {
         </div>
       ) : null}
 
+      {selectedSessionDetail || isDetailLoading ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-slate-800">Session Detail</p>
+              <p className="text-xs text-slate-500">
+                {selectedSessionId ? `Session #${selectedSessionId}` : 'Loading...'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleCloseSessionDetail}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              <X size={12} /> Close
+            </button>
+          </div>
+
+          {isDetailLoading ? (
+            <p className="mt-4 text-sm text-slate-500">Loading session detail...</p>
+          ) : selectedSessionDetail ? (
+            <div className="mt-4 space-y-4">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+                <div className="rounded-lg border border-slate-100 bg-slate-50 p-3">
+                  <p className="text-xs text-slate-500">Teacher</p>
+                  <p className="mt-1 text-sm font-semibold text-slate-800">{selectedSessionDetail.teacher.fullName}</p>
+                </div>
+                <div className="rounded-lg border border-slate-100 bg-slate-50 p-3">
+                  <p className="text-xs text-slate-500">Class</p>
+                  <p className="mt-1 text-sm font-semibold text-slate-800">{selectedSessionDetail.class?.name ?? 'No class'}</p>
+                </div>
+                <div className="rounded-lg border border-slate-100 bg-slate-50 p-3">
+                  <p className="text-xs text-slate-500">Engagement</p>
+                  <p className="mt-1 text-sm font-semibold text-slate-800">
+                    {typeof selectedSessionDetail.engagementScore === 'number'
+                      ? `${Math.round(selectedSessionDetail.engagementScore)}%`
+                      : 'Not available'}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-slate-100 bg-slate-50 p-3">
+                  <p className="text-xs text-slate-500">Vision Avg</p>
+                  <p className="mt-1 text-sm font-semibold text-slate-800">
+                    {toVisionPercent(selectedSessionDetail.classEngagementAvg)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+                <div className="rounded-lg border border-slate-100 bg-slate-50 p-3">
+                  <p className="text-xs text-slate-500">Vision Min</p>
+                  <p className="mt-1 text-sm font-semibold text-slate-800">
+                    {toVisionPercent(selectedSessionDetail.classEngagementMin)}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-slate-100 bg-slate-50 p-3">
+                  <p className="text-xs text-slate-500">Vision Max</p>
+                  <p className="mt-1 text-sm font-semibold text-slate-800">
+                    {toVisionPercent(selectedSessionDetail.classEngagementMax)}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-slate-100 bg-slate-50 p-3">
+                  <p className="text-xs text-slate-500">Low Engagement</p>
+                  <p className="mt-1 text-sm font-semibold text-slate-800">
+                    {selectedSessionDetail.lowEngagementCount ?? 0}/{selectedSessionDetail.classStudentCount ?? 0}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-slate-100 bg-slate-50 p-3">
+                  <p className="text-xs text-slate-500">Frames</p>
+                  <p className="mt-1 text-sm font-semibold text-slate-800">
+                    {selectedSessionDetail.totalFramesAnalyzed ?? 0}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                {selectedSessionDetail.lessonPdfPath ? (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenLessonPdf(selectedSessionDetail.id)}
+                    className="inline-flex items-center gap-1 rounded-md border border-sky-100 bg-sky-50 px-2 py-1 font-semibold text-sky-700"
+                  >
+                    Lesson PDF
+                  </button>
+                ) : null}
+                {selectedSessionDetail.advicePdfPath ? (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenAdvicePdf(selectedSessionDetail.id)}
+                    className="inline-flex items-center gap-1 rounded-md border border-emerald-100 bg-emerald-50 px-2 py-1 font-semibold text-emerald-700"
+                  >
+                    Advice PDF
+                  </button>
+                ) : null}
+              </div>
+
+              <div>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Vision Students</p>
+                {!selectedSessionDetail.visionStudents || selectedSessionDetail.visionStudents.length === 0 ? (
+                  <p className="text-sm text-slate-500">No per-student vision records for this session.</p>
+                ) : (
+                  <div className="overflow-x-auto rounded-lg border border-slate-100">
+                    <table className="w-full min-w-[720px] text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-100 bg-slate-50 text-left text-slate-500">
+                          <th className="px-3 py-2">Seat</th>
+                          <th className="px-3 py-2">Student</th>
+                          <th className="px-3 py-2">Avg</th>
+                          <th className="px-3 py-2">Min</th>
+                          <th className="px-3 py-2">Max</th>
+                          <th className="px-3 py-2">Trend</th>
+                          <th className="px-3 py-2">Flag</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-50 text-slate-700">
+                        {selectedSessionDetail.visionStudents.map((row) => (
+                          <tr key={row.id}>
+                            <td className="px-3 py-2">{row.seatNumber ?? row.seatNumberFromStudent ?? '—'}</td>
+                            <td className="px-3 py-2">{row.studentName ?? row.detectedStudentId ?? 'Unknown'}</td>
+                            <td className="px-3 py-2">{toVisionPercent(row.meanCaes)}</td>
+                            <td className="px-3 py-2">{toVisionPercent(row.minCaes)}</td>
+                            <td className="px-3 py-2">{toVisionPercent(row.maxCaes)}</td>
+                            <td className="px-3 py-2">{row.trend ?? '—'}</td>
+                            <td className="px-3 py-2">
+                              {row.lowEngagement ? (
+                                <span className="rounded-full bg-rose-50 px-2 py-0.5 font-semibold text-rose-700">Low</span>
+                              ) : (
+                                <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">Normal</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {selectedSessionDetail.alerts && selectedSessionDetail.alerts.length > 0 ? (
+                <div>
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Session Alerts</p>
+                  <div className="space-y-2">
+                    {selectedSessionDetail.alerts.slice(0, 6).map((alert) => (
+                      <div key={alert.id} className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                        <span className="font-semibold">{alert.type}</span> - {alert.message}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="rounded-2xl border border-slate-200 bg-white">
         <div className="border-b border-slate-100 px-4 py-3">
           <p className="text-sm font-semibold text-slate-800">Session History</p>
@@ -429,27 +654,33 @@ export function SessionsPage() {
                     Session #{session.id} · {session.class?.name ?? 'No class'} · {session.subject?.name ?? 'No subject'}
                   </p>
 
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                    {session.lessonPdfPath ? (
-                      <a
-                        href={session.lessonPdfPath}
-                        target="_blank"
-                        rel="noreferrer"
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenSessionDetail(session.id)}
+                        className="inline-flex items-center gap-1 rounded-md border border-indigo-100 bg-indigo-50 px-2 py-1 font-semibold text-indigo-700"
+                      >
+                        Details
+                      </button>
+
+                      {session.lessonPdfPath ? (
+                        <button
+                          type="button"
+                        onClick={() => handleOpenLessonPdf(session.id)}
                         className="inline-flex items-center gap-1 rounded-md border border-sky-100 bg-sky-50 px-2 py-1 font-semibold text-sky-700"
                       >
                         Lesson PDF
-                      </a>
+                      </button>
                     ) : null}
 
                     {session.advicePdfPath ? (
-                      <a
-                        href={session.advicePdfPath}
-                        target="_blank"
-                        rel="noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => handleOpenAdvicePdf(session.id)}
                         className="inline-flex items-center gap-1 rounded-md border border-emerald-100 bg-emerald-50 px-2 py-1 font-semibold text-emerald-700"
                       >
                         Advice PDF
-                      </a>
+                      </button>
                     ) : null}
                   </div>
                 </div>

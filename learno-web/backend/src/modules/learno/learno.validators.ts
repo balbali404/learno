@@ -122,6 +122,17 @@ export const ProcessingCompleteDataSchema = z.object({
   lessonPdfPath: z.string().optional().nullable(),
   lessonJsonPath: z.string().optional().nullable(),
   advicePdfPath: z.string().optional().nullable(),
+  visionJsonPath: z.string().optional().nullable(),
+  visionAnnotatedVideoPath: z.string().optional().nullable(),
+  visionSmartOption: z.string().optional().nullable(),
+  visionSummary: z.record(z.string(), z.any()).optional().nullable(),
+  visionAnalysis: z.record(z.string(), z.any()).optional().nullable(),
+  classEngagementAvg: z.number().optional().nullable(),
+  classEngagementMin: z.number().optional().nullable(),
+  classEngagementMax: z.number().optional().nullable(),
+  classStudentCount: z.number().int().optional().nullable(),
+  lowEngagementCount: z.number().int().optional().nullable(),
+  totalFramesAnalyzed: z.number().int().optional().nullable(),
   adviceSummary: z.array(z.any()).optional().nullable(),
   adviceText: z.string().optional().nullable(),
   sessionJsonPath: z.string().optional().nullable(),
@@ -138,6 +149,7 @@ export const ProcessingCompleteDataSchema = z.object({
 
   // Timestamp
   processedAt: z.string().optional().nullable(),
+  finalResultJsonPath: z.string().optional().nullable(),
 });
 
 export type ProcessingCompleteData = z.infer<typeof ProcessingCompleteDataSchema>;
@@ -155,6 +167,7 @@ export const StartSessionSchema = z.object({
   forceStopPrevious: z.boolean().default(true),
   gradeLevel: z.number().int().min(1).max(12).default(10),
   studentAge: z.number().int().min(5).max(25).optional(),
+  visionSmartOption: z.enum(["off", "summary", "enhanced"]).optional(),
   now: z.string().optional(),
 });
 

@@ -77,6 +77,17 @@ export interface TeacherStudentEnrollment {
   seatNumber?: number | null;
   student: BasicUser;
   class?: ClassRef;
+  attentionScore?: number;
+  vision?: {
+    meanCaes?: number | null;
+    minCaes?: number | null;
+    maxCaes?: number | null;
+    trend?: string | null;
+    lowEngagement?: boolean;
+    classEngagementAvg?: number | null;
+    sessionId?: string | null;
+    sessionCreatedAt?: string | null;
+  } | null;
 }
 
 export interface NotificationItem {
@@ -127,6 +138,20 @@ export interface LearnoSession {
   studentRatio?: number | null;
   teacherMinutes?: number | null;
   studentMinutes?: number | null;
+  lessonPdfPath?: string | null;
+  advicePdfPath?: string | null;
+  sessionJsonPath?: string | null;
+  visionAnalysis?: {
+    id: string;
+    smartOption?: string | null;
+    classEngagementAvg?: number | null;
+    classEngagementMin?: number | null;
+    classEngagementMax?: number | null;
+    classStudentCount?: number | null;
+    lowEngagementCount?: number | null;
+    totalFramesAnalyzed?: number | null;
+    annotatedVideoPath?: string | null;
+  } | null;
   class?: ClassRef | null;
   subject?: SubjectRef | null;
   _count?: { alerts: number };
@@ -147,6 +172,9 @@ export interface SessionHistoryItem {
   lessonPdfPath?: string | null;
   advicePdfPath?: string | null;
   sessionJsonPath?: string | null;
+  visionJsonPath?: null;
+  visionAnnotatedVideoPath?: string | null;
+  visionSmartOption?: string | null;
   transcriptText?: string | null;
   errorMessage?: string | null;
   class?: ClassRef | null;

@@ -26,6 +26,8 @@ const resolveAlert = pickHandler("resolveAlert");
 const getReports = pickHandler("getReports");
 const getSessionHistory = pickHandler("getSessionHistory");
 const getSessionDetail = pickHandler("getSessionDetail");
+const serveSessionLessonPdf = pickHandler("serveSessionLessonPdf");
+const serveSessionAdvicePdf = pickHandler("serveSessionAdvicePdf");
 const startSessionAsAdmin = pickHandler("startSessionAsAdmin");
 const stopSessionAsAdmin = pickHandler("stopSessionAsAdmin");
 
@@ -45,6 +47,8 @@ route.patch("/alerts/:alertId/resolve", resolveAlert);
 route.get("/reports", getReports);
 route.get("/sessions", getSessionHistory);
 route.get("/sessions/:sessionId", getSessionDetail);
+route.get("/sessions/:sessionId/lesson-pdf", serveSessionLessonPdf);
+route.get("/sessions/:sessionId/advice-pdf", serveSessionAdvicePdf);
 route.post("/sessions/:sessionId/analyze", analyzeSessionAsAdmin);
 route.post("/sessions/start", validate(AdminStartSessionSchema), startSessionAsAdmin);
 route.post("/sessions/stop", validate(AdminStopSessionSchema), stopSessionAsAdmin);

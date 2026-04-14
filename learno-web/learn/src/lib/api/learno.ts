@@ -12,6 +12,7 @@ export interface StartSessionInput {
   forceStopPrevious?: boolean;
   gradeLevel?: number;
   studentAge?: number;
+  visionSmartOption?: "off" | "summary" | "enhanced";
   now?: string;
 }
 

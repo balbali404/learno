@@ -9,6 +9,7 @@ export const AdminStartSessionSchema = z.object({
   roomId: z.string().min(1).optional(),
   scheduledDurationMinutes: z.number().int().min(1).max(300).optional(),
   autoStart: z.boolean().optional(),
+  visionSmartOption: z.enum(["off", "summary", "enhanced"]).optional(),
 });
 
 export const AdminStopSessionSchema = z.object({

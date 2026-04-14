@@ -13,12 +13,16 @@ export interface AdminDashboardResponse {
     activeClasses: number;
     alertsToday: number;
     teachersActive: number;
+    liveSessions?: number;
     totalStudentsTrend: number;
     activeClassesTrend: number;
     alertsTrend: number;
     teachersTrend: number;
     avgEngagement: number;
     avgAttention: number;
+    avgLiveCo2?: number;
+    avgLiveLight?: number;
+    avgLiveNoise?: number;
   };
   analytics: {
     engagementTrend: Array<{
@@ -39,6 +43,19 @@ export interface AdminDashboardResponse {
       light: number;
       updatedAt: string;
     };
+    liveSessionEnvironment?: Array<{
+      sessionId: string;
+      classId?: string | null;
+      className: string;
+      teacherId: string;
+      teacherName: string;
+      status: string;
+      startedAt: string;
+      co2: number;
+      light: number;
+      noise: number;
+      updatedAt?: string | null;
+    }>;
     attentionByClass: Array<{
       class: string;
       score: number;
@@ -69,6 +86,11 @@ export interface AdminDashboardResponse {
     time: string;
     priority: "high" | "medium" | "low";
     status: "open" | "resolved";
+    metric?: "co2" | "light" | "noise";
+    value?: number;
+    unit?: string;
+    className?: string;
+    sessionId?: string;
   }>;
   support: {
     needsAttention: Array<{
@@ -306,6 +328,32 @@ export interface AdminSessionDetail {
   lessonPdfPath?: string | null;
   advicePdfPath?: string | null;
   sessionJsonPath?: string | null;
+  visionJsonPath?: null;
+  visionAnnotatedVideoPath?: string | null;
+  visionSmartOption?: string | null;
+  classEngagementAvg?: number | null;
+  classEngagementMin?: number | null;
+  classEngagementMax?: number | null;
+  classStudentCount?: number | null;
+  lowEngagementCount?: number | null;
+  totalFramesAnalyzed?: number | null;
+  visionSummary?: Record<string, unknown> | null;
+  visionRaw?: Record<string, unknown> | null;
+  visionStudents?: Array<{
+    id: string;
+    seatNumber?: number | null;
+    detectedStudentId?: string | null;
+    studentId?: string | null;
+    studentName?: string | null;
+    seatNumberFromStudent?: number | null;
+    meanCaes?: number | null;
+    minCaes?: number | null;
+    maxCaes?: number | null;
+    framesAnalyzed?: number | null;
+    trend?: string | null;
+    lowEngagement?: boolean;
+    payload?: Record<string, unknown> | null;
+  }>;
   transcriptText?: string | null;
   errorMessage?: string | null;
   class?: { id: string; name: string; schoolId?: string } | null;
@@ -352,6 +400,7 @@ export interface AdminStartSessionInput {
   roomId?: string;
   scheduledDurationMinutes?: number;
   autoStart?: boolean;
+  visionSmartOption?: "off" | "summary" | "enhanced";
 }
 
 export interface AdminStopSessionInput {
@@ -441,5 +490,17 @@ export const adminApi = {
         method: "POST",
       },
     );
+  },
+
+  getSessionLessonPdf(sessionId: string) {
+    return apiRequest<Blob>(`/admin/sessions/${sessionId}/lesson-pdf`, {
+      responseType: "blob",
+    });
+  },
+
+  getSessionAdvicePdf(sessionId: string) {
+    return apiRequest<Blob>(`/admin/sessions/${sessionId}/advice-pdf`, {
+      responseType: "blob",
+    });
   },
 };

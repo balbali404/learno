@@ -1,6 +1,8 @@
 import { Request, Response } from "express";
 import http from "node:http";
 import https from "node:https";
+import fs from "node:fs";
+import path from "node:path";
 import prisma from "../../config/prisma.js";
 import { refreshEnvironmentIngest } from "../../core/jobs/environmentIngest.js";
 import { calculateAge } from "../../utils/calculateAge.js";
@@ -9,6 +11,7 @@ import type { AdminStartSessionInput, AdminStopSessionInput } from "./admin.vali
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const FASTAPI_URL = process.env.FASTAPI_URL || "http://localhost:8000";
 const SENSOR_API_URL = process.env.SENSOR_API_URL || "http://127.0.0.1:3000/api/latest";
+const prismaAny = prisma as any;
 
 const clamp = (value: number, min: number, max: number): number => {
   return Math.max(min, Math.min(max, value));
@@ -157,6 +160,63 @@ const normalizeScore = (value: number | null | undefined): number => {
   return clamp(Math.round(value ?? 0), 0, 100);
 };
 
+const toAsciiFileName = (input: string, fallback: string): string => {
+  const normalized = input
+    .normalize("NFKD")
+    .replace(/[^\x20-\x7E]/g, "")
+    .replace(/[^A-Za-z0-9._-]/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^[_\.]+|[_\.]+$/g, "");
+
+  return normalized || fallback;
+};
+
+const servePdfFromStoredPath = async (
+  res: Response,
+  pdfPath: string,
+  fallbackFileName: string,
+): Promise<boolean> => {
+  let pdfAbsPath = pdfPath;
+  if (!path.isAbsolute(pdfAbsPath)) {
+    pdfAbsPath = path.resolve(pdfAbsPath);
+  }
+
+  const fileName = path.basename(pdfAbsPath);
+  const safeFileName = toAsciiFileName(fileName, fallbackFileName);
+
+  if (fs.existsSync(pdfAbsPath)) {
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `inline; filename="${safeFileName}"`);
+    fs.createReadStream(pdfAbsPath).pipe(res);
+    return true;
+  }
+
+  const fastApiUrl = process.env.FASTAPI_URL || "http://localhost:8000";
+  const candidates = [
+    `${fastApiUrl}/files/${encodeURIComponent(pdfAbsPath)}`,
+    `${fastApiUrl}/files/${encodeURIComponent(fileName)}`,
+  ];
+
+  for (const url of candidates) {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) {
+        continue;
+      }
+
+      const arrayBuffer = await response.arrayBuffer();
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `inline; filename="${safeFileName}"`);
+      res.send(Buffer.from(arrayBuffer));
+      return true;
+    } catch (error) {
+      console.warn("FastAPI PDF fetch failed:", error);
+    }
+  }
+
+  return false;
+};
+
 type SensorTelemetryPayload = {
   receivedAt?: string;
   metrics?: {
@@ -246,6 +306,46 @@ const buildEnvironmentTrend = (snapshot?: { noise: number; co2: number; light: n
   ];
 };
 
+const classifyEnvironmentAlertPriority = (metric: "co2" | "light" | "noise", value: number): "high" | "medium" | "low" => {
+  if (metric === "co2") {
+    if (value >= 1200) return "high";
+    if (value >= 900) return "medium";
+    return "low";
+  }
+
+  if (metric === "light") {
+    if (value <= 20 || value >= 90) return "high";
+    if (value <= 30 || value >= 75) return "medium";
+    return "low";
+  }
+
+  if (value >= 75) return "high";
+  if (value >= 60) return "medium";
+  return "low";
+};
+
+const buildEnvironmentAlertTitle = (metric: "co2" | "light" | "noise", value: number): string => {
+  if (metric === "co2") {
+    return value >= 1200 ? "High CO2" : value >= 900 ? "Elevated CO2" : "CO2 Stable";
+  }
+  if (metric === "light") {
+    if (value <= 20) return "Low Light";
+    if (value >= 90) return "Excessive Light";
+    return value <= 30 || value >= 75 ? "Light Imbalance" : "Light Stable";
+  }
+  return value >= 75 ? "High Noise" : value >= 60 ? "Rising Noise" : "Noise Stable";
+};
+
+const buildEnvironmentAlertDescription = (metric: "co2" | "light" | "noise", value: number): string => {
+  if (metric === "co2") {
+    return `Current CO2 is ${value} ppm.`;
+  }
+  if (metric === "light") {
+    return `Current light level is ${value}%.`;
+  }
+  return `Current noise level is ${value} dB.`;
+};
+
 const estimateAttendance = (engagement: number, attention: number): number => {
   return clamp(Math.round((engagement + attention) / 2 + 8), 0, 100);
 };
@@ -329,6 +429,8 @@ export const getDashboard = async (req: Request, res: Response): Promise<void> =
       classStudentCounts,
       latestTeacherSessions,
       sensorLatest,
+      liveSessions,
+      latestReadingByClass,
     ] = await Promise.all([
       prisma.user.findUnique({
         where: { id: req.user!.id },
@@ -420,6 +522,40 @@ export const getDashboard = async (req: Request, res: Response): Promise<void> =
         _max: { createdAt: true },
       }),
       fetchJson<{ telemetry?: SensorTelemetryPayload }>(SENSOR_API_URL),
+      prisma.session.findMany({
+        where: {
+          teacher: { schoolId },
+          status: {
+            in: ["RECORDING", "WAITING_UPLOAD", "PROCESSING"],
+          },
+        },
+        select: {
+          id: true,
+          teacherId: true,
+          classId: true,
+          status: true,
+          actualStart: true,
+          createdAt: true,
+          class: { select: { id: true, name: true } },
+          teacher: { select: { id: true, fullName: true } },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 30,
+      }),
+      prismaAny.environmentReading.findMany({
+        where: {
+          class: { schoolId },
+        },
+        select: {
+          classId: true,
+          co2Ppm: true,
+          lightLux: true,
+          receivedAt: true,
+          class: { select: { id: true, name: true } },
+        },
+        orderBy: { receivedAt: "desc" },
+        take: 300,
+      }),
     ]);
 
     const avgEngagement = Math.round(studentAverages._avg.averageEngagement ?? 0);
@@ -653,7 +789,92 @@ export const getDashboard = async (req: Request, res: Response): Promise<void> =
       },
     ];
 
-    const environmentSnapshot = buildEnvironmentSnapshot(sensorLatest?.telemetry);
+    const latestReadingMap = new Map<string, any>();
+    for (const reading of latestReadingByClass) {
+      if (!reading.classId || latestReadingMap.has(reading.classId)) {
+        continue;
+      }
+      latestReadingMap.set(reading.classId, reading);
+    }
+
+    const liveSessionEnvironment = liveSessions.map((session) => {
+      const reading = session.classId ? latestReadingMap.get(session.classId) : null;
+      const co2 = typeof reading?.co2Ppm === "number" ? clamp(Math.round(reading.co2Ppm), 400, 2200) : 0;
+      const light =
+        typeof reading?.lightLux === "number"
+          ? clamp(
+              Math.round(reading.lightLux <= 100 ? reading.lightLux : (reading.lightLux / 800) * 100),
+              0,
+              100,
+            )
+          : 0;
+      const noise = 0;
+
+      return {
+        sessionId: session.id,
+        classId: session.class?.id ?? session.classId ?? null,
+        className: session.class?.name ?? "Unknown class",
+        teacherId: session.teacher?.id ?? session.teacherId,
+        teacherName: session.teacher?.fullName ?? "Unknown teacher",
+        status: session.status,
+        startedAt: (session.actualStart ?? session.createdAt).toISOString(),
+        co2,
+        light,
+        noise,
+        updatedAt: reading?.receivedAt ? new Date(reading.receivedAt).toISOString() : null,
+      };
+    });
+
+    const avgLiveCo2 = liveSessionEnvironment.length
+      ? Math.round(liveSessionEnvironment.reduce((sum, item) => sum + item.co2, 0) / liveSessionEnvironment.length)
+      : 0;
+    const avgLiveLight = liveSessionEnvironment.length
+      ? Math.round(liveSessionEnvironment.reduce((sum, item) => sum + item.light, 0) / liveSessionEnvironment.length)
+      : 0;
+    const avgLiveNoise = liveSessionEnvironment.length
+      ? Math.round(liveSessionEnvironment.reduce((sum, item) => sum + item.noise, 0) / liveSessionEnvironment.length)
+      : 0;
+
+    const liveEnvironmentAlerts = liveSessionEnvironment.flatMap((item) => {
+      const candidates: Array<{ metric: "co2" | "light" | "noise"; value: number }> = [
+        { metric: "co2", value: item.co2 },
+        { metric: "light", value: item.light },
+        { metric: "noise", value: item.noise },
+      ];
+
+      return candidates
+        .map((entry) => {
+          const priority = classifyEnvironmentAlertPriority(entry.metric, entry.value);
+          if (priority === "low") {
+            return null;
+          }
+          const unit = entry.metric === "co2" ? "ppm" : entry.metric === "noise" ? "dB" : "%";
+          return {
+            id: `env-${item.sessionId}-${item.classId}-${entry.metric}`,
+            title: buildEnvironmentAlertTitle(entry.metric, entry.value),
+            desc: `${buildEnvironmentAlertDescription(entry.metric, entry.value)} (${item.className})`,
+            type: entry.metric.toUpperCase(),
+            room: item.className,
+            time: item.updatedAt ? formatTime(new Date(item.updatedAt)) : "Now",
+            priority,
+            status: "open" as const,
+            metric: entry.metric,
+            value: entry.value,
+            unit,
+            className: item.className,
+            sessionId: item.sessionId,
+          };
+        })
+        .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+    });
+
+    const environmentSnapshot = buildEnvironmentSnapshot(sensorLatest?.telemetry) ?? {
+      noise: avgLiveNoise,
+      co2: avgLiveCo2,
+      light: avgLiveLight,
+      updatedAt: new Date().toISOString(),
+    };
+
     const environmentTrend = buildEnvironmentTrend(environmentSnapshot);
 
     res.json({
@@ -668,21 +889,26 @@ export const getDashboard = async (req: Request, res: Response): Promise<void> =
         activeClasses: classCount,
         alertsToday: alertsTodayCount,
         teachersActive,
+        liveSessions: liveSessionEnvironment.length,
         totalStudentsTrend,
         activeClassesTrend,
         alertsTrend,
         teachersTrend,
         avgEngagement,
         avgAttention,
+        avgLiveCo2,
+        avgLiveLight,
+        avgLiveNoise,
       },
       analytics: {
         engagementTrend,
         environmentTrend,
         environmentSnapshot,
         attentionByClass,
+        liveSessionEnvironment,
       },
       teachers: teacherCards,
-      alerts: alertItems,
+      alerts: [...liveEnvironmentAlerts.slice(0, 6), ...alertItems].slice(0, 10),
       support: {
         needsAttention,
         behavioralPatterns,
@@ -1582,13 +1808,36 @@ export const getSessionDetail = async (req: Request, res: Response): Promise<voi
     }
 
     const sessionId = req.params.sessionId as string;
-    const session = await prisma.session.findUnique({
+    const session = await prismaAny.session.findUnique({
       where: { id: sessionId },
       include: {
         class: { select: { id: true, name: true, schoolId: true } },
         subject: { select: { id: true, name: true } },
         teacher: { select: { id: true, fullName: true, email: true, schoolId: true } },
         timetable: true,
+        visionAnalysis: {
+          include: {
+            students: {
+              include: {
+                student: {
+                  select: {
+                    id: true,
+                    fullName: true,
+                    enrollment: {
+                      select: {
+                        seatNumber: true,
+                      },
+                    },
+                  },
+                },
+              },
+              orderBy: [
+                { seatNumber: "asc" },
+                { detectedStudentId: "asc" },
+              ],
+            },
+          },
+        },
         alerts: {
           orderBy: { createdAt: "desc" },
         },
@@ -1615,6 +1864,32 @@ export const getSessionDetail = async (req: Request, res: Response): Promise<voi
       lessonPdfPath: session.lessonPdfPath ?? null,
       advicePdfPath: session.advicePdfPath ?? null,
       sessionJsonPath: session.sessionJsonPath ?? null,
+      visionJsonPath: null,
+      visionAnnotatedVideoPath: session.visionAnalysis?.annotatedVideoPath ?? null,
+      visionSmartOption: session.visionAnalysis?.smartOption ?? null,
+      classEngagementAvg: session.visionAnalysis?.classEngagementAvg ?? null,
+      classEngagementMin: session.visionAnalysis?.classEngagementMin ?? null,
+      classEngagementMax: session.visionAnalysis?.classEngagementMax ?? null,
+      classStudentCount: session.visionAnalysis?.classStudentCount ?? null,
+      lowEngagementCount: session.visionAnalysis?.lowEngagementCount ?? null,
+      totalFramesAnalyzed: session.visionAnalysis?.totalFramesAnalyzed ?? null,
+      visionSummary: session.visionAnalysis?.summary ?? null,
+      visionRaw: session.visionAnalysis?.raw ?? null,
+      visionStudents: session.visionAnalysis?.students.map((row: any) => ({
+        id: row.id,
+        seatNumber: row.seatNumber,
+        detectedStudentId: row.detectedStudentId,
+        studentId: row.studentId,
+        studentName: row.student?.fullName ?? null,
+        seatNumberFromStudent: row.student?.enrollment?.seatNumber ?? null,
+        meanCaes: row.meanCaes,
+        minCaes: row.minCaes,
+        maxCaes: row.maxCaes,
+        framesAnalyzed: row.framesAnalyzed,
+        trend: row.trend,
+        lowEngagement: row.lowEngagement,
+        payload: row.payload,
+      })) ?? [],
       transcriptText: session.transcriptText ?? null,
       errorMessage: session.errorMessage ?? null,
       class: session.class ? { id: session.class.id, name: session.class.name, schoolId: session.class.schoolId } : null,
@@ -1628,7 +1903,7 @@ export const getSessionDetail = async (req: Request, res: Response): Promise<voi
             endTime: session.timetable.endTime.toISOString(),
           }
         : null,
-      alerts: session.alerts.map((alert) => ({
+      alerts: session.alerts.map((alert: any) => ({
         id: alert.id,
         type: alert.alertType,
         title: null,
@@ -1641,6 +1916,86 @@ export const getSessionDetail = async (req: Request, res: Response): Promise<voi
   } catch (error) {
     console.error("getSessionDetail error:", error);
     res.status(500).json({ message: "Failed to fetch session detail" });
+  }
+};
+
+export const serveSessionLessonPdf = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const schoolId = resolveSchoolId(req, res);
+    if (!schoolId) {
+      return;
+    }
+
+    const sessionId = req.params.sessionId as string;
+    const session = await prisma.session.findUnique({
+      where: { id: sessionId },
+      select: {
+        lessonPdfPath: true,
+        teacher: {
+          select: {
+            schoolId: true,
+          },
+        },
+      },
+    });
+
+    if (!session || session.teacher?.schoolId !== schoolId) {
+      res.status(404).json({ message: "Session not found." });
+      return;
+    }
+
+    if (!session.lessonPdfPath) {
+      res.status(404).json({ message: "Lesson PDF is not available for this session." });
+      return;
+    }
+
+    const served = await servePdfFromStoredPath(res, session.lessonPdfPath, "lesson.pdf");
+    if (!served) {
+      res.status(404).json({ message: "PDF file not found on disk" });
+    }
+  } catch (error) {
+    console.error("serveSessionLessonPdf error:", error);
+    res.status(500).json({ message: "Failed to serve PDF" });
+  }
+};
+
+export const serveSessionAdvicePdf = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const schoolId = resolveSchoolId(req, res);
+    if (!schoolId) {
+      return;
+    }
+
+    const sessionId = req.params.sessionId as string;
+    const session = await prisma.session.findUnique({
+      where: { id: sessionId },
+      select: {
+        advicePdfPath: true,
+        teacher: {
+          select: {
+            schoolId: true,
+          },
+        },
+      },
+    });
+
+    if (!session || session.teacher?.schoolId !== schoolId) {
+      res.status(404).json({ message: "Session not found." });
+      return;
+    }
+
+    if (!session.advicePdfPath) {
+      res.status(404).json({ message: "Advice PDF is not available for this session." });
+      return;
+    }
+
+    const served = await servePdfFromStoredPath(res, session.advicePdfPath, "advice.pdf");
+    if (!served) {
+      res.status(404).json({ message: "PDF file not found on disk" });
+    }
+  } catch (error) {
+    console.error("serveSessionAdvicePdf error:", error);
+    res.status(500).json({ message: "Failed to serve PDF" });
   }
 };
 
@@ -1697,6 +2052,7 @@ export const startSessionAsAdmin = async (req: Request, res: Response): Promise<
           room_id: body.roomId,
           scheduled_duration_minutes: body.scheduledDurationMinutes,
           auto_start: body.autoStart,
+          vision_smart_option: body.visionSmartOption,
         }),
       });
 

@@ -10,6 +10,10 @@ interface SummaryCardsProps {
     activeClassesTrend: number;
     alertsTrend: number;
     teachersTrend: number;
+    liveSessions?: number;
+    avgLiveCo2?: number;
+    avgLiveLight?: number;
+    avgLiveNoise?: number;
   };
 }
 
@@ -59,10 +63,32 @@ export function SummaryCards({ summary }: SummaryCardsProps) {
       iconColor: "#8B5CF6",
       accentColor: "#8B5CF6",
     },
+    {
+      label: "Live Sessions",
+      value: String(summary.liveSessions ?? 0),
+      trend: `${summary.avgLiveCo2 ?? 0} ppm`,
+      trendUp: (summary.avgLiveCo2 ?? 0) < 900,
+      trendText: "avg live CO2",
+      icon: AlertTriangle,
+      iconBg: "#EFF6FF",
+      iconColor: "#0EA5E9",
+      accentColor: "#0EA5E9",
+    },
+    {
+      label: "Avg Live Light",
+      value: `${summary.avgLiveLight ?? 0}%`,
+      trend: `${summary.avgLiveNoise ?? 0} dB`,
+      trendUp: (summary.avgLiveNoise ?? 0) <= 60,
+      trendText: "avg live noise",
+      icon: BookOpen,
+      iconBg: "#FFFBEB",
+      iconColor: "#F59E0B",
+      accentColor: "#F59E0B",
+    },
   ];
 
   return (
-    <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+    <div className="grid grid-cols-2 xl:grid-cols-6 gap-4">
       {cards.map((card) => {
         const Icon = card.icon;
         return (

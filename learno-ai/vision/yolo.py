@@ -1,17 +1,313 @@
 """YOLO vision model helpers for classroom video analysis."""
 
+import importlib.util
 import json
+import math
 import os
 import shutil
+import sys
 import tempfile
 from collections import Counter
 from datetime import datetime
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 import cv2
 
 _vision_model = None
 _loaded_model_path: Optional[str] = None
+
+SMART_OPTION_OFF = "off"
+SMART_OPTION_SUMMARY = "summary"
+SMART_OPTION_ENHANCED = "enhanced"
+SMART_OPTION_AUTO = "auto"
+
+
+def _safe_float(value: Any, fallback: float = 0.0) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return fallback
+
+    if math.isnan(number) or math.isinf(number):
+        return fallback
+    return number
+
+
+def _resolve_smart_option(smart_option: Optional[str]) -> str:
+    candidate = (
+        smart_option
+        or os.getenv("VISION_SMART_OPTION")
+        or SMART_OPTION_ENHANCED
+    )
+    normalized = str(candidate).strip().lower()
+
+    if normalized == SMART_OPTION_AUTO:
+        return SMART_OPTION_SUMMARY
+    if normalized in {SMART_OPTION_OFF, SMART_OPTION_SUMMARY, SMART_OPTION_ENHANCED}:
+        return normalized
+    return SMART_OPTION_SUMMARY
+
+
+def _is_on_task_label(label: str) -> bool:
+    lowered = label.lower()
+    on_task_markers = (
+        "attentive",
+        "raised",
+        "on_task",
+        "on-task",
+        "writing",
+        "reading",
+        "focus",
+        "engaged",
+    )
+    return any(marker in lowered for marker in on_task_markers)
+
+
+def _is_off_task_label(label: str) -> bool:
+    lowered = label.lower()
+    off_task_markers = (
+        "off_task",
+        "off-task",
+        "sleep",
+        "phone",
+        "restless",
+        "fidget",
+        "distract",
+    )
+    return any(marker in lowered for marker in off_task_markers)
+
+
+def _build_smart_summary(
+    frame_events: list,
+    detection_totals: Counter,
+    processed_frames: int,
+    frames_with_detections: int,
+) -> Dict[str, Any]:
+    per_frame_counts = []
+    for event in frame_events:
+        counts = event.get("counts") if isinstance(event, dict) else None
+        if isinstance(counts, dict):
+            per_frame_counts.append(sum(int(v) for v in counts.values()))
+
+    visible_peak = max(per_frame_counts) if per_frame_counts else 0
+    visible_average = (
+        round(sum(per_frame_counts) / len(per_frame_counts), 2)
+        if per_frame_counts
+        else 0.0
+    )
+
+    total_detections = int(sum(detection_totals.values()))
+    detection_coverage = (
+        round(frames_with_detections / processed_frames, 4)
+        if processed_frames > 0
+        else 0.0
+    )
+
+    on_task_total = 0
+    off_task_total = 0
+    for label, count in detection_totals.items():
+        if _is_on_task_label(label):
+            on_task_total += int(count)
+        elif _is_off_task_label(label):
+            off_task_total += int(count)
+
+    normalized_total = max(on_task_total + off_task_total, 1)
+    on_task_ratio = round(on_task_total / normalized_total, 4)
+    off_task_ratio = round(off_task_total / normalized_total, 4)
+
+    dominant_state = None
+    if detection_totals:
+        dominant_state = detection_totals.most_common(1)[0][0]
+
+    return {
+        "estimatedStudentsPeak": visible_peak,
+        "estimatedStudentsAverage": visible_average,
+        "detectionCoverage": detection_coverage,
+        "totalDetections": total_detections,
+        "stateDiversity": len(detection_totals),
+        "dominantState": dominant_state,
+        "onTaskRatio": on_task_ratio,
+        "offTaskRatio": off_task_ratio,
+    }
+
+
+def _parse_int_env(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        return default
+
+
+def _parse_layout_env(name: str, default: Tuple[int, int]) -> Tuple[int, int]:
+    raw = os.getenv(name)
+    if not raw:
+        return default
+
+    parts = [part.strip() for part in raw.split(",")]
+    if len(parts) != 2:
+        return default
+
+    try:
+        rows = int(parts[0])
+        cols = int(parts[1])
+    except ValueError:
+        return default
+
+    if rows < 1 or cols < 1:
+        return default
+    return rows, cols
+
+
+def _extract_enhanced_summary(report: Dict[str, Any]) -> Dict[str, Any]:
+    overall = report.get("overall_engagement") if isinstance(report, dict) else {}
+    if not isinstance(overall, dict):
+        overall = {}
+
+    per_student = report.get("per_student_engagement") if isinstance(report, dict) else {}
+    if not isinstance(per_student, dict):
+        per_student = {}
+
+    low_engagement_students = []
+    students = []
+    improving = 0
+    declining = 0
+
+    for student_id, payload in per_student.items():
+        if not isinstance(payload, dict):
+            continue
+
+        mean_caes = _safe_float(payload.get("mean_caes"), fallback=0.0)
+        if mean_caes < 0.35:
+            low_engagement_students.append(str(student_id))
+
+        trend = str(payload.get("trend", "")).lower()
+        if trend == "improving":
+            improving += 1
+        elif trend == "declining":
+            declining += 1
+
+        students.append({
+            "detectedStudentId": str(student_id),
+            "meanCaes": round(mean_caes, 4),
+            "minCaes": round(mean_caes, 4),
+            "maxCaes": round(mean_caes, 4),
+            "trend": trend or "stable",
+            "framesAnalyzed": int(_safe_float(payload.get("frames_analyzed"), fallback=0.0)),
+            "lowEngagement": mean_caes < 0.35,
+        })
+
+    insights = report.get("insights") if isinstance(report, dict) else []
+    if not isinstance(insights, list):
+        insights = []
+
+    return {
+        "meanCAES": round(_safe_float(overall.get("mean_caes"), fallback=0.0), 4),
+        "stdCAES": round(_safe_float(overall.get("std_caes"), fallback=0.0), 4),
+        "minCAES": round(_safe_float(overall.get("min_caes"), fallback=0.0), 4),
+        "maxCAES": round(_safe_float(overall.get("max_caes"), fallback=0.0), 4),
+        "studentCount": len(per_student),
+        "lowEngagementStudents": low_engagement_students,
+        "improvingStudents": improving,
+        "decliningStudents": declining,
+        "students": students,
+        "insights": insights[:5],
+    }
+
+
+def _run_enhanced_student_tracking(
+    video_path: str,
+    model_path: Optional[str],
+    fps: float,
+    output_json_path: Optional[str],
+    smart_summary: Dict[str, Any],
+) -> Dict[str, Any]:
+    enhancement_dir = os.path.abspath(
+        os.path.join(os.path.dirname(__file__), "yolo vision enhacment")
+    )
+    integration_path = os.path.join(enhancement_dir, "integration_guide.py")
+
+    if not os.path.exists(integration_path):
+        return {
+            "enabled": False,
+            "reason": "integration_guide.py not found in vision enhancement folder",
+        }
+
+    spec = importlib.util.spec_from_file_location(
+        "learno_vision_integration_guide",
+        integration_path,
+    )
+    if spec is None or spec.loader is None:
+        return {
+            "enabled": False,
+            "reason": "Failed to load vision enhancement integration module",
+        }
+
+    added_to_path = False
+    if enhancement_dir not in sys.path:
+        sys.path.insert(0, enhancement_dir)
+        added_to_path = True
+
+    try:
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    except Exception as exc:
+        return {
+            "enabled": False,
+            "reason": f"Vision enhancement import error: {exc}",
+        }
+    finally:
+        if added_to_path:
+            try:
+                sys.path.remove(enhancement_dir)
+            except ValueError:
+                pass
+
+    analyzer_class = getattr(module, "LearnoVideoAnalyzer", None)
+    if analyzer_class is None:
+        return {
+            "enabled": False,
+            "reason": "LearnoVideoAnalyzer is missing in integration module",
+        }
+
+    requested_students = _parse_int_env("VISION_SMART_STUDENT_COUNT", 0)
+    estimated_students = int(smart_summary.get("estimatedStudentsPeak") or 0)
+    student_count = max(requested_students, estimated_students, 1)
+
+    classroom_layout = _parse_layout_env("VISION_SMART_CLASSROOM_LAYOUT", (3, 8))
+    smart_fps = max(1, int(round(_safe_float(fps, fallback=30.0))))
+
+    smart_output_json = None
+    if output_json_path:
+        stem, _ = os.path.splitext(os.path.abspath(output_json_path))
+        smart_output_json = f"{stem}_smart.json"
+
+    try:
+        analyzer = analyzer_class(
+            model_path=_resolve_model_path(model_path),
+            num_students=student_count,
+            classroom_dims=classroom_layout,
+            fps=smart_fps,
+        )
+        report = analyzer.process_video(video_path=video_path, output_json=smart_output_json)
+        summary = _extract_enhanced_summary(report if isinstance(report, dict) else {})
+        return {
+            "enabled": True,
+            "studentCount": student_count,
+            "classroomLayout": {
+                "rows": classroom_layout[0],
+                "cols": classroom_layout[1],
+            },
+            "reportPath": smart_output_json if smart_output_json and os.path.exists(smart_output_json) else None,
+            "summary": summary,
+        }
+    except Exception as exc:
+        return {
+            "enabled": False,
+            "reason": f"Vision enhancement runtime error: {exc}",
+        }
 
 
 def _default_model_path() -> str:
@@ -100,6 +396,7 @@ def analyze_video_file(
     conf_threshold: float = 0.25,
     max_frames: Optional[int] = None,
     model_path: Optional[str] = None,
+    smart_option: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Run YOLO analysis over a video file and return aggregate detections."""
     if not os.path.exists(video_path):
@@ -211,6 +508,27 @@ def analyze_video_file(
         sorted(detection_totals.items(), key=lambda item: item[1], reverse=True)
     )
 
+    resolved_smart_option = _resolve_smart_option(smart_option)
+    smart_summary = _build_smart_summary(
+        frame_events=frame_events,
+        detection_totals=detection_totals,
+        processed_frames=processed_frames,
+        frames_with_detections=frames_with_detections,
+    )
+    smart_payload: Dict[str, Any] = {
+        "mode": resolved_smart_option,
+        "summary": smart_summary,
+    }
+
+    if resolved_smart_option == SMART_OPTION_ENHANCED:
+        smart_payload["enhancement"] = _run_enhanced_student_tracking(
+            video_path=video_path,
+            model_path=model_path,
+            fps=fps,
+            output_json_path=output_json_path,
+            smart_summary=smart_summary,
+        )
+
     result = {
         "createdAt": datetime.utcnow().isoformat(),
         "model": {
@@ -241,6 +559,7 @@ def analyze_video_file(
             if annotated_output_abs and os.path.exists(annotated_output_abs)
             else None
         ),
+        "smart": smart_payload,
     }
 
     if output_json_path:

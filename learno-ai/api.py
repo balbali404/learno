@@ -14,7 +14,6 @@ import math
 import sys
 import json
 import asyncio
-import tempfile
 import shutil
 from datetime import datetime
 from typing import Optional, List, Dict, Any
@@ -116,11 +115,41 @@ os.makedirs(RESULTS_DIR, exist_ok=True)
 
 VISION_PRELOAD_ERROR: Optional[str] = None
 
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return default
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return default
+
 # =====================================================
 # EXPRESS.JS WEBHOOK - FastAPI sends data here
 # =====================================================
 EXPRESS_WEBHOOK_URL = "http://localhost:4000/api/learno/webhook"  # CHANGE THIS
 EXPRESS_WEBHOOK_KEY = "saif"  # CHANGE THIS
+WEBHOOK_RETRY_COUNT = max(1, _env_int("WEBHOOK_RETRY_COUNT", 3))
+WEBHOOK_RETRY_DELAY_SEC = max(0.2, _env_float("WEBHOOK_RETRY_DELAY_SEC", 1.0))
+WEBHOOK_MAX_PAYLOAD_BYTES = max(
+    256_000,
+    _env_int("WEBHOOK_MAX_PAYLOAD_BYTES", 15_000_000),
+)
+WEBHOOK_RESPONSE_PREVIEW_CHARS = max(
+    120,
+    _env_int("WEBHOOK_RESPONSE_PREVIEW_CHARS", 400),
+)
 
 # =============================================================================
 # FastAPI App
@@ -227,6 +256,7 @@ class StartSessionRequest(BaseModel):
     grade_level: int = 10  # Student grade level for lesson generation
     student_age: Optional[int] = None  # Optional explicit age
     test_video_filename: Optional[str] = None  # Optional fixed video from video_test_inputs/
+    vision_smart_option: Optional[str] = None  # off | summary | enhanced
 
 class StopSessionRequest(BaseModel):
     """Request from Express.js to stop a session."""
@@ -798,6 +828,13 @@ def _save_combined_result_json(
     return result_path
 
 
+def _strip_vision_file_paths(payload: Dict[str, Any]) -> None:
+    payload["visionJsonPath"] = None
+    vision_analysis = payload.get("visionAnalysis")
+    if isinstance(vision_analysis, dict):
+        vision_analysis["outputJsonPath"] = None
+
+
 def _list_test_video_names() -> List[str]:
     names: List[str] = []
     for entry in os.listdir(VIDEO_TEST_INPUT_DIR):
@@ -850,23 +887,231 @@ def _pick_test_video_for_session(session_data: Dict[str, Any]) -> Optional[str]:
 # Helper Functions
 # =============================================================================
 
+def _json_safe_value(value: Any) -> Any:
+    if isinstance(value, dict):
+        safe: Dict[str, Any] = {}
+        for key, nested in value.items():
+            safe[str(key)] = _json_safe_value(nested)
+        return safe
+
+    if isinstance(value, list):
+        return [_json_safe_value(item) for item in value]
+
+    if isinstance(value, tuple):
+        return [_json_safe_value(item) for item in value]
+
+    if isinstance(value, datetime):
+        return value.isoformat()
+
+    if isinstance(value, np.generic):
+        return value.item()
+
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+
+    if isinstance(value, float):
+        if math.isnan(value) or math.isinf(value):
+            return None
+        return value
+
+    return value
+
+
+def _payload_size_bytes(payload: Dict[str, Any]) -> int:
+    try:
+        return len(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+    except Exception:
+        return 0
+
+
+def _trim_processing_complete_data(session_id: str, data: Dict[str, Any]) -> Dict[str, Any]:
+    cleaned = _json_safe_value(data)
+    if not isinstance(cleaned, dict):
+        cleaned = {}
+
+    if not cleaned.get("sessionId"):
+        cleaned["sessionId"] = session_id
+
+    if not cleaned.get("teacherId"):
+        teacher_id = active_sessions.get(session_id, {}).get("professor_id")
+        if teacher_id:
+            cleaned["teacherId"] = teacher_id
+
+    vision_analysis = cleaned.get("visionAnalysis")
+    if isinstance(vision_analysis, dict):
+        compact_vision = dict(vision_analysis)
+        events = compact_vision.pop("events", None)
+        if isinstance(events, list):
+            compact_vision["eventCount"] = len(events)
+            if events:
+                compact_vision["eventSamples"] = events[:8]
+        cleaned["visionAnalysis"] = compact_vision
+
+    def _envelope_size(data_payload: Dict[str, Any]) -> int:
+        return _payload_size_bytes({
+            "event": "processing_complete",
+            "session_id": session_id,
+            "timestamp": datetime.utcnow().isoformat(),
+            "data": data_payload,
+        })
+
+    if _envelope_size(cleaned) <= WEBHOOK_MAX_PAYLOAD_BYTES:
+        return cleaned
+
+    reduced = dict(cleaned)
+    for key in ("advancedMetrics", "alerts"):
+        reduced.pop(key, None)
+
+    if _envelope_size(reduced) <= WEBHOOK_MAX_PAYLOAD_BYTES:
+        reduced["payloadReduced"] = True
+        return reduced
+
+    slimmer = dict(reduced)
+    transcript_text = slimmer.get("transcriptText")
+    if isinstance(transcript_text, str) and len(transcript_text) > 12000:
+        slimmer["transcriptText"] = transcript_text[:12000]
+
+    advice_text = slimmer.get("adviceText")
+    if isinstance(advice_text, str) and len(advice_text) > 4000:
+        slimmer["adviceText"] = advice_text[:4000]
+
+    lesson_data = slimmer.get("lessonData")
+    if isinstance(lesson_data, dict):
+        compact_lesson = dict(lesson_data)
+        chapters = compact_lesson.get("chapters")
+        if isinstance(chapters, list):
+            compact_lesson["chapters"] = chapters[:6]
+            for chapter in compact_lesson["chapters"]:
+                if isinstance(chapter, dict):
+                    content = chapter.get("content")
+                    if isinstance(content, str) and len(content) > 2500:
+                        chapter["content"] = content[:2500]
+        slimmer["lessonData"] = compact_lesson
+
+    if _envelope_size(slimmer) <= WEBHOOK_MAX_PAYLOAD_BYTES:
+        slimmer["payloadReduced"] = True
+        return slimmer
+
+    minimal_keys = (
+        "sessionId",
+        "teacherId",
+        "timetableId",
+        "classId",
+        "subjectId",
+        "teacherRatio",
+        "studentRatio",
+        "teacherMinutes",
+        "studentMinutes",
+        "engagementScore",
+        "engagementBand",
+        "silenceCount",
+        "longestSilenceSec",
+        "totalSilenceSec",
+        "lessonPdfPath",
+        "lessonJsonPath",
+        "advicePdfPath",
+        "sessionJsonPath",
+        "processedAt",
+        "resultDir",
+        "finalResultJsonPath",
+        "audioPath",
+        "videoPath",
+        "visionJsonPath",
+        "visionAnnotatedVideoPath",
+        "audioError",
+        "visionError",
+    )
+    minimal: Dict[str, Any] = {
+        key: slimmer[key]
+        for key in minimal_keys
+        if key in slimmer
+    }
+    minimal.setdefault("sessionId", session_id)
+    if not minimal.get("teacherId"):
+        teacher_id = active_sessions.get(session_id, {}).get("professor_id")
+        if teacher_id:
+            minimal["teacherId"] = teacher_id
+    minimal["payloadReduced"] = True
+    return minimal
+
+
+def _build_webhook_payload_dict(payload: WebhookPayload) -> Dict[str, Any]:
+    payload_dict = payload.model_dump()
+    payload_dict = _json_safe_value(payload_dict)
+    if not isinstance(payload_dict, dict):
+        payload_dict = {}
+
+    event = payload_dict.get("event")
+    session_id = str(payload_dict.get("session_id") or payload.session_id)
+    raw_data = payload_dict.get("data", {})
+    if not isinstance(raw_data, dict):
+        raw_data = {"value": raw_data}
+
+    if event == "processing_complete":
+        complete_data = _trim_processing_complete_data(session_id, raw_data)
+        if not complete_data.get("teacherId"):
+            payload_dict["event"] = "processing_failed"
+            payload_dict["data"] = {
+                "error": "processing_complete payload missing teacherId",
+                "sessionId": complete_data.get("sessionId") or session_id,
+                "finalResultJsonPath": complete_data.get("finalResultJsonPath"),
+            }
+        else:
+            payload_dict["data"] = complete_data
+    else:
+        payload_dict["data"] = _json_safe_value(raw_data)
+
+    return payload_dict
+
+
 async def send_to_express_webhook(payload: WebhookPayload):
     """Send data TO Express.js webhook."""
-    try:
-        async with httpx.AsyncClient() as client:
-            response = await client.post(
-                EXPRESS_WEBHOOK_URL,
-                json=payload.model_dump(),
-                headers={
-                    "Authorization": f"Bearer {EXPRESS_WEBHOOK_KEY}",
-                    "Content-Type": "application/json"
-                },
-                timeout=10.0
-            )
-            return response.status_code == 200
-    except Exception as e:
-        print(f"Express webhook error: {e}")
-        return False
+    payload_dict = _build_webhook_payload_dict(payload)
+    payload_size = _payload_size_bytes(payload_dict)
+    event_name = str(payload_dict.get("event", payload.event))
+    session_id = str(payload_dict.get("session_id", payload.session_id))
+
+    if payload_size > WEBHOOK_MAX_PAYLOAD_BYTES:
+        print(
+            "⚠️ Webhook payload may still be too large "
+            f"({payload_size} bytes, event={event_name}, session={session_id})"
+        )
+
+    async with httpx.AsyncClient() as client:
+        for attempt in range(1, WEBHOOK_RETRY_COUNT + 1):
+            try:
+                response = await client.post(
+                    EXPRESS_WEBHOOK_URL,
+                    json=payload_dict,
+                    headers={
+                        "Authorization": f"Bearer {EXPRESS_WEBHOOK_KEY}",
+                        "Content-Type": "application/json"
+                    },
+                    timeout=15.0
+                )
+
+                if 200 <= response.status_code < 300:
+                    return True
+
+                response_preview = (response.text or "")[:WEBHOOK_RESPONSE_PREVIEW_CHARS]
+                response_preview = response_preview.replace("\n", " ").strip()
+                print(
+                    "Express webhook non-2xx response "
+                    f"(status={response.status_code}, event={event_name}, "
+                    f"session={session_id}, attempt={attempt}/{WEBHOOK_RETRY_COUNT}) "
+                    f"{response_preview}"
+                )
+            except Exception as exc:
+                print(
+                    "Express webhook error "
+                    f"(event={event_name}, session={session_id}, "
+                    f"attempt={attempt}/{WEBHOOK_RETRY_COUNT}): {exc}"
+                )
+
+            if attempt < WEBHOOK_RETRY_COUNT:
+                await asyncio.sleep(WEBHOOK_RETRY_DELAY_SEC * attempt)
+
+    return False
 
 async def add_alert(session_id: str, alert_type: AlertType, message: str,
                     severity: str = "info", data: dict = None):
@@ -1369,7 +1614,7 @@ def _merge_video_analysis(
     merged["analysisMode"] = "parallel_audio_vision"
     merged["videoPath"] = video_path
     merged["extractedAudioPath"] = audio_path
-    merged["visionJsonPath"] = vision_json_path if os.path.exists(vision_json_path) else None
+    merged["visionJsonPath"] = None
     merged["visionAnalysis"] = vision_result
     merged["visionSummary"] = vision_result.get("summary") if isinstance(vision_result, dict) else None
     merged["visionAnnotatedVideoPath"] = (
@@ -1424,10 +1669,11 @@ async def process_audio_with_test_video_background(
 
             return analyze_video_file(
                 video_path=staged_video_path,
-                output_json_path=vision_json_path,
+                output_json_path=None,
                 output_annotated_video_path=annotated_video_path,
                 frame_stride=5,
                 conf_threshold=0.5,
+                smart_option=session_data.get("vision_smart_option"),
             )
 
         vision_task = loop.run_in_executor(None, run_vision_analysis)
@@ -1470,9 +1716,7 @@ async def process_audio_with_test_video_background(
             vision_error=vision_error,
         )
 
-        active_sessions[session_id]["vision_json_path"] = (
-            vision_json_path if os.path.exists(vision_json_path) else None
-        )
+        active_sessions[session_id]["vision_json_path"] = None
         active_sessions[session_id]["vision_annotated_video_path"] = (
             annotated_video_path if os.path.exists(annotated_video_path) else None
         )
@@ -1497,12 +1741,38 @@ async def process_audio_with_test_video_background(
             final_payload["resultDir"] = result_dir
             final_payload["videoPath"] = staged_video_path
             final_payload["audioPath"] = final_audio_path
+            final_payload["visionSmartOption"] = session_data.get("vision_smart_option")
             final_payload["visionJsonPath"] = (
-                vision_json_path if os.path.exists(vision_json_path) else None
+                None
             )
             final_payload["visionAnnotatedVideoPath"] = (
                 annotated_video_path if os.path.exists(annotated_video_path) else None
             )
+
+            vision_analysis_payload = final_payload.get("visionAnalysis")
+            if isinstance(vision_analysis_payload, dict):
+                smart_payload = vision_analysis_payload.get("smart")
+                if isinstance(smart_payload, dict):
+                    enhancement_payload = smart_payload.get("enhancement")
+                    if isinstance(enhancement_payload, dict):
+                        summary_payload = enhancement_payload.get("summary")
+                        if isinstance(summary_payload, dict):
+                            final_payload["classEngagementAvg"] = summary_payload.get("meanCAES")
+                            final_payload["classEngagementMin"] = summary_payload.get("minCAES")
+                            final_payload["classEngagementMax"] = summary_payload.get("maxCAES")
+                            final_payload["classStudentCount"] = summary_payload.get("studentCount")
+                            final_payload["lowEngagementCount"] = len(summary_payload.get("lowEngagementStudents", []))
+                            total_frames = 0
+                            students_list = summary_payload.get("students")
+                            if isinstance(students_list, list):
+                                for student in students_list:
+                                    if isinstance(student, dict):
+                                        frames = student.get("framesAnalyzed")
+                                        if isinstance(frames, (int, float)):
+                                            total_frames += int(frames)
+                            final_payload["totalFramesAnalyzed"] = total_frames
+
+            _strip_vision_file_paths(final_payload)
             final_payload["finalResultJsonPath"] = _save_combined_result_json(
                 session_id,
                 session_data,
@@ -1510,12 +1780,30 @@ async def process_audio_with_test_video_background(
             )
             session_results[session_id] = final_payload
 
-        await send_to_express_webhook(WebhookPayload(
-            event="processing_complete",
-            session_id=session_id,
-            timestamp=datetime.utcnow().isoformat(),
-            data=final_payload,
-        ))
+        if audio_error:
+            await send_to_express_webhook(WebhookPayload(
+                event="processing_failed",
+                session_id=session_id,
+                timestamp=datetime.utcnow().isoformat(),
+                data={
+                    "error": audio_error,
+                    "audioPath": final_audio_path,
+                    "videoPath": staged_video_path,
+                    "visionError": vision_error,
+                    "finalResultJsonPath": (
+                        final_payload.get("finalResultJsonPath")
+                        if isinstance(final_payload, dict)
+                        else None
+                    ),
+                },
+            ))
+        else:
+            await send_to_express_webhook(WebhookPayload(
+                event="processing_complete",
+                session_id=session_id,
+                timestamp=datetime.utcnow().isoformat(),
+                data=final_payload,
+            ))
 
         await manager.send_to_session(session_id, {
             "type": "result",
@@ -1547,7 +1835,7 @@ async def process_audio_with_test_video_background(
                 data={
                     "audio_path": final_audio_path,
                     "video_path": staged_video_path,
-                    "vision_json_path": vision_json_path,
+                    "vision_json_path": None,
                     "vision_annotated_video_path": (
                         annotated_video_path if os.path.exists(annotated_video_path) else None
                     ),
@@ -1738,6 +2026,7 @@ async def start_session(request: StartSessionRequest):
         "grade_level": request.grade_level,
         "student_age": request.student_age,
         "test_video_filename": request.test_video_filename,
+        "vision_smart_option": request.vision_smart_option,
         "test_video_path": selected_test_video,
         "video_path": selected_test_video,
         "status": SessionStatus.RECORDING,
@@ -1790,6 +2079,7 @@ async def start_session(request: StartSessionRequest):
         "status": "recording",
         "message": f"Session started. {recording_msg}",
         "test_video_path": selected_test_video,
+        "vision_smart_option": request.vision_smart_option,
         "result_dir": active_sessions[session_id].get("result_dir"),
     }
 
@@ -2045,6 +2335,7 @@ async def upload_audio(
     room_id: Optional[str] = Form(None),
     grade_level: int = Form(10),
     student_age: Optional[int] = Form(None),
+    vision_smart_option: Optional[str] = Form(None),
     background_tasks: BackgroundTasks = None,
 ):
     """
@@ -2067,6 +2358,7 @@ async def upload_audio(
             "room_id": room_id,
             "grade_level": grade_level,
             "student_age": student_age,
+            "vision_smart_option": vision_smart_option,
             "status": SessionStatus.PENDING,
             "started_at": datetime.utcnow().isoformat(),
             "recording_path": None,
@@ -2092,6 +2384,8 @@ async def upload_audio(
         session_data["grade_level"] = grade_level
     if student_age is not None:
         session_data["student_age"] = student_age
+    if vision_smart_option:
+        session_data["vision_smart_option"] = vision_smart_option
 
     result_dir = _ensure_session_result_dir(session_id, session_data)
 
@@ -2145,6 +2439,7 @@ async def upload_video(
     room_id: Optional[str] = Form(None),
     grade_level: int = Form(10),
     student_age: Optional[int] = Form(None),
+    vision_smart_option: Optional[str] = Form(None),
     background_tasks: BackgroundTasks = None,
 ):
     """Upload a video, then run audio + vision analysis in parallel."""
@@ -2167,6 +2462,7 @@ async def upload_video(
             "room_id": room_id,
             "grade_level": grade_level,
             "student_age": student_age,
+            "vision_smart_option": vision_smart_option,
             "status": SessionStatus.PENDING,
             "started_at": datetime.utcnow().isoformat(),
             "recording_path": None,
@@ -2192,6 +2488,8 @@ async def upload_video(
         session_data["grade_level"] = grade_level
     if student_age is not None:
         session_data["student_age"] = student_age
+    if vision_smart_option:
+        session_data["vision_smart_option"] = vision_smart_option
 
     result_dir = _ensure_session_result_dir(session_id, session_data)
     video_filename = _safe_filename(f"{session_id}_{filename}", fallback_stem="upload_video")
@@ -2242,6 +2540,7 @@ async def analyze_test_video(
     room_id: Optional[str] = Form(None),
     grade_level: int = Form(10),
     student_age: Optional[int] = Form(None),
+    vision_smart_option: Optional[str] = Form(None),
     background_tasks: BackgroundTasks = None,
 ):
     """Analyze a video already placed inside video_test_inputs/."""
@@ -2272,6 +2571,7 @@ async def analyze_test_video(
             "room_id": room_id,
             "grade_level": grade_level,
             "student_age": student_age,
+            "vision_smart_option": vision_smart_option,
             "status": SessionStatus.PENDING,
             "started_at": datetime.utcnow().isoformat(),
             "recording_path": None,
@@ -2297,6 +2597,8 @@ async def analyze_test_video(
         session_data["grade_level"] = grade_level
     if student_age is not None:
         session_data["student_age"] = student_age
+    if vision_smart_option:
+        session_data["vision_smart_option"] = vision_smart_option
 
     _ensure_session_result_dir(session_id, session_data)
 

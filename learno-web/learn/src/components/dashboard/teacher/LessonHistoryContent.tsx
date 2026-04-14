@@ -38,6 +38,11 @@ interface Session {
   aiSummary: string;
   engagementCurve: { t: string; e: number; a: number }[];
   topStudents: { name: string; score: number; avatar: string }[];
+  classEngagementAvg?: number | null;
+  classEngagementMin?: number | null;
+  classEngagementMax?: number | null;
+  visionStudentCount?: number;
+  visionLowEngagementCount?: number;
 }
 
 const formatDate = (value?: string | null) => {
@@ -232,8 +237,22 @@ function SessionCard({ session }: { session: Session }) {
             {[
               { label: 'Avg Attention',  value: `${session.avgAttention}%`  },
               { label: 'Avg Engagement', value: `${session.avgEngagement}%` },
+              {
+                label: 'Vision Avg',
+                value:
+                  typeof session.classEngagementAvg === 'number'
+                    ? `${Math.round(session.classEngagementAvg * 100)}%`
+                    : '—',
+              },
               { label: 'Talk Ratio',     value: `${session.talkRatio}%`     },
               { label: 'Env Score',      value: `${session.envScore}/100`   },
+              {
+                label: 'Low Focus',
+                value:
+                  session.visionStudentCount && session.visionStudentCount > 0
+                    ? `${session.visionLowEngagementCount ?? 0}/${session.visionStudentCount}`
+                    : '0',
+              },
               ...(session.dropMin ? [{ label: 'Attn Drop', value: `Min ${session.dropMin}` }] : []),
             ].map(m => (
               <div key={m.label} className="flex-1 min-w-0 bg-slate-50 rounded-lg border border-slate-100 px-3 py-2.5">
@@ -365,7 +384,7 @@ export function LessonHistoryContent() {
 
     try {
       const response = await teacherApi.getLessonHistory();
-      const mapped = response.map((session) => {
+      const mapped: Session[] = response.map((session): Session => {
         const attention = Math.max(0, Math.min(100, Math.round(session.studentRatio ?? 0)));
         const engagement = Math.max(0, Math.min(100, Math.round(session.engagementScore ?? 0)));
         const startLabel = session.actualStart ?? session.createdAt ?? null;
@@ -395,6 +414,11 @@ export function LessonHistoryContent() {
               : 'Session summary will appear after analysis completes.',
           engagementCurve: makeEngagementCurve(session.engagementScore),
           topStudents: [],
+          classEngagementAvg: session.visionAnalysis?.classEngagementAvg ?? null,
+          classEngagementMin: session.visionAnalysis?.classEngagementMin ?? null,
+          classEngagementMax: session.visionAnalysis?.classEngagementMax ?? null,
+          visionStudentCount: session.visionAnalysis?.classStudentCount ?? 0,
+          visionLowEngagementCount: session.visionAnalysis?.lowEngagementCount ?? 0,
         };
       });
 

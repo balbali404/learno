@@ -194,10 +194,29 @@ export function StudentsContent() {
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-2">
                         <div className="h-1.5 w-20 rounded-full bg-slate-100 overflow-hidden">
-                          <div className="h-full rounded-full bg-[#54C3EF]" style={{ width: '0%' }} />
+                          <div
+                            className={`h-full rounded-full ${
+                              (item.attentionScore ?? 0) >= 75
+                                ? 'bg-emerald-500'
+                                : (item.attentionScore ?? 0) >= 55
+                                  ? 'bg-amber-500'
+                                  : 'bg-rose-500'
+                            }`}
+                            style={{ width: `${Math.max(0, Math.min(100, item.attentionScore ?? 0))}%` }}
+                          />
                         </div>
-                        <span className="text-xs font-semibold text-slate-500">0%</span>
+                        <span className="text-xs font-semibold text-slate-500">
+                          {Math.max(0, Math.min(100, Math.round(item.attentionScore ?? 0)))}%
+                        </span>
                       </div>
+                      {item.vision ? (
+                        <p className="mt-1 text-[11px] text-slate-400">
+                          {item.vision.lowEngagement ? 'Needs support' : 'Stable'}
+                          {item.vision.trend ? ` · ${item.vision.trend}` : ''}
+                        </p>
+                      ) : (
+                        <p className="mt-1 text-[11px] text-slate-300">No vision data</p>
+                      )}
                     </td>
                   </tr>
                 );

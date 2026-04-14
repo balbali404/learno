@@ -15,6 +15,9 @@ import {
   type StopSessionInput,
 } from "./learno.validators.js";
 
+type PrismaJsonObject = Record<string, unknown>;
+const prismaAny = prisma as any;
+
 // ── FastAPI base URL ────────────────────────────────
 const FASTAPI_URL = process.env.FASTAPI_URL || "http://localhost:8000";
 const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || "your-webhook-secret-here";
@@ -85,6 +88,129 @@ const buildNotificationMessage = (timetable: {
   const startLabel = toTimeOnly(timetable.startTime);
   const endLabel = toTimeOnly(timetable.endTime);
   return `${subjectLabel} · ${classLabel} (${startLabel} - ${endLabel})`;
+};
+
+const toAsciiFileName = (input: string, fallback: string): string => {
+  const normalized = input
+    .normalize("NFKD")
+    .replace(/[^\x20-\x7E]/g, "")
+    .replace(/[^A-Za-z0-9._-]/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^[_\.]+|[_\.]+$/g, "");
+
+  return normalized || fallback;
+};
+
+const toJsonObject = (value: unknown): PrismaJsonObject | undefined => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  return value as PrismaJsonObject;
+};
+
+const seatFromDetectedId = (detectedStudentId: string): number | null => {
+  const value = Number.parseInt(detectedStudentId, 10);
+  if (!Number.isFinite(value)) {
+    return null;
+  }
+  if (value < 0) {
+    return null;
+  }
+  return value + 1;
+};
+
+const extractVisionStudents = (data: ProcessingCompleteData): Array<{
+  detectedStudentId: string;
+  meanCaes: number | null;
+  minCaes: number | null;
+  maxCaes: number | null;
+  trend: string | null;
+  lowEngagement: boolean;
+  framesAnalyzed: number | null;
+  payload: PrismaJsonObject;
+}> => {
+  const students: Array<{
+    detectedStudentId: string;
+    meanCaes: number | null;
+    minCaes: number | null;
+    maxCaes: number | null;
+    trend: string | null;
+    lowEngagement: boolean;
+    framesAnalyzed: number | null;
+    payload: PrismaJsonObject;
+  }> = [];
+
+  const smart = toJsonObject(data.visionAnalysis?.smart);
+  const enhancement = toJsonObject(smart?.enhancement);
+  const summary = toJsonObject(enhancement?.summary);
+  const studentRows = Array.isArray(summary?.students) ? summary?.students : [];
+
+  for (const row of studentRows) {
+    const payload = toJsonObject(row);
+    if (!payload) {
+      continue;
+    }
+
+    const detectedStudentId = String(payload.detectedStudentId ?? "").trim();
+    if (!detectedStudentId) {
+      continue;
+    }
+
+    const meanCaesRaw = payload.meanCaes;
+    const meanCaes =
+      typeof meanCaesRaw === "number" && Number.isFinite(meanCaesRaw)
+        ? meanCaesRaw
+        : null;
+    const minCaesRaw = payload.minCaes;
+    const minCaes =
+      typeof minCaesRaw === "number" && Number.isFinite(minCaesRaw)
+        ? minCaesRaw
+        : meanCaes;
+    const maxCaesRaw = payload.maxCaes;
+    const maxCaes =
+      typeof maxCaesRaw === "number" && Number.isFinite(maxCaesRaw)
+        ? maxCaesRaw
+        : meanCaes;
+    const trendRaw = payload.trend;
+    const trend = typeof trendRaw === "string" && trendRaw.trim() ? trendRaw.trim() : null;
+    const lowEngagement = payload.lowEngagement === true;
+    const framesAnalyzedRaw = payload.framesAnalyzed;
+    const framesAnalyzed =
+      typeof framesAnalyzedRaw === "number" && Number.isFinite(framesAnalyzedRaw)
+        ? Math.max(0, Math.round(framesAnalyzedRaw))
+        : null;
+
+    students.push({
+      detectedStudentId,
+      meanCaes,
+      minCaes,
+      maxCaes,
+      trend,
+      lowEngagement,
+      framesAnalyzed,
+      payload,
+    });
+  }
+
+  return students;
+};
+
+const toRounded = (value: number | null): number | null => {
+  if (value === null || !Number.isFinite(value)) {
+    return null;
+  }
+  return Math.round(value * 10000) / 10000;
+};
+
+const sanitizeVisionRaw = (value: unknown): PrismaJsonObject | undefined => {
+  const payload = toJsonObject(value);
+  if (!payload) {
+    return undefined;
+  }
+
+  const copy: PrismaJsonObject = { ...payload };
+  delete copy.events;
+  return copy;
 };
 
 const validateSessionWindow = async (teacherId: string, timetableId: string, now: Date) => {
@@ -235,6 +361,137 @@ async function handleProcessingComplete(payload: WebhookPayload): Promise<void> 
   });
 
   console.log(`   ✅ Session ${sessionId} saved/updated (COMPLETED)`);
+
+  // ── Persist vision analysis (raw + per-student mapping) ───────────
+  const rawVisionPayload = sanitizeVisionRaw(data.visionAnalysis);
+  const summaryFromPayload = toJsonObject(data.visionSummary);
+  const summaryFromVision = rawVisionPayload
+    ? toJsonObject((rawVisionPayload as PrismaJsonObject).summary)
+    : undefined;
+  const smartOption =
+    typeof data.visionSmartOption === "string" && data.visionSmartOption.trim()
+      ? data.visionSmartOption.trim()
+      : rawVisionPayload &&
+          typeof (rawVisionPayload as PrismaJsonObject).smart === "object" &&
+          (rawVisionPayload as PrismaJsonObject).smart !== null &&
+          typeof ((rawVisionPayload as PrismaJsonObject).smart as PrismaJsonObject).mode === "string"
+        ? (((rawVisionPayload as PrismaJsonObject).smart as PrismaJsonObject).mode as string)
+        : null;
+
+  const visionStudents = extractVisionStudents(data);
+  const classStudentCount = visionStudents.length;
+  const classMeanValues = visionStudents
+    .map((student) => student.meanCaes)
+    .filter((value): value is number => value !== null && Number.isFinite(value));
+  const classMinValues = visionStudents
+    .map((student) => student.minCaes)
+    .filter((value): value is number => value !== null && Number.isFinite(value));
+  const classMaxValues = visionStudents
+    .map((student) => student.maxCaes)
+    .filter((value): value is number => value !== null && Number.isFinite(value));
+
+  const classEngagementAvg = classMeanValues.length > 0
+    ? toRounded(classMeanValues.reduce((sum, value) => sum + value, 0) / classMeanValues.length)
+    : null;
+  const classEngagementMin = classMinValues.length > 0
+    ? toRounded(Math.min(...classMinValues))
+    : null;
+  const classEngagementMax = classMaxValues.length > 0
+    ? toRounded(Math.max(...classMaxValues))
+    : null;
+  const lowEngagementCount = visionStudents.filter((student) => student.lowEngagement).length;
+  const totalFramesAnalyzed = visionStudents
+    .map((student) => student.framesAnalyzed)
+    .filter((value): value is number => value !== null && Number.isFinite(value))
+    .reduce((sum, value) => sum + value, 0);
+
+  const visionRecord = await prismaAny.sessionVisionAnalysis.upsert({
+    where: { sessionId },
+    create: {
+      sessionId,
+      visionJsonPath: null,
+      annotatedVideoPath: data.visionAnnotatedVideoPath ?? null,
+      smartOption,
+      classEngagementAvg,
+      classEngagementMin,
+      classEngagementMax,
+      classStudentCount,
+      lowEngagementCount,
+      totalFramesAnalyzed: totalFramesAnalyzed > 0 ? totalFramesAnalyzed : null,
+      summary: (summaryFromPayload ?? summaryFromVision ?? null) as any,
+      raw: (rawVisionPayload ?? null) as any,
+    },
+    update: {
+      visionJsonPath: null,
+      annotatedVideoPath: data.visionAnnotatedVideoPath ?? undefined,
+      smartOption: smartOption ?? undefined,
+      classEngagementAvg: classEngagementAvg ?? undefined,
+      classEngagementMin: classEngagementMin ?? undefined,
+      classEngagementMax: classEngagementMax ?? undefined,
+      classStudentCount,
+      lowEngagementCount,
+      totalFramesAnalyzed: totalFramesAnalyzed > 0 ? totalFramesAnalyzed : undefined,
+      summary: (summaryFromPayload ?? summaryFromVision ?? undefined) as any,
+      raw: (rawVisionPayload ?? undefined) as any,
+    },
+  });
+
+  await prisma.session.update({
+    where: { id: sessionId },
+    data: {
+      sessionJsonPath: data.finalResultJsonPath ?? undefined,
+    },
+  });
+
+  await prismaAny.sessionVisionStudent.deleteMany({
+    where: { visionAnalysisId: visionRecord.id },
+  });
+
+  if (visionStudents.length > 0) {
+    const seatToStudentId = new Map<number, string>();
+    if (data.classId) {
+      const enrollments = await prisma.studentClass.findMany({
+        where: {
+          classId: data.classId,
+          status: "APPROVED",
+          seatNumber: { not: null },
+        },
+        select: {
+          studentId: true,
+          seatNumber: true,
+        },
+      });
+
+      for (const enrollment of enrollments) {
+        if (enrollment.seatNumber != null) {
+          seatToStudentId.set(enrollment.seatNumber, enrollment.studentId);
+        }
+      }
+    }
+
+    await prismaAny.sessionVisionStudent.createMany({
+      data: visionStudents.map((student) => {
+        const seatNumber = seatFromDetectedId(student.detectedStudentId);
+        const mappedStudentId =
+          seatNumber != null ? seatToStudentId.get(seatNumber) ?? null : null;
+
+        return {
+          visionAnalysisId: visionRecord.id,
+          sessionId,
+          studentId: mappedStudentId,
+          seatNumber,
+          detectedStudentId: student.detectedStudentId,
+          meanCaes: student.meanCaes,
+          minCaes: student.minCaes,
+          maxCaes: student.maxCaes,
+          trend: student.trend,
+          lowEngagement: student.lowEngagement,
+          framesAnalyzed: student.framesAnalyzed,
+          payload: student.payload as any,
+        };
+      }),
+    });
+  }
 
   // ── Create LessonSummary if we have transcript ────
   if (data.transcriptText) {
@@ -670,6 +927,7 @@ export const startSession = async (req: Request, res: Response): Promise<void> =
           auto_start: body.autoStart,
           grade_level: body.gradeLevel,
           student_age: body.studentAge,
+          vision_smart_option: body.visionSmartOption,
         }),
       });
 
@@ -783,11 +1041,24 @@ export const getSessions = async (req: Request, res: Response): Promise<void> =>
   try {
     const teacherId = req.user!.id;
 
-    const sessions = await prisma.session.findMany({
+    const sessions = await prismaAny.session.findMany({
       where: { teacherId },
       include: {
         class: { select: { id: true, name: true } },
         subject: { select: { id: true, name: true } },
+        visionAnalysis: {
+          select: {
+            id: true,
+            smartOption: true,
+            classEngagementAvg: true,
+            classEngagementMin: true,
+            classEngagementMax: true,
+            classStudentCount: true,
+            lowEngagementCount: true,
+            totalFramesAnalyzed: true,
+            annotatedVideoPath: true,
+          },
+        },
         lesson: {
           include: {
             chapters: { orderBy: { chapterNumber: "asc" } },
@@ -811,7 +1082,7 @@ export const getSessionDetail = async (req: Request, res: Response): Promise<voi
     const teacherId = req.user!.id;
     const sessionId = req.params.sessionId as string;
 
-    const session = await prisma.session.findUnique({
+    const session = await prismaAny.session.findUnique({
       where: { id: sessionId },
       include: {
         class: { select: { id: true, name: true } },
@@ -820,6 +1091,29 @@ export const getSessionDetail = async (req: Request, res: Response): Promise<voi
         recording: true,
         lessonSummary: true,
         teacherAdvice: true,
+        visionAnalysis: {
+          include: {
+            students: {
+              include: {
+                student: {
+                  select: {
+                    id: true,
+                    fullName: true,
+                    enrollment: {
+                      select: {
+                        seatNumber: true,
+                      },
+                    },
+                  },
+                },
+              },
+              orderBy: [
+                { seatNumber: "asc" },
+                { detectedStudentId: "asc" },
+              ],
+            },
+          },
+        },
         alerts: {
           orderBy: { createdAt: "desc" },
         },
@@ -973,8 +1267,9 @@ export const serveLessonPdf = async (req: Request, res: Response): Promise<void>
     }
 
     if (fs.existsSync(pdfAbsPath)) {
+      const safeFileName = toAsciiFileName(path.basename(pdfAbsPath), "lesson.pdf");
       res.setHeader("Content-Type", "application/pdf");
-      res.setHeader("Content-Disposition", `inline; filename="${path.basename(pdfAbsPath)}"`);
+      res.setHeader("Content-Disposition", `inline; filename="${safeFileName}"`);
       const stream = fs.createReadStream(pdfAbsPath);
       stream.pipe(res);
       return;
@@ -982,6 +1277,7 @@ export const serveLessonPdf = async (req: Request, res: Response): Promise<void>
 
     // Fallback: pdfPath might belong to FastAPI server storage
     const fileName = path.basename(pdfAbsPath);
+    const safeFileName = toAsciiFileName(fileName, "lesson.pdf");
     const fastApiUrl = process.env.FASTAPI_URL || "http://localhost:8000";
     const candidates = [
       `${fastApiUrl}/files/${encodeURIComponent(pdfAbsPath)}`,
@@ -996,7 +1292,7 @@ export const serveLessonPdf = async (req: Request, res: Response): Promise<void>
         }
 
         res.setHeader("Content-Type", "application/pdf");
-        res.setHeader("Content-Disposition", `inline; filename="${fileName}"`);
+        res.setHeader("Content-Disposition", `inline; filename="${safeFileName}"`);
         const arrayBuffer = await response.arrayBuffer();
         res.send(Buffer.from(arrayBuffer));
         return;

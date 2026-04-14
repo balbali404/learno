@@ -13,12 +13,12 @@ import type {
 type TaskQuestionAnalytics = {
   id: string;
   prompt: string;
-  expected?: string | number | null;
-  selected?: string | number | null;
-  correct?: boolean | null;
-  skipped?: boolean;
-  durationMs?: number | null;
-  attempts?: number | null;
+  expected: string | number | null;
+  selected: string | number | null;
+  correct: boolean | null;
+  skipped: boolean;
+  durationMs: number | null;
+  attempts: number | null;
 };
 
 type TaskAnalytics = {
@@ -49,7 +49,7 @@ const toTaskAnalytics = (value: unknown): TaskAnalytics[] => {
   }
 
   return value
-    .map((entry) => {
+    .map((entry): TaskAnalytics | null => {
       const row = toRecord(entry);
       if (!row) {
         return null;
@@ -89,7 +89,7 @@ const toTaskAnalytics = (value: unknown): TaskAnalytics[] => {
         title: typeof row.title === 'string' ? row.title : 'Task',
         questions,
         summary: toRecord(row.summary) ?? undefined,
-      } satisfies TaskAnalytics;
+      };
     })
     .filter((entry): entry is TaskAnalytics => Boolean(entry));
 };

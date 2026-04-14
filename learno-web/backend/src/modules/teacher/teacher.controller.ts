@@ -5,6 +5,7 @@ import { generatePassword } from "../../utils/generatePassword.js";
 import { UpdateNotificationPrefsInput, CreateStudentInput, UpdateProfileInput } from "../../core/validators/schemas.js";
 
 const SALT_ROUNDS = parseInt(process.env.SALT_ROUNDS || "12", 10);
+const prismaAny = prisma as any;
 
 // ── GET Dashboard Data ──────────────────────────────
 export const getDashboard = async (req: Request, res: Response): Promise<void> => {
@@ -212,7 +213,76 @@ export const getStudents = async (req: Request, res: Response): Promise<void> =>
       }
     });
 
-    res.json(students);
+    const studentIds = [...new Set(students.map((entry) => entry.studentId).filter(Boolean))] as string[];
+
+    const latestVisionRowsRaw = studentIds.length
+      ? await prismaAny.sessionVisionStudent.findMany({
+          where: {
+            studentId: { in: studentIds },
+          },
+          orderBy: [
+            { createdAt: "desc" },
+          ],
+          select: {
+            studentId: true,
+            meanCaes: true,
+            minCaes: true,
+            maxCaes: true,
+            trend: true,
+            lowEngagement: true,
+            createdAt: true,
+            session: {
+              select: {
+                id: true,
+                classId: true,
+                createdAt: true,
+                visionAnalysis: {
+                  select: {
+                    classEngagementAvg: true,
+                  },
+                },
+              },
+            },
+          },
+        })
+      : [];
+
+    const latestByStudent = new Map<string, any>();
+    for (const row of latestVisionRowsRaw) {
+      if (!row.studentId) {
+        continue;
+      }
+      if (!latestByStudent.has(row.studentId)) {
+        latestByStudent.set(row.studentId, row);
+      }
+    }
+
+    res.json(
+      students.map((entry) => {
+        const vision = latestByStudent.get(entry.studentId);
+        const attention =
+          typeof vision?.meanCaes === "number"
+            ? Math.max(0, Math.min(100, Math.round(vision.meanCaes * 100)))
+            : 0;
+
+        return {
+          ...entry,
+          attentionScore: attention,
+          vision: vision
+            ? {
+                meanCaes: vision.meanCaes,
+                minCaes: vision.minCaes,
+                maxCaes: vision.maxCaes,
+                trend: vision.trend,
+                lowEngagement: vision.lowEngagement,
+                classEngagementAvg: vision.session?.visionAnalysis?.classEngagementAvg ?? null,
+                sessionId: vision.session?.id ?? null,
+                sessionCreatedAt: vision.session?.createdAt ?? null,
+              }
+            : null,
+        };
+      }),
+    );
   } catch (error) {
     console.error("getStudents error:", error);
     res.status(500).json({ message: "Failed to fetch students" });
