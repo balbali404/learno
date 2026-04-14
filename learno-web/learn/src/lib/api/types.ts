@@ -499,6 +499,27 @@ export interface StudentNeuroResultsResponse {
   assignments: NeuroAssignmentItem[];
 }
 
+export interface GuardianNeuroTestsResponse {
+  tests: NeuroTestItem[];
+  total: number;
+  limit: number;
+  filters: {
+    targetCondition: NeuroConditionCode | null;
+  };
+}
+
+export interface GuardianStudentNeuroAssignmentsResponse {
+  studentId: string;
+  scope: "active" | "history" | "all";
+  total: number;
+  limit: number;
+  summary: {
+    pendingCount: number;
+    submittedCount: number;
+  };
+  assignments: NeuroAssignmentItem[];
+}
+
 export interface ApiErrorShape {
   message?: string;
   error?: string;

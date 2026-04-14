@@ -1,6 +1,9 @@
 import express from "express";
 import {
+  assignNeuroTestToChild,
   createStudent,
+  getAssignableNeuroTests,
+  getStudentNeuroAssignments,
   getStudents,
   getStudentDetail,
   getStudentProgress,
@@ -10,7 +13,10 @@ import {
 import { authenticate } from "../../core/middleware/auth.middleware.js";
 import { checkRole } from "../../core/middleware/rbac.js";
 import { validate } from "../../core/middleware/validateRequest.js";
-import { CreateGuardianStudentSchema } from "./guardian.validators.js";
+import {
+  AssignGuardianNeuroTestSchema,
+  CreateGuardianStudentSchema,
+} from "./guardian.validators.js";
 
 const route = express.Router();
 
@@ -26,5 +32,10 @@ route.post("/students", validate(CreateGuardianStudentSchema), createStudent);
 route.get("/students", getStudents);
 route.get("/students/:studentId", getStudentDetail);
 route.get("/students/:studentId/progress", getStudentProgress);
+
+// Neuro tests (guardian -> linked children)
+route.get("/neuro/tests", getAssignableNeuroTests);
+route.post("/neuro/assignments", validate(AssignGuardianNeuroTestSchema), assignNeuroTestToChild);
+route.get("/students/:studentId/neuro-assignments", getStudentNeuroAssignments);
 
 export default route;

@@ -51,7 +51,7 @@ function TypewriterHero({ phrases }: { phrases: readonly string[] }) {
 
 export function HeroSection() {
   const { user } = useStoredAuth();
-  const { xp } = useStudentDashboardContext();
+  const { xp, neuroAssignments } = useStudentDashboardContext();
   const { profile } = useStudentThemeProfile();
 
   const firstName = useMemo(() => {
@@ -64,6 +64,11 @@ export function HeroSection() {
   }, [user?.fullName]);
 
   const streak = Math.max(0, xp.currentStreak ?? 0);
+  const hasPendingNeuro = neuroAssignments.hasPending;
+  const pendingLabel =
+    neuroAssignments.pendingCount === 1
+      ? "1 neuro test pending"
+      : `${neuroAssignments.pendingCount} neuro tests pending`;
 
   return (
     <section
@@ -91,13 +96,30 @@ export function HeroSection() {
         <p className="mt-2 text-sm text-white/85">{profile.heroTagline}</p>
         <p className="mt-1 text-xs text-white/75">You are on a {streak}-day streak. Keep your rhythm.</p>
 
-        <Link
-          href="/student/lessons"
-          className="mt-4 inline-flex rounded-full px-5 py-2.5 text-sm font-semibold transition-transform hover:scale-105"
-          style={{ background: "var(--color-surface)", color: "var(--color-text)" }}
-        >
-          {profile.heroButton} →
-        </Link>
+        {hasPendingNeuro ? (
+          <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-amber-200/70 bg-amber-100/90 px-3 py-1.5 text-[11px] font-semibold text-amber-900">
+            ⚠ {pendingLabel}. Complete it from Neuro Tests.
+          </div>
+        ) : null}
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Link
+            href="/student/lessons"
+            className="inline-flex rounded-full px-5 py-2.5 text-sm font-semibold transition-transform hover:scale-105"
+            style={{ background: "var(--color-surface)", color: "var(--color-text)" }}
+          >
+            {profile.heroButton} →
+          </Link>
+
+          {hasPendingNeuro ? (
+            <Link
+              href="/student/neuro-tests"
+              className="inline-flex rounded-full border border-white/35 bg-white/20 px-4 py-2.5 text-sm font-semibold text-white transition-transform hover:scale-105"
+            >
+              Open Neuro Tests →
+            </Link>
+          ) : null}
+        </div>
       </div>
 
       <div

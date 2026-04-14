@@ -19,6 +19,11 @@ import { authApi } from "@/lib/api";
 import { useStudentCondition } from "@/hooks/useStudentCondition";
 import { useStudentDashboardContext } from "./StudentContext";
 
+interface SidebarProps {
+  mobileOpen?: boolean;
+  onMobileClose?: () => void;
+}
+
 const streakDays = ["M", "T", "W", "T", "F", "S", "S"];
 
 const navItems = [
@@ -38,7 +43,7 @@ const conditionLabelMap: Record<string, string> = {
   depression: "Depression",
 };
 
-export function Sidebar() {
+export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { xp } = useStudentDashboardContext();
@@ -89,21 +94,38 @@ export function Sidebar() {
       // ignore API error and continue logout navigation
     }
 
+    closeMobileSidebar();
     router.push("/login");
   };
 
+  const closeMobileSidebar = () => {
+    onMobileClose?.();
+  };
+
   return (
-    <aside
-      className="fixed left-0 top-0 z-30 hidden h-screen shrink-0 flex-col transition-all duration-300 md:flex"
-      style={{
-        width: collapsed ? 70 : 240,
-        background: "var(--color-surface)",
-        borderRight: "var(--student-card-border-width, 1px) solid var(--color-border)",
-        boxShadow: "var(--student-card-shadow)",
-        transition:
-          "width var(--student-motion-duration, 320ms) var(--student-motion-curve, ease), background var(--student-motion-duration, 320ms) var(--student-motion-curve, ease)",
-      }}
-    >
+    <>
+      {mobileOpen ? (
+        <button
+          type="button"
+          onClick={closeMobileSidebar}
+          className="fixed inset-0 z-30 bg-black/35 md:hidden"
+          aria-label="Close menu overlay"
+        />
+      ) : null}
+
+      <aside
+        className={`fixed left-0 top-0 z-40 flex h-screen shrink-0 flex-col transition-all duration-300 ${
+          mobileOpen ? "translate-x-0" : "-translate-x-full"
+        } md:z-30 md:flex md:translate-x-0`}
+        style={{
+          width: collapsed ? 70 : 240,
+          background: "var(--color-surface)",
+          borderRight: "var(--student-card-border-width, 1px) solid var(--color-border)",
+          boxShadow: "var(--student-card-shadow)",
+          transition:
+            "width var(--student-motion-duration, 320ms) var(--student-motion-curve, ease), background var(--student-motion-duration, 320ms) var(--student-motion-curve, ease)",
+        }}
+      >
       <button
         type="button"
         onClick={() => setCollapsed((value) => !value)}
@@ -154,12 +176,13 @@ export function Sidebar() {
           const active = isActive(href, exact);
 
           return (
-            <Link
-              key={href}
-              href={href}
-              className={`flex items-center gap-3 rounded-xl px-3 py-2.5 transition-all duration-200 ${
-                active ? "shadow-sm" : "hover:opacity-80"
-              }`}
+              <Link
+                key={href}
+                href={href}
+                onClick={closeMobileSidebar}
+                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 transition-all duration-200 ${
+                  active ? "shadow-sm" : "hover:opacity-80"
+                }`}
               style={{
                 background: active
                   ? "rgba(var(--student-accent-rgb, 111 168 220), var(--student-accent-soft-opacity, 0.12))"
@@ -272,6 +295,7 @@ export function Sidebar() {
       >
         <Link
           href="/student/settings"
+          onClick={closeMobileSidebar}
           className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 transition-opacity ${
             pathname.startsWith("/student/settings") ? "shadow-sm" : "hover:opacity-80"
           }`}
@@ -304,5 +328,6 @@ export function Sidebar() {
         </button>
       </div>
     </aside>
+    </>
   );
 }

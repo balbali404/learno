@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { Menu } from "lucide-react";
 import { Toaster } from "sonner";
 import { StudentDashboardProvider } from "./StudentContext";
 import { FloatingActionButton } from "./FloatingActionButton";
@@ -11,6 +13,8 @@ interface DashboardLayoutProps {
 }
 
 export function DashboardLayout({ children }: DashboardLayoutProps) {
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
   return (
     <StudentDashboardProvider>
       <div
@@ -25,7 +29,10 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         }}
       >
         <FloatingParticles />
-        <Sidebar />
+        <Sidebar
+          mobileOpen={mobileSidebarOpen}
+          onMobileClose={() => setMobileSidebarOpen(false)}
+        />
 
         <div className="hidden md:block" style={{ width: "var(--student-sidebar-width, 240px)" }} />
 
@@ -38,7 +45,38 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
               "filter var(--student-motion-duration, 320ms) var(--student-motion-curve, ease), font-size var(--student-motion-duration, 320ms) var(--student-motion-curve, ease)",
           }}
         >
-          <div className="mx-auto max-w-6xl px-6 py-8">{children}</div>
+          <header
+            className="sticky top-0 z-20 flex items-center gap-3 border-b px-4 py-3 md:hidden"
+            style={{
+              background: "rgba(255, 255, 255, 0.9)",
+              backdropFilter: "blur(10px)",
+              borderColor: "var(--color-border)",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen(true)}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg"
+              style={{
+                border: "1px solid var(--color-border)",
+                background: "var(--color-surface)",
+                color: "var(--color-primary)",
+              }}
+              aria-label="Open navigation menu"
+            >
+              <Menu size={18} />
+            </button>
+            <div>
+              <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
+                Learno Student
+              </p>
+              <p className="text-sm font-semibold" style={{ color: "var(--color-text)" }}>
+                Dashboard
+              </p>
+            </div>
+          </header>
+
+          <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">{children}</div>
         </main>
 
         <FloatingActionButton />

@@ -2,6 +2,10 @@ import { Request, Response, NextFunction } from "express";
 import bcrypt from "bcrypt";
 import prisma from "../../config/prisma.js";
 import { generatePassword } from "../../utils/generatePassword.js";
+import type {
+  AssignGuardianNeuroTestInput,
+  GuardianNeuroAssignmentStatusInput,
+} from "./guardian.validators.js";
 
 const SALT_ROUNDS = parseInt(process.env.SALT_ROUNDS || "12", 10);
 
@@ -53,6 +57,105 @@ const inferConcentrationTrend = (scores: number[]): ConcentrationTrend => {
   }
 
   return "STABLE";
+};
+
+const parsePositiveInt = (
+  value: unknown,
+  fallback: number,
+  min: number,
+  max: number,
+): number => {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) {
+    return fallback;
+  }
+
+  return Math.max(min, Math.min(max, Math.round(parsed)));
+};
+
+const ACTIVE_NEURO_ASSIGNMENT_STATUSES: GuardianNeuroAssignmentStatusInput[] = [
+  "ASSIGNED",
+  "IN_PROGRESS",
+  "SUBMITTED",
+];
+
+const GUARDIAN_ASSIGNMENT_ALLOWED_STATUSES: GuardianNeuroAssignmentStatusInput[] = [
+  "ASSIGNED",
+  "IN_PROGRESS",
+  "SUBMITTED",
+  "REVIEWED",
+  "CANCELLED",
+];
+
+const getGuardianAssignmentScopeStatuses = (
+  scopeRaw: unknown,
+): GuardianNeuroAssignmentStatusInput[] => {
+  const scope = typeof scopeRaw === "string" ? scopeRaw.trim().toLowerCase() : "active";
+
+  if (scope === "history") {
+    return ["SUBMITTED", "REVIEWED", "CANCELLED"];
+  }
+
+  if (scope === "all") {
+    return [...GUARDIAN_ASSIGNMENT_ALLOWED_STATUSES];
+  }
+
+  return [...ACTIVE_NEURO_ASSIGNMENT_STATUSES];
+};
+
+const parseNeuroAssignmentStatus = (
+  statusRaw: unknown,
+): GuardianNeuroAssignmentStatusInput | null => {
+  if (typeof statusRaw !== "string") {
+    return null;
+  }
+
+  const normalized = statusRaw.trim().toUpperCase();
+  if ((GUARDIAN_ASSIGNMENT_ALLOWED_STATUSES as string[]).includes(normalized)) {
+    return normalized as GuardianNeuroAssignmentStatusInput;
+  }
+
+  return null;
+};
+
+const isNeuroConditionCode = (
+  value: unknown,
+): value is
+  | "ADHD"
+  | "ASD"
+  | "DYSLEXIA"
+  | "DYSCALCULIA"
+  | "ANXIETY"
+  | "DEPRESSION"
+  | "DEFAULT" => {
+  return (
+    value === "ADHD" ||
+    value === "ASD" ||
+    value === "DYSLEXIA" ||
+    value === "DYSCALCULIA" ||
+    value === "ANXIETY" ||
+    value === "DEPRESSION" ||
+    value === "DEFAULT"
+  );
+};
+
+const ensureGuardianOwnsStudent = async (
+  guardianId: string,
+  studentId: string,
+): Promise<boolean> => {
+  const link = await prisma.guardianStudent.findUnique({
+    where: {
+      guardianId_studentId: {
+        guardianId,
+        studentId,
+      },
+    },
+    select: {
+      guardianId: true,
+    },
+  });
+
+  return Boolean(link);
 };
 
 // ═══════════════════════════════════════════════════════════
@@ -376,6 +479,295 @@ export const getStudentProgress = async (req: Request, res: Response, next: Next
       recentLessons: lessonProgress,
       recentAchievements: achievements,
       classConcentration,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── GET /guardian/neuro/tests ────────────────────────
+// List active neuro tests assignable by guardian
+export const getAssignableNeuroTests = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const limit = parsePositiveInt(req.query.limit, 80, 1, 300);
+    const targetConditionRaw =
+      typeof req.query.targetCondition === "string"
+        ? req.query.targetCondition.trim().toUpperCase()
+        : undefined;
+
+    const targetCondition =
+      targetConditionRaw && isNeuroConditionCode(targetConditionRaw)
+        ? targetConditionRaw
+        : undefined;
+
+    const where = {
+      lifecycle: "ACTIVE" as const,
+      ...(targetCondition ? { targetCondition } : {}),
+    };
+
+    const [tests, total] = await Promise.all([
+      prisma.neuroTest.findMany({
+        where,
+        select: {
+          id: true,
+          key: true,
+          title: true,
+          description: true,
+          instructionText: true,
+          targetCondition: true,
+          lifecycle: true,
+          version: true,
+          estimatedMin: true,
+          updatedAt: true,
+          condition: {
+            select: {
+              id: true,
+              code: true,
+              label: true,
+              description: true,
+              isActive: true,
+            },
+          },
+        },
+        orderBy: [{ targetCondition: "asc" }, { updatedAt: "desc" }],
+        take: limit,
+      }),
+      prisma.neuroTest.count({ where }),
+    ]);
+
+    res.json({
+      tests,
+      total,
+      limit,
+      filters: {
+        targetCondition: targetCondition ?? null,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── POST /guardian/neuro/assignments ─────────────────
+// Guardian assigns an active neuro test to linked child
+export const assignNeuroTestToChild = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const guardianId = req.user!.id;
+    const body = req.body as AssignGuardianNeuroTestInput;
+
+    const [test, student, guardianOwnsStudent] = await Promise.all([
+      prisma.neuroTest.findUnique({
+        where: { id: body.testId },
+        select: {
+          id: true,
+          title: true,
+          lifecycle: true,
+        },
+      }),
+      prisma.user.findUnique({
+        where: { id: body.studentId },
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          role: true,
+          enrollment: {
+            select: {
+              classId: true,
+            },
+          },
+        },
+      }),
+      ensureGuardianOwnsStudent(guardianId, body.studentId),
+    ]);
+
+    if (!test) {
+      res.status(404).json({ message: "Neuro test not found." });
+      return;
+    }
+
+    if (test.lifecycle !== "ACTIVE") {
+      res.status(400).json({ message: "Only ACTIVE tests can be assigned." });
+      return;
+    }
+
+    if (!student || student.role !== "STUDENT") {
+      res.status(404).json({ message: "Student not found." });
+      return;
+    }
+
+    if (!guardianOwnsStudent) {
+      res.status(403).json({ message: "You are not linked to this student." });
+      return;
+    }
+
+    const existingActiveAssignment = await prisma.neuroTestAssignment.findFirst({
+      where: {
+        testId: body.testId,
+        studentId: body.studentId,
+        status: {
+          in: ACTIVE_NEURO_ASSIGNMENT_STATUSES,
+        },
+      },
+      select: {
+        id: true,
+        status: true,
+      },
+    });
+
+    if (existingActiveAssignment) {
+      res.status(409).json({
+        message: "Student already has an active assignment for this test.",
+        existingAssignmentId: existingActiveAssignment.id,
+      });
+      return;
+    }
+
+    const assignment = await prisma.$transaction(async (tx) => {
+      const created = await tx.neuroTestAssignment.create({
+        data: {
+          testId: body.testId,
+          studentId: body.studentId,
+          assignedByTeacherId: guardianId,
+          classId: student.enrollment?.classId ?? null,
+          visibleToStudent: body.visibleToStudent ?? true,
+          dueAt: body.dueAt ? new Date(body.dueAt) : null,
+          notes: body.notes ?? null,
+        },
+        include: {
+          test: true,
+          student: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+            },
+          },
+          assignedByTeacher: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+            },
+          },
+          class: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+          attempts: {
+            orderBy: {
+              createdAt: "desc",
+            },
+            take: 3,
+          },
+        },
+      });
+
+      await tx.notification.create({
+        data: {
+          userId: body.studentId,
+          type: "GENERAL",
+          title: "New Neuro Test Assigned",
+          message: `${test.title} was assigned to you. Open Neuro Tests to start it.`,
+        },
+      });
+
+      return created;
+    });
+
+    res.status(201).json(assignment);
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── GET /guardian/students/:studentId/neuro-assignments
+// Guardian views neuro assignments for linked student
+export const getStudentNeuroAssignments = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const guardianId = req.user!.id;
+    const studentId = req.params.studentId as string;
+    const scope = typeof req.query.scope === "string" ? req.query.scope.trim().toLowerCase() : "active";
+    const scopeStatuses = getGuardianAssignmentScopeStatuses(req.query.scope);
+    const statusFilter = parseNeuroAssignmentStatus(req.query.status);
+    const limit = parsePositiveInt(req.query.limit, 80, 1, 300);
+
+    const guardianOwnsStudent = await ensureGuardianOwnsStudent(guardianId, studentId);
+    if (!guardianOwnsStudent) {
+      res.status(403).json({ message: "You are not linked to this student." });
+      return;
+    }
+
+    const where = {
+      studentId,
+      status: statusFilter ?? ({ in: scopeStatuses } as const),
+    };
+
+    const [assignments, total] = await Promise.all([
+      prisma.neuroTestAssignment.findMany({
+        where,
+        include: {
+          test: true,
+          assignedByTeacher: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+            },
+          },
+          class: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+          attempts: {
+            orderBy: {
+              createdAt: "desc",
+            },
+            take: 3,
+          },
+        },
+        orderBy: {
+          assignedAt: "desc",
+        },
+        take: limit,
+      }),
+      prisma.neuroTestAssignment.count({ where }),
+    ]);
+
+    const pendingCount = assignments.filter(
+      (assignment) => assignment.status === "ASSIGNED" || assignment.status === "IN_PROGRESS",
+    ).length;
+
+    const submittedCount = assignments.filter(
+      (assignment) => assignment.status === "SUBMITTED" || assignment.status === "REVIEWED",
+    ).length;
+
+    res.json({
+      studentId,
+      scope,
+      total,
+      limit,
+      summary: {
+        pendingCount,
+        submittedCount,
+      },
+      assignments,
     });
   } catch (err) {
     next(err);

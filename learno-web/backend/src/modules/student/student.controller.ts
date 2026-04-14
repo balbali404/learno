@@ -1580,7 +1580,15 @@ export const getStudentDashboard = async (req: Request, res: Response): Promise<
   try {
     const studentId = req.user!.id;
 
-    const [studentXP, recentProgress, newAchievements, availableLessons, neuroProfile] = await Promise.all([
+    const [
+      studentXP,
+      recentProgress,
+      newAchievements,
+      availableLessons,
+      neuroProfile,
+      pendingNeuroAssignments,
+      recentNeuroAssignments,
+    ] = await Promise.all([
       ensureStudentXP(studentId),
       // Recent lesson progress
       prisma.studentLessonProgress.findMany({
@@ -1617,6 +1625,81 @@ export const getStudentDashboard = async (req: Request, res: Response): Promise<
           updatedAt: true,
         },
       }),
+      prisma.neuroTestAssignment.findMany({
+        where: {
+          studentId,
+          visibleToStudent: true,
+          status: {
+            in: ["ASSIGNED", "IN_PROGRESS"],
+          },
+        },
+        include: {
+          test: {
+            select: {
+              id: true,
+              key: true,
+              title: true,
+              targetCondition: true,
+              estimatedMin: true,
+            },
+          },
+          assignedByTeacher: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+            },
+          },
+        },
+        orderBy: [
+          { dueAt: "asc" },
+          { assignedAt: "desc" },
+        ],
+        take: 8,
+      }),
+      prisma.neuroTestAssignment.findMany({
+        where: {
+          studentId,
+          visibleToStudent: true,
+          status: {
+            in: ["ASSIGNED", "IN_PROGRESS", "SUBMITTED", "REVIEWED"],
+          },
+        },
+        include: {
+          test: {
+            select: {
+              id: true,
+              key: true,
+              title: true,
+              targetCondition: true,
+              estimatedMin: true,
+            },
+          },
+          assignedByTeacher: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+            },
+          },
+          attempts: {
+            select: {
+              id: true,
+              score: true,
+              completedAt: true,
+              createdAt: true,
+            },
+            orderBy: {
+              createdAt: "desc",
+            },
+            take: 1,
+          },
+        },
+        orderBy: {
+          assignedAt: "desc",
+        },
+        take: 8,
+      }),
     ]);
 
     const conditionMap: Record<string, string> = {
@@ -1629,6 +1712,15 @@ export const getStudentDashboard = async (req: Request, res: Response): Promise<
       DEFAULT: "default",
     };
 
+    const inProgressCount = pendingNeuroAssignments.filter(
+      (assignment) => assignment.status === "IN_PROGRESS",
+    ).length;
+
+    const nextDueAt = pendingNeuroAssignments
+      .map((assignment) => assignment.dueAt)
+      .filter((value): value is Date => value instanceof Date)
+      .sort((left, right) => left.getTime() - right.getTime())[0] ?? null;
+
     res.json({
       xp: studentXP,
       recentProgress,
@@ -1639,6 +1731,14 @@ export const getStudentDashboard = async (req: Request, res: Response): Promise<
         rawCondition: neuroProfile?.activeCondition ?? "DEFAULT",
         confidence: neuroProfile?.confidence ?? null,
         updatedAt: neuroProfile?.updatedAt ?? null,
+      },
+      neuroAssignments: {
+        hasPending: pendingNeuroAssignments.length > 0,
+        pendingCount: pendingNeuroAssignments.length,
+        inProgressCount,
+        nextDueAt,
+        pending: pendingNeuroAssignments,
+        recent: recentNeuroAssignments,
       },
     });
   } catch (error) {

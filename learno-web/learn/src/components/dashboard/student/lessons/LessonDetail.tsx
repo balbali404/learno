@@ -53,7 +53,22 @@ interface LessonDetailProps {
   onOpenPdf?: () => void;
   pdfAvailable?: boolean;
   fullScreen?: boolean;
+  focusThemeAccent?: {
+    focusBannerBg: string;
+    focusBannerBorder: string;
+    focusBannerDot: string;
+    focusBannerText: string;
+    focusBannerSubtext: string;
+  };
 }
+
+const defaultFocusThemeAccent = {
+  focusBannerBg: "from-slate-500/20 to-cyan-500/20",
+  focusBannerBorder: "border-cyan-500/30",
+  focusBannerDot: "bg-cyan-400",
+  focusBannerText: "text-cyan-300",
+  focusBannerSubtext: "text-cyan-200/70",
+};
 
 function BlockRenderer({
   block,
@@ -166,6 +181,7 @@ export function LessonDetail({
   onOpenPdf,
   pdfAvailable = false,
   fullScreen = false,
+  focusThemeAccent,
 }: LessonDetailProps) {
   const [activeChapter, setActiveChapter] = useState(0);
   const [focusMode, setFocusMode] = useState(false);
@@ -178,14 +194,26 @@ export function LessonDetail({
   const [isSavingChapter, setIsSavingChapter] = useState(false);
   const [lessonProgress, setLessonProgress] = useState(lesson.progress);
   const [sessionXP, setSessionXP] = useState(0);
+  const [isDesktopViewport, setIsDesktopViewport] = useState(false);
   const [chapterElapsedById, setChapterElapsedById] = useState<Record<string, number>>(() =>
     Object.fromEntries(lesson.chapters.map((chapterItem) => [chapterItem.id, 0])),
   );
   const [completedChapterIds, setCompletedChapterIds] = useState<string[]>(
     lesson.chapters.filter((chapterItem) => chapterItem.completed).map((chapterItem) => chapterItem.id),
   );
+  const resolvedFocusThemeAccent = focusThemeAccent ?? defaultFocusThemeAccent;
   const contentRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lessonFrameStyle = fullScreen
+    ? {
+        left: isDesktopViewport ? "var(--student-sidebar-width, 240px)" : "0px",
+        width: isDesktopViewport
+          ? "calc(100vw - var(--student-sidebar-width, 240px))"
+          : "100vw",
+      }
+    : {
+        width: "100%",
+      };
 
   const chapter: Chapter = lesson.chapters[activeChapter];
   const completedCount = completedChapterIds.length;
@@ -243,6 +271,27 @@ export function LessonDetail({
     setFullContent(false);
   }, [activeChapter]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    const media = window.matchMedia("(min-width: 768px)");
+    const updateViewport = () => {
+      setIsDesktopViewport(media.matches);
+    };
+
+    updateViewport();
+
+    if (typeof media.addEventListener === "function") {
+      media.addEventListener("change", updateViewport);
+      return () => media.removeEventListener("change", updateViewport);
+    }
+
+    media.addListener(updateViewport);
+    return () => media.removeListener(updateViewport);
+  }, []);
+
   const handleCompleteChapter = async () => {
     if (chapterCompleted || isSavingChapter) {
       return;
@@ -298,11 +347,11 @@ export function LessonDetail({
       className={`flex flex-col ${
         fullScreen
           ? "fixed top-0 bottom-0 right-0 z-[80] overflow-auto"
-          : "relative min-h-screen"
+          : "relative min-h-[calc(100vh-3rem)]"
       }`}
       style={{
         background: "var(--color-bg)",
-        left: fullScreen ? "var(--student-sidebar-width, 240px)" : undefined,
+        ...lessonFrameStyle,
       }}
     >
       {/* ── Focus mode overlay ── */}
@@ -377,7 +426,7 @@ export function LessonDetail({
             focusMode
               ? {
                   background:
-                    "radial-gradient(circle at 12% 18%, rgba(245, 158, 11, 0.18), transparent 55%), radial-gradient(circle at 88% 12%, rgba(45, 212, 191, 0.14), transparent 48%), radial-gradient(circle at 50% 85%, rgba(59, 130, 246, 0.12), transparent 54%), #0b111a",
+                    "radial-gradient(circle at 12% 18%, rgba(var(--student-accent-rgb, 111 168 220), 0.24), transparent 55%), radial-gradient(circle at 88% 12%, rgba(var(--student-primary-rgb, 44 62 80), 0.18), transparent 48%), radial-gradient(circle at 50% 85%, rgba(var(--student-accent-rgb, 111 168 220), 0.12), transparent 54%), #0b111a",
                 }
               : undefined
           }
@@ -527,7 +576,7 @@ export function LessonDetail({
                   </span>
                 )}
                 {!chapterCompleted && (
-                  <span className={`text-[11px] font-bold flex items-center gap-1 ${chapterReadyForXP ? "text-teal-500" : focusMode ? "text-amber-300" : "text-amber-600"}`}>
+                  <span className={`text-[11px] font-bold flex items-center gap-1 ${chapterReadyForXP ? "text-teal-500" : focusMode ? "text-sky-300" : "text-sky-600"}`}>
                     <Clock size={10} strokeWidth={2.5} />
                     {chapterReadyForXP ? "XP unlocked" : `${formatReadTime(chapterRemainingSec)} to unlock XP`}
                   </span>
@@ -598,18 +647,18 @@ export function LessonDetail({
                </motion.button>
 
                {/* Focus mode toggle */}
-               <motion.button
-                 whileHover={{ scale: 1.06 }}
-                 whileTap={{ scale: 0.94 }}
-                 onClick={() => setFocusMode(!focusMode)}
-                 title="Focus Mode"
-                 className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all border text-sm font-black ${
-                   focusMode
-                     ? "bg-white/15 text-white border-white/30 shadow-md shadow-white/10"
-                     : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
-                 }`}
-               >
-                 {focusMode ? <Minimize2 size={16} strokeWidth={2.5} /> : <Maximize2 size={16} strokeWidth={2.5} />}
+                <motion.button
+                  whileHover={{ scale: 1.06 }}
+                  whileTap={{ scale: 0.94 }}
+                  onClick={() => setFocusMode(!focusMode)}
+                  title="Focus Mode"
+                  className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all border text-sm font-black ${
+                    focusMode
+                      ? "bg-white/15 text-white border-white/30 shadow-md shadow-white/10"
+                      : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                  }`}
+                >
+                  {focusMode ? <Minimize2 size={16} strokeWidth={2.5} /> : <Maximize2 size={16} strokeWidth={2.5} />}
                  <span className="hidden sm:inline">{focusMode ? "Exit Focus" : "Focus Mode"}</span>
                </motion.button>
                {onContinue ? (
@@ -636,15 +685,15 @@ export function LessonDetail({
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: "auto" }}
                 exit={{ opacity: 0, height: 0 }}
-                className="bg-gradient-to-r from-amber-500/20 to-orange-500/20 border-b border-amber-500/30 px-6 py-2 flex items-center gap-2"
+                className={`bg-gradient-to-r ${resolvedFocusThemeAccent.focusBannerBg} border-b ${resolvedFocusThemeAccent.focusBannerBorder} px-6 py-2 flex items-center gap-2`}
               >
                 <motion.div
                   animate={{ opacity: [1, 0.5, 1] }}
                   transition={{ duration: 2, repeat: Infinity }}
-                  className="w-2 h-2 rounded-full bg-amber-400"
+                  className={`w-2 h-2 rounded-full ${resolvedFocusThemeAccent.focusBannerDot}`}
                 />
-                <span className="text-[12px] font-black text-amber-300">Focus Mode Active</span>
-                <span className="text-[11px] text-amber-400/70 font-semibold">· Distractions are blocked · Stay in the zone</span>
+                <span className={`text-[12px] font-black ${resolvedFocusThemeAccent.focusBannerText}`}>Focus Mode Active</span>
+                <span className={`text-[11px] font-semibold ${resolvedFocusThemeAccent.focusBannerSubtext}`}>· Distractions are blocked · Stay in the zone</span>
               </motion.div>
             )}
           </AnimatePresence>
@@ -843,7 +892,7 @@ export function LessonDetail({
               className={`w-full py-3 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-all ${
                 focusMode
                   ? "bg-white/15 text-white border border-white/25 shadow-lg shadow-white/10 hover:bg-white/25"
-                  : "bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100"
+                  : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50"
               }`}
             >
               {focusMode ? <Minimize2 size={15} strokeWidth={2.5} /> : <Maximize2 size={15} strokeWidth={2.5} />}

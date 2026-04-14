@@ -10,13 +10,17 @@ import type { JwtPayload } from "../../core/middleware/auth.middleware.js";
 const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET as string;
 const SALT_ROUNDS = parseInt(process.env.SALT_ROUNDS || "12", 10);
 
+const normalizeEmail = (email: string): string => email.trim().toLowerCase();
+const normalizeFullName = (fullName: string): string => fullName.trim().replace(/\s+/g, " ");
+
 // ── POST /auth/login ───────────────────────────────
 // Login with email/password and infer role from user record
 export const login = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { email, password } = req.body as LoginInput;
+    const normalizedEmail = normalizeEmail(email);
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     if (!user) {
       res.status(401).json({ message: "Invalid email or password." });
       return;
@@ -58,8 +62,15 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
 export const register = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { fullName, email, password } = req.body as RegisterGuardianInput;
+    const normalizedEmail = normalizeEmail(email);
+    const normalizedFullName = normalizeFullName(fullName);
 
-    const existing = await prisma.user.findUnique({ where: { email } });
+    if (normalizedFullName.length < 2) {
+      res.status(400).json({ message: "Full name must be at least 2 characters." });
+      return;
+    }
+
+    const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     if (existing) {
       res.status(409).json({ message: "Email already in use." });
       return;
@@ -69,8 +80,8 @@ export const register = async (req: Request, res: Response, next: NextFunction) 
 
     const user = await prisma.user.create({
       data: {
-        fullName,
-        email,
+        fullName: normalizedFullName,
+        email: normalizedEmail,
         password: hashedPassword,
         role: "GUARDIAN",
       },
