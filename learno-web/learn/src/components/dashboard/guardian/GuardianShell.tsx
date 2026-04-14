@@ -94,7 +94,7 @@ export function GuardianShell({ children }: GuardianShellProps) {
               </span>
             </Link>
 
-            <span className="inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
+            <span className="inline-flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700">
               Pending {formatBadgeCount(guardianStats.pendingEnrollments, 999)}
             </span>
           </div>

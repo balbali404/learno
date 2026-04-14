@@ -112,6 +112,26 @@ const hashString = (value: string): number => {
   return hash;
 };
 
+const buildDemoEnvironmentSample = (
+  seedKey: string,
+  referenceDate: Date,
+): { co2: number; light: number; noise: number; updatedAt: string } => {
+  const seed = hashString(seedKey);
+  const minuteWave = Math.sin(referenceDate.getTime() / 180000 + (seed % 31));
+  const secondWave = Math.cos(referenceDate.getTime() / 19000 + (seed % 17));
+
+  const co2Base = 760 + (seed % 170);
+  const lightBase = 52 + (seed % 14) - 7;
+  const noiseBase = 44 + (seed % 10);
+
+  return {
+    co2: clamp(Math.round(co2Base + minuteWave * 120 + secondWave * 24), 520, 1480),
+    light: clamp(Math.round(lightBase + minuteWave * 13 + secondWave * 4), 18, 94),
+    noise: clamp(Math.round(noiseBase + minuteWave * 7 + secondWave * 2), 34, 75),
+    updatedAt: referenceDate.toISOString(),
+  };
+};
+
 const avatarPalette = [
   { bg: "#EEF0FD", color: "#6366F1" },
   { bg: "#F0FDF9", color: "#14B8A6" },
@@ -799,7 +819,14 @@ export const getDashboard = async (req: Request, res: Response): Promise<void> =
 
     const liveSessionEnvironment = liveSessions.map((session) => {
       const reading = session.classId ? latestReadingMap.get(session.classId) : null;
-      const co2 = typeof reading?.co2Ppm === "number" ? clamp(Math.round(reading.co2Ppm), 400, 2200) : 0;
+      const demoSample = buildDemoEnvironmentSample(
+        `${session.id}:${session.classId ?? "no-class"}`,
+        now,
+      );
+      const co2 =
+        typeof reading?.co2Ppm === "number"
+          ? clamp(Math.round(reading.co2Ppm), 400, 2200)
+          : demoSample.co2;
       const light =
         typeof reading?.lightLux === "number"
           ? clamp(
@@ -807,8 +834,8 @@ export const getDashboard = async (req: Request, res: Response): Promise<void> =
               0,
               100,
             )
-          : 0;
-      const noise = 0;
+          : demoSample.light;
+      const noise = demoSample.noise;
 
       return {
         sessionId: session.id,
@@ -821,7 +848,7 @@ export const getDashboard = async (req: Request, res: Response): Promise<void> =
         co2,
         light,
         noise,
-        updatedAt: reading?.receivedAt ? new Date(reading.receivedAt).toISOString() : null,
+        updatedAt: reading?.receivedAt ? new Date(reading.receivedAt).toISOString() : demoSample.updatedAt,
       };
     });
 

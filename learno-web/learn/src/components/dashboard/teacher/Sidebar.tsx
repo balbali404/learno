@@ -112,7 +112,6 @@ export function Sidebar({ sidebarOpen, setSidebarOpen }: SidebarProps) {
               </div>
               <div>
                 <p className="text-slate-800 font-bold text-base leading-none">Learno</p>
-                <p className="text-[#54C3EF] text-xs mt-0.5">Teacher Portal</p>
               </div>
             </div>
             <button

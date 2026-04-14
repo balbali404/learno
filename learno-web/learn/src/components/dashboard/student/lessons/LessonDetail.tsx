@@ -70,6 +70,72 @@ const defaultFocusThemeAccent = {
   focusBannerSubtext: "text-cyan-200/70",
 };
 
+interface StoredLessonSessionState {
+  activeChapter: number;
+  readTime: number;
+  chapterElapsedById: Record<string, number>;
+  chapterId?: string;
+}
+
+const buildLessonSessionStorageKey = (lessonId: string) => `learno:lesson-session:${lessonId}`;
+
+const readStoredLessonSessionState = (lessonId: string): StoredLessonSessionState | null => {
+  if (typeof window === "undefined") {
+    return null;
+  }
+
+  const raw = window.localStorage.getItem(buildLessonSessionStorageKey(lessonId));
+  if (!raw) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(raw) as Partial<StoredLessonSessionState>;
+
+    if (
+      typeof parsed.activeChapter !== "number" ||
+      typeof parsed.readTime !== "number" ||
+      !parsed.chapterElapsedById ||
+      typeof parsed.chapterElapsedById !== "object"
+    ) {
+      return null;
+    }
+
+    return {
+      activeChapter: Math.max(0, Math.floor(parsed.activeChapter)),
+      readTime: Math.max(0, Math.floor(parsed.readTime)),
+      chapterId: typeof parsed.chapterId === "string" ? parsed.chapterId : undefined,
+      chapterElapsedById: Object.entries(parsed.chapterElapsedById).reduce<Record<string, number>>(
+        (acc, [chapterId, value]) => {
+          if (typeof value === "number" && Number.isFinite(value)) {
+            acc[chapterId] = Math.max(0, Math.floor(value));
+          }
+          return acc;
+        },
+        {},
+      ),
+    };
+  } catch {
+    return null;
+  }
+};
+
+const writeStoredLessonSessionState = (lessonId: string, state: StoredLessonSessionState) => {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  window.localStorage.setItem(buildLessonSessionStorageKey(lessonId), JSON.stringify(state));
+};
+
+const clearStoredLessonSessionState = (lessonId: string) => {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  window.localStorage.removeItem(buildLessonSessionStorageKey(lessonId));
+};
+
 function BlockRenderer({
   block,
   focusMode = false,
@@ -81,18 +147,18 @@ function BlockRenderer({
     teal: { bg: "bg-teal-50 border-teal-200", accent: "bg-teal-500 text-white", connector: "bg-teal-200" },
     blue: { bg: "bg-sky-50 border-sky-200", accent: "bg-sky-500 text-white", connector: "bg-sky-200" },
     purple: { bg: "bg-violet-50 border-violet-200", accent: "bg-violet-500 text-white", connector: "bg-violet-200" },
-    orange: { bg: "bg-orange-50 border-orange-200", accent: "bg-orange-500 text-white", connector: "bg-orange-200" },
+    orange: { bg: "bg-cyan-50 border-cyan-200", accent: "bg-cyan-500 text-white", connector: "bg-cyan-200" },
     green: { bg: "bg-green-50 border-green-200", accent: "bg-green-500 text-white", connector: "bg-green-200" },
     rose: { bg: "bg-rose-50 border-rose-200", accent: "bg-rose-500 text-white", connector: "bg-rose-200" },
   };
 
   const calloutColors: Record<string, { bg: string; border: string; icon: string; title: string; text: string }> = {
     sky: { bg: "bg-sky-50", border: "border-sky-200", icon: "text-sky-500", title: "text-sky-800", text: "text-sky-700" },
-    amber: { bg: "bg-amber-50", border: "border-amber-200", icon: "text-amber-500", title: "text-amber-800", text: "text-amber-700" },
+    amber: { bg: "bg-sky-50", border: "border-sky-200", icon: "text-sky-500", title: "text-sky-800", text: "text-sky-700" },
     teal: { bg: "bg-teal-50", border: "border-teal-200", icon: "text-teal-500", title: "text-teal-800", text: "text-teal-700" },
     violet: { bg: "bg-violet-50", border: "border-violet-200", icon: "text-violet-500", title: "text-violet-800", text: "text-violet-700" },
     purple: { bg: "bg-purple-50", border: "border-purple-200", icon: "text-purple-500", title: "text-purple-800", text: "text-purple-700" },
-    orange: { bg: "bg-orange-50", border: "border-orange-200", icon: "text-orange-500", title: "text-orange-800", text: "text-orange-700" },
+    orange: { bg: "bg-cyan-50", border: "border-cyan-200", icon: "text-cyan-500", title: "text-cyan-800", text: "text-cyan-700" },
     pink: { bg: "bg-pink-50", border: "border-pink-200", icon: "text-pink-500", title: "text-pink-800", text: "text-pink-700" },
     green: { bg: "bg-green-50", border: "border-green-200", icon: "text-green-500", title: "text-green-800", text: "text-green-700" },
     rose: { bg: "bg-rose-50", border: "border-rose-200", icon: "text-rose-500", title: "text-rose-800", text: "text-rose-700" },
@@ -194,6 +260,7 @@ export function LessonDetail({
   const [isSavingChapter, setIsSavingChapter] = useState(false);
   const [lessonProgress, setLessonProgress] = useState(lesson.progress);
   const [sessionXP, setSessionXP] = useState(0);
+  const [hasRestoredSession, setHasRestoredSession] = useState(false);
   const [isDesktopViewport, setIsDesktopViewport] = useState(false);
   const [chapterElapsedById, setChapterElapsedById] = useState<Record<string, number>>(() =>
     Object.fromEntries(lesson.chapters.map((chapterItem) => [chapterItem.id, 0])),
@@ -240,17 +307,56 @@ export function LessonDetail({
   const chapterReadyForXP = chapterRemainingSec <= 0;
 
   useEffect(() => {
+    setHasRestoredSession(false);
+
+    const nextElapsedById = Object.fromEntries(
+      lesson.chapters.map((chapterItem) => [chapterItem.id, 0]),
+    );
+    const storedState = readStoredLessonSessionState(lesson.id);
+
     setLessonProgress(lesson.progress);
     setCompletedChapterIds(
       lesson.chapters.filter((chapterItem) => chapterItem.completed).map((chapterItem) => chapterItem.id),
     );
     setSessionXP(0);
-    setReadTime(0);
-    setActiveChapter(0);
-    setChapterElapsedById(
-      Object.fromEntries(lesson.chapters.map((chapterItem) => [chapterItem.id, 0])),
-    );
+
+    if (!storedState) {
+      setReadTime(0);
+      setActiveChapter(0);
+      setChapterElapsedById(nextElapsedById);
+      setHasRestoredSession(true);
+      return;
+    }
+
+    const mergedElapsedById = lesson.chapters.reduce<Record<string, number>>((acc, chapterItem) => {
+      acc[chapterItem.id] = storedState.chapterElapsedById[chapterItem.id] ?? 0;
+      return acc;
+    }, {});
+
+    const restoredChapterIndex = storedState.chapterId
+      ? lesson.chapters.findIndex((chapterItem) => chapterItem.id === storedState.chapterId)
+      : -1;
+    const fallbackIndex = Math.min(storedState.activeChapter, Math.max(0, lesson.chapters.length - 1));
+    const nextChapterIndex = restoredChapterIndex >= 0 ? restoredChapterIndex : fallbackIndex;
+
+    setReadTime(storedState.readTime);
+    setActiveChapter(nextChapterIndex);
+    setChapterElapsedById(mergedElapsedById);
+    setHasRestoredSession(true);
   }, [lesson]);
+
+  useEffect(() => {
+    if (!hasRestoredSession || !lesson.chapters[activeChapter]) {
+      return;
+    }
+
+    writeStoredLessonSessionState(lesson.id, {
+      activeChapter,
+      readTime,
+      chapterId: lesson.chapters[activeChapter].id,
+      chapterElapsedById,
+    });
+  }, [activeChapter, chapterElapsedById, hasRestoredSession, lesson.chapters, lesson.id, readTime]);
 
   useEffect(() => {
     const activeChapterId = chapter.id;
@@ -322,6 +428,7 @@ export function LessonDetail({
       }
 
       if (response.lessonCompleted) {
+        clearStoredLessonSessionState(lesson.id);
         toast.success("Lesson completed. Great work!");
       }
 
@@ -338,7 +445,7 @@ export function LessonDetail({
 
   const difficultyColors = {
     Beginner: "bg-teal-100 text-teal-700 border-teal-200",
-    Intermediate: "bg-amber-100 text-amber-700 border-amber-200",
+    Intermediate: "bg-sky-100 text-sky-700 border-sky-200",
     Advanced: "bg-rose-100 text-rose-700 border-rose-200",
   };
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   Bell,
@@ -108,20 +108,6 @@ const defaultProfile: StudentProfile = {
   },
 };
 
-const themeOptions = [
-  {
-    id: "adaptive",
-    label: "Adaptive (Profile)",
-    gradient: "linear-gradient(135deg, var(--color-accent), var(--color-highlight))",
-  },
-  { id: "blue", label: "Ocean Blue", gradient: "linear-gradient(135deg, #6FA8DC, #A7C7E7)" },
-  { id: "teal", label: "Teal Mint", gradient: "linear-gradient(135deg, #51B8B8, #A8D8D8)" },
-  { id: "purple", label: "Lavender", gradient: "linear-gradient(135deg, #9B8FDC, #C4B8F0)" },
-  { id: "rose", label: "Rose", gradient: "linear-gradient(135deg, #E07AA0, #F4B8CC)" },
-] as const;
-
-type ThemeOption = (typeof themeOptions)[number]["id"];
-
 export function SettingsPage() {
   const { token, user } = useStoredAuth();
 
@@ -132,7 +118,6 @@ export function SettingsPage() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
-  const [theme, setTheme] = useState<ThemeOption>("adaptive");
   const [language, setLanguage] = useState("English");
   const [studyReminders, setStudyReminders] = useState(true);
   const [compactCards, setCompactCards] = useState(false);
@@ -142,11 +127,6 @@ export function SettingsPage() {
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-
-  const selectedTheme = useMemo(
-    () => themeOptions.find((option) => option.id === theme) ?? themeOptions[0],
-    [theme],
-  );
 
   useEffect(() => {
     if (!token) {
@@ -475,40 +455,6 @@ export function SettingsPage() {
 
       <Section title="App Preferences" icon={Palette}>
         <div className="space-y-4">
-          <div>
-            <p className="mb-2 text-sm font-medium text-[#2F3A4A]">Theme</p>
-            <div className="flex flex-wrap gap-3">
-              {themeOptions.map((option) => (
-                <button
-                  key={option.id}
-                  type="button"
-                  onClick={() => setTheme(option.id)}
-                  className="group"
-                >
-                  <div
-                    className="h-12 w-12 rounded-xl border-2 transition-all"
-                    style={{
-                      background: option.gradient,
-                      borderColor: theme === option.id ? "var(--color-text)" : "transparent",
-                      boxShadow:
-                        theme === option.id
-                          ? "0 0 0 2px rgba(var(--student-accent-rgb, 111 168 220), 0.25)"
-                          : "none",
-                    }}
-                  />
-                  <p
-                    className="mt-1 text-[11px] font-medium"
-                    style={{
-                      color: theme === option.id ? "var(--color-text)" : "var(--color-text-muted)",
-                    }}
-                  >
-                    {option.label}
-                  </p>
-                </button>
-              ))}
-            </div>
-          </div>
-
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div className="rounded-lg border border-[#EAF4FB] bg-[#F7FBFF] p-3">
               <label className="mb-1 block text-sm font-medium text-[#2F3A4A]">Language</label>
@@ -535,13 +481,10 @@ export function SettingsPage() {
               </div>
             </div>
 
-            <div
-              className="rounded-lg border border-[#D6EAF8] p-3"
-              style={{ background: selectedTheme.gradient }}
-            >
-              <p className="text-sm font-semibold text-white">Preview</p>
-              <p className="mt-1 text-xs text-white/90">
-                Current palette: {selectedTheme.label}
+            <div className="rounded-lg border border-[#D6EAF8] bg-[#EAF4FB] p-3">
+              <p className="text-sm font-semibold text-[#2F3A4A]">Display style</p>
+              <p className="mt-1 text-xs text-[#6FA8DC]">
+                Dashboard colors are now unified for consistent lessons and navigation.
               </p>
             </div>
           </div>

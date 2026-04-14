@@ -159,7 +159,6 @@ export function Sidebar({ sidebarOpen, setSidebarOpen }: SidebarProps) {
                 <h1 className="text-2xl font-semibold text-[#2C3E50] leading-none">
                   Learno
                 </h1>
-                <p className="text-sm text-gray-500 mt-1">Guardian Portal</p>
               </div>
             </div>
 

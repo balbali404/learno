@@ -1,80 +1,75 @@
 # Learno
 
-Learno is a Smart Digital Classroom platform composed of three collaborating services.
-
----
+Learno is a smart digital classroom platform built as a multi-service workspace.
 
 ## Services
 
-- `learno-ai`: FastAPI + AI/audio pipeline service for classroom analysis, lesson generation, and teacher advice
-- `learno-web/backend`: Express + Prisma API, auth, RBAC, realtime events, and webhook/session bridge
-- `learno-web/learn`: Next.js role-based frontend dashboards
-- `learno-web/frontend`: legacy single-file prototype dashboard served by backend at `/app`
+- `learno-web/learn`: main Next.js frontend (teacher, student, guardian, admin dashboards)
+- `learno-web/backend`: Express + Prisma API, auth/RBAC, realtime, AI/webhook integration
+- `learno-ai`: FastAPI AI pipeline for classroom analysis, lesson generation, and advice
+- `learno-iot`: IoT sensor service (kept separate)
+- `learno-web/frontend`: legacy static prototype served by backend at `/app`
 
----
-
-## How They Work Together
+## System Architecture
 
 ```text
-Teacher/Student/Guardian/Admin UI (learn)
+Users (Teacher/Student/Guardian/Admin)
                 |
                 v
-        learno-web/backend (REST + Socket.IO)
+      learno-web/learn (Next.js frontend)
                 |
-                +---- PostgreSQL (Prisma)
-                |
-                +---- controls sessions on ----> learno-ai (FastAPI)
-                ^
-                |
-        webhook results + alerts from learno-ai
+                v
+      learno-web/backend (REST + Socket.IO)
+          |                    |
+          |                    +--> Realtime updates
+          |
+          +--> PostgreSQL (Prisma)
+          |
+          +--> learno-ai (FastAPI session start/stop)
+                  |
+                  +--> webhook results to backend
 ```
 
-Typical lifecycle:
-- Teacher/admin starts a session through backend.
-- Backend forwards start to FastAPI.
-- FastAPI processes classroom audio and sends webhook events to backend.
-- Backend stores results, creates lessons/alerts/notifications, and emits realtime updates.
-- Frontends refresh dashboards and display updated state.
+## Frontend Features (Main App)
 
----
+- **Teacher:** dashboard, classes, students, neuro tests, messages, analytics, alerts, lesson history, reports, settings
+- **Student:** adaptive dashboard, lessons with chapter progression, focus mode, quizzes, progress analytics, neuro tests, settings
+- **Guardian:** children tracking, progress, recommended tools, messages, notifications, settings
+- **Admin:** school dashboard, students, teachers, classes, analytics, alerts, reports, session control/monitoring, settings
 
-## Readme Index
+## Quick Start
 
-- AI service: `learno-ai/README.md`
-- Backend service: `learno-web/backend/README.md`
-- Learn frontend: `learno-web/learn/README.md`
-- Legacy frontend: `learno-web/frontend/README.md`
-
----
-
-## Quick Start (Local)
-
-Run services in this order:
-
-1. Start PostgreSQL and configure backend `.env`
+1. Configure PostgreSQL and `learno-web/backend/.env`
 2. Start backend (`learno-web/backend`)
 3. Start AI service (`learno-ai`)
-4. Start learn frontend (`learno-web/learn`)
+4. Start frontend (`learno-web/learn`)
 
-Then open:
-- Learn app: `http://localhost:3000`
-- Backend health: `http://localhost:4000/api/health`
-- Legacy app (optional): `http://localhost:4000/app`
+### Commands
 
----
-
-## Service Startup Commands
-
-From each service directory:
-
-- `learno-web/backend`
+- Backend:
+  - `cd learno-web/backend`
   - `npm install`
   - `npm run dev`
-- `learno-ai`
-  - create venv + install requirements
+- AI:
+  - `cd learno-ai`
+  - create venv and install requirements
   - `uvicorn api:app --reload --port 8000`
-- `learno-web/learn`
+- Frontend:
+  - `cd learno-web/learn`
   - `npm install`
   - `npm run dev`
 
-For detailed setup per service, use the service-level READMEs listed above.
+Open:
+
+- Main frontend: `http://localhost:3000`
+- Backend health: `http://localhost:4000/api/health`
+- Legacy frontend: `http://localhost:4000/app`
+
+## Documentation Index
+
+- `learno-ai/README.md`
+- `learno-web/learn/README.md`
+- `learno-web/backend/README.md`
+- `learno-web/backend/all.md` (backend layers, architecture, security)
+- `learno-web/frontend/README.md`
+- `RAPPORT_TECHNIQUE.md`

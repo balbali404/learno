@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Filter, Loader2, Search } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, studentApi } from "@/lib/api";
@@ -47,7 +48,7 @@ interface ConditionThemeAccent {
   focusBannerDot: string;
   focusBannerText: string;
   focusBannerSubtext: string;
-  keyInsightColor: "sky" | "teal" | "violet" | "green" | "rose" | "orange" | "amber";
+  keyInsightColor: "sky" | "teal" | "violet" | "green" | "rose";
 }
 
 const subjectThemes: Record<string, SubjectTheme> = {
@@ -75,14 +76,14 @@ const subjectThemes: Record<string, SubjectTheme> = {
   },
   History: {
     emoji: "HI",
-    gradient: "from-amber-500 to-orange-500",
-    cardGradient: "from-amber-50 to-orange-50",
-    accentBorder: "border-amber-200",
-    accentText: "text-amber-700",
-    accentBg: "bg-amber-50",
-    badgeBg: "#FEF3C7",
-    badgeText: "#B45309",
-    badgeBorder: "#FDE68A",
+    gradient: "from-sky-500 to-cyan-500",
+    cardGradient: "from-sky-50 to-cyan-50",
+    accentBorder: "border-sky-200",
+    accentText: "text-sky-700",
+    accentBg: "bg-sky-50",
+    badgeBg: "#EAF4FB",
+    badgeText: "#4A8CC0",
+    badgeBorder: "#D6EAF8",
   },
   Physics: {
     emoji: "PH",
@@ -156,7 +157,7 @@ const conditionThemeAccents: Record<
     keyInsightColor: "sky",
   },
   dyscalculia: {
-    focusBannerBg: "from-orange-500/18 to-emerald-500/18",
+    focusBannerBg: "from-sky-500/18 to-emerald-500/18",
     focusBannerBorder: "border-emerald-500/25",
     focusBannerDot: "bg-emerald-400",
     focusBannerText: "text-emerald-300",
@@ -172,7 +173,7 @@ const conditionThemeAccents: Record<
     keyInsightColor: "violet",
   },
   depression: {
-    focusBannerBg: "from-amber-500/18 to-emerald-500/18",
+    focusBannerBg: "from-sky-500/18 to-teal-500/18",
     focusBannerBorder: "border-emerald-500/25",
     focusBannerDot: "bg-emerald-300",
     focusBannerText: "text-emerald-200",
@@ -315,24 +316,27 @@ function mapLessonDetail(item: LessonItem, rating: number | null): LessonDetailI
   };
 }
 
-export function MyLessonsPage() {
+interface MyLessonsPageProps {
+  lessonId?: string;
+  standalone?: boolean;
+}
+
+export function MyLessonsPage({ lessonId, standalone = false }: MyLessonsPageProps) {
+  const router = useRouter();
   const { refresh, allProgress } = useStudentDashboardContext();
   const [conditionAccent, setConditionAccent] = useState<ConditionThemeAccent>(
     conditionThemeAccents.default,
   );
 
   const [lessons, setLessons] = useState<LessonCardItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(!standalone);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [activeSubject, setActiveSubject] = useState("All");
   const [search, setSearch] = useState("");
 
-  const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
   const [selectedLesson, setSelectedLesson] = useState<LessonDetailItem | null>(null);
-  const [isLoadingLessonDetail, setIsLoadingLessonDetail] = useState(false);
-
-  const [isStartingLesson, setIsStartingLesson] = useState(false);
+  const [isLoadingLessonDetail, setIsLoadingLessonDetail] = useState(Boolean(lessonId));
 
   const loadLessons = useCallback(async () => {
     setIsLoading(true);
@@ -363,23 +367,38 @@ export function MyLessonsPage() {
         setLoadError(null);
       } catch (error) {
         if (error instanceof ApiError) {
+          setLoadError(error.message);
           toast.error(error.message);
         } else {
+          setLoadError("Could not load lesson details.");
           toast.error("Could not load lesson details.");
         }
 
-        setSelectedLessonId(null);
-        setSelectedLesson(null);
+        if (!standalone) {
+          setSelectedLesson(null);
+        }
       } finally {
         setIsLoadingLessonDetail(false);
       }
     },
-    [allProgress],
+    [allProgress, standalone],
   );
 
   useEffect(() => {
+    if (standalone) {
+      return;
+    }
+
     loadLessons().catch(() => null);
-  }, [loadLessons]);
+  }, [loadLessons, standalone]);
+
+  useEffect(() => {
+    if (!standalone || !lessonId) {
+      return;
+    }
+
+    void loadLessonDetail(lessonId);
+  }, [lessonId, loadLessonDetail, standalone]);
 
   useEffect(() => {
     if (typeof document === "undefined") {
@@ -426,25 +445,23 @@ export function MyLessonsPage() {
     [lessons],
   );
 
-  const openLesson = (lessonId: string) => {
-    setSelectedLessonId(lessonId);
-    void loadLessonDetail(lessonId);
+  const openLesson = (nextLessonId: string) => {
+    router.push(`/student/lessons/${nextLessonId}`);
   };
 
   const closeLesson = () => {
-    setSelectedLessonId(null);
-    setSelectedLesson(null);
+    router.push("/student/lessons");
   };
 
   const startLesson = async (lessonId: string) => {
-    setIsStartingLesson(true);
-
     try {
       await studentApi.startLesson({ lessonId });
       toast.success("Lesson started.");
 
       await refresh();
-      await loadLessons();
+      if (!standalone) {
+        await loadLessons();
+      }
       await loadLessonDetail(lessonId);
     } catch (error) {
       if (error instanceof ApiError) {
@@ -452,8 +469,6 @@ export function MyLessonsPage() {
       } else {
         toast.error("Could not start lesson right now.");
       }
-    } finally {
-      setIsStartingLesson(false);
     }
   };
 
@@ -467,7 +482,6 @@ export function MyLessonsPage() {
       return;
     }
 
-    setIsStartingLesson(true);
     try {
       const blob = await studentApi.getLessonPdf(selectedLesson.id);
       const url = URL.createObjectURL(blob);
@@ -479,10 +493,116 @@ export function MyLessonsPage() {
       } else {
         toast.error("Unable to open lesson PDF.");
       }
-    } finally {
-      setIsStartingLesson(false);
     }
   };
+
+  const renderSelectedLessonDetail = () => {
+    if (!selectedLesson) {
+      return null;
+    }
+
+    const normalizedSubject = titleCase(selectedLesson.subject);
+    const subjectTheme = subjectThemes[normalizedSubject] ?? subjectThemes.General;
+    const chapters = selectedLesson.chapters ?? [];
+    const chapterRewards = Object.fromEntries(
+      chapters.map((chapter) => [chapter.id, Math.max(5, chapter.xpReward ?? 20)]),
+    );
+
+    const lessonView: Lesson = {
+      id: selectedLesson.id,
+      title: selectedLesson.title,
+      subject: normalizedSubject,
+      emoji: subjectTheme.emoji,
+      gradient: subjectTheme.gradient,
+      cardGradient: subjectTheme.cardGradient,
+      accentBorder: subjectTheme.accentBorder,
+      accentText: subjectTheme.accentText,
+      accentBg: subjectTheme.accentBg,
+      difficulty: ((): Lesson["difficulty"] => {
+        if (typeof selectedLesson?.difficulty === "string" && selectedLesson.difficulty.length > 0) {
+          const normalized = selectedLesson.difficulty.toUpperCase();
+          if (normalized === "BEGINNER") return "Beginner";
+          if (normalized === "ADVANCED") return "Advanced";
+          if (normalized === "INTERMEDIATE") return "Intermediate";
+          return titleCase(selectedLesson.difficulty) as Lesson["difficulty"];
+        }
+        return "Intermediate";
+      })(),
+      rating: selectedLesson.rating ?? 0,
+      keyPoints: normalizeKeyPoints(chapters[0]?.keyPoints),
+      keyTerms: (selectedLesson.keyVocabulary ?? []).slice(0, 6).map((entry) => ({
+        term: entry.term,
+        definition: entry.definition ?? "",
+      })),
+      chapters: chapters.length > 0
+        ? chapters.map((chapter) => ({
+            id: chapter.id,
+            title: chapter.title,
+            duration: Math.max(1, chapter.durationMin ?? 5),
+            content: buildLessonBlocks(chapter, conditionAccent.keyInsightColor),
+            completed: selectedLesson.completedChapterIds.includes(chapter.id),
+          }))
+        : [
+            {
+              id: `${selectedLesson.id}-chapter-1`,
+              title: "Lesson Overview",
+              duration: Math.max(1, selectedLesson.durationMin ?? 5),
+              content: fallbackBlocks,
+              completed: false,
+            },
+          ],
+      progress: Math.max(0, Math.min(100, selectedLesson.progress)),
+      xp: selectedLesson.xp,
+    };
+
+    return (
+      <LessonDetailView
+        lesson={lessonView}
+        onBack={closeLesson}
+        chapterRewards={chapterRewards}
+        onProgressSaved={async () => {
+          await refresh();
+          if (!standalone) {
+            await loadLessons();
+          }
+          await loadLessonDetail(selectedLesson.id);
+        }}
+        onContinue={() => void startLesson(selectedLesson.id)}
+        onOpenPdf={() => void openLessonPdf()}
+        pdfAvailable={Boolean(selectedLesson.pdfPath)}
+        fullScreen={true}
+        focusThemeAccent={conditionAccent}
+      />
+    );
+  };
+
+  if (standalone && lessonId) {
+    if (loadError && !selectedLesson) {
+      return (
+        <div className="relative z-10 rounded-xl border border-[#D6EAF8] bg-white px-4 py-8 text-center text-sm text-[#8FB8E0]">
+          <p>{loadError}</p>
+          <button
+            type="button"
+            onClick={closeLesson}
+            className="mt-4 rounded-lg border border-[#D6EAF8] bg-[#EAF4FB] px-4 py-2 text-sm font-semibold text-[#4A8CC0] transition-opacity hover:opacity-90"
+          >
+            Back to lessons
+          </button>
+        </div>
+      );
+    }
+
+    if (isLoadingLessonDetail || !selectedLesson) {
+      return (
+        <div className="relative z-10 rounded-xl border border-[#D6EAF8] bg-white px-4 py-8 text-center text-sm text-[#8FB8E0]">
+          <Loader2 size={16} className="mx-auto mb-2 animate-spin" />
+          Loading lesson details...
+        </div>
+      );
+    }
+
+    return <>{renderSelectedLessonDetail()}</>;
+  }
 
   return (
     <div className="relative z-10 flex flex-col gap-6 pb-20 md:pb-24">
@@ -541,86 +661,6 @@ export function MyLessonsPage() {
         <div className="rounded-xl border border-[#D6EAF8] bg-white px-4 py-8 text-center text-sm text-[#8FB8E0]">
           {loadError}
         </div>
-      ) : selectedLessonId ? (
-        isLoadingLessonDetail || !selectedLesson ? (
-          <div className="rounded-xl border border-[#D6EAF8] bg-white px-4 py-8 text-center text-sm text-[#8FB8E0]">
-            <Loader2 size={16} className="mx-auto mb-2 animate-spin" />
-            Loading lesson details...
-          </div>
-        ) : (
-          (() => {
-            const normalizedSubject = titleCase(selectedLesson.subject);
-            const subjectTheme = subjectThemes[normalizedSubject] ?? subjectThemes.General;
-            const chapters = selectedLesson.chapters ?? [];
-            const chapterRewards = Object.fromEntries(
-              chapters.map((chapter) => [chapter.id, Math.max(5, chapter.xpReward ?? 20)]),
-            );
-            const lessonView: Lesson = {
-              id: selectedLesson.id,
-              title: selectedLesson.title,
-              subject: normalizedSubject,
-              emoji: subjectTheme.emoji,
-              gradient: subjectTheme.gradient,
-              cardGradient: subjectTheme.cardGradient,
-              accentBorder: subjectTheme.accentBorder,
-              accentText: subjectTheme.accentText,
-              accentBg: subjectTheme.accentBg,
-              difficulty: ((): Lesson["difficulty"] => {
-                if (typeof selectedLesson?.difficulty === "string" && selectedLesson.difficulty.length > 0) {
-                  const normalized = selectedLesson.difficulty.toUpperCase();
-                  if (normalized === "BEGINNER") return "Beginner";
-                  if (normalized === "ADVANCED") return "Advanced";
-                  if (normalized === "INTERMEDIATE") return "Intermediate";
-                  return titleCase(selectedLesson.difficulty) as Lesson["difficulty"];
-                }
-                return "Intermediate";
-              })(),
-              rating: selectedLesson.rating ?? 0,
-              keyPoints: normalizeKeyPoints(chapters[0]?.keyPoints),
-              keyTerms: (selectedLesson.keyVocabulary ?? []).slice(0, 6).map((entry) => ({
-                term: entry.term,
-                definition: entry.definition ?? "",
-              })),
-              chapters: chapters.length > 0
-                ? chapters.map((chapter) => ({
-                    id: chapter.id,
-                    title: chapter.title,
-                    duration: Math.max(1, chapter.durationMin ?? 5),
-                    content: buildLessonBlocks(chapter, conditionAccent.keyInsightColor),
-                    completed: selectedLesson.completedChapterIds.includes(chapter.id),
-                  }))
-                : [
-                    {
-                      id: `${selectedLesson.id}-chapter-1`,
-                      title: "Lesson Overview",
-                      duration: Math.max(1, selectedLesson.durationMin ?? 5),
-                      content: fallbackBlocks,
-                      completed: false,
-                    },
-                  ],
-              progress: Math.max(0, Math.min(100, selectedLesson.progress)),
-              xp: selectedLesson.xp,
-            };
-
-            return (
-              <LessonDetailView
-                lesson={lessonView}
-                onBack={closeLesson}
-                chapterRewards={chapterRewards}
-                onProgressSaved={async () => {
-                  await refresh();
-                  await loadLessons();
-                  await loadLessonDetail(selectedLesson.id);
-                }}
-                onContinue={() => void startLesson(selectedLesson.id)}
-                onOpenPdf={() => void openLessonPdf()}
-                pdfAvailable={Boolean(selectedLesson.pdfPath)}
-                fullScreen={true}
-                focusThemeAccent={conditionAccent}
-              />
-            );
-          })()
-        )
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filteredLessons.map((lesson) => {

@@ -172,9 +172,6 @@ export function Sidebar({ sidebarOpen, setSidebarOpen }: SidebarProps) {
             >
               Learno
             </span>
-            <p className="text-slate-400" style={{ fontSize: '11px', marginTop: '-1px' }}>
-              School Admin
-            </p>
           </div>
         </div>
         <button

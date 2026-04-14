@@ -28,7 +28,7 @@ export const themes: Record<Condition, Record<string, string>> = {
     "--color-surface": "#FFFFFF",
     "--color-primary": "#2C3E50",
     "--color-accent": "#6FA8DC",
-    "--color-highlight": "#E67E22",
+    "--color-highlight": "#54C3EF",
     "--color-text": "#1F2933",
     "--color-text-muted": "#5F6F80",
     "--color-success": "#4EA78F",

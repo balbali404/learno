@@ -16,7 +16,6 @@ import {
   Zap,
 } from "lucide-react";
 import { authApi } from "@/lib/api";
-import { useStudentCondition } from "@/hooks/useStudentCondition";
 import { useStudentDashboardContext } from "./StudentContext";
 
 interface SidebarProps {
@@ -33,21 +32,10 @@ const navItems = [
   { href: "/student/neuro-tests", icon: Brain, label: "Neuro Tests", exact: false },
 ];
 
-const conditionLabelMap: Record<string, string> = {
-  default: "Default",
-  adhd: "ADHD",
-  asd: "ASD",
-  dyslexia: "Dyslexia",
-  dyscalculia: "Dyscalculia",
-  anxiety: "Anxiety",
-  depression: "Depression",
-};
-
 export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { xp } = useStudentDashboardContext();
-  const activeCondition = useStudentCondition();
 
   const [collapsed, setCollapsed] = useState(false);
 
@@ -76,8 +64,6 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
 
     return Math.max(0, Math.min(100, Math.round((xpIntoLevel / levelStep) * 100)));
   }, [levelStep, xpIntoLevel]);
-
-  const conditionLabel = conditionLabelMap[activeCondition] ?? "Default";
 
   const isActive = (href: string, exact: boolean) => {
     if (exact) {
@@ -156,16 +142,6 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
           <div className="flex min-w-0 flex-col">
             <span className="text-lg font-bold tracking-tight" style={{ color: "var(--color-text)" }}>
               Learno
-            </span>
-            <span
-              className="mt-0.5 inline-flex w-fit rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase"
-              style={{
-                background:
-                  "rgba(var(--student-accent-rgb, 111 168 220), var(--student-accent-soft-opacity, 0.16))",
-                color: "var(--color-primary)",
-              }}
-            >
-              {conditionLabel}
             </span>
           </div>
         ) : null}
