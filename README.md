@@ -1,75 +1,135 @@
 # Learno
 
-Learno is a smart digital classroom platform built as a multi-service workspace.
+Learno is an AI-supported smart classroom platform. It combines:
 
-## Services
+- a modern multi-role web app (student, teacher, guardian, admin),
+- a backend orchestration and data platform,
+- an AI analysis service for classroom audio/video sessions,
+- and an optional IoT telemetry pilot.
 
-- `learno-web/learn`: main Next.js frontend (teacher, student, guardian, admin dashboards)
-- `learno-web/backend`: Express + Prisma API, auth/RBAC, realtime, AI/webhook integration
-- `learno-ai`: FastAPI AI pipeline for classroom analysis, lesson generation, and advice
-- `learno-iot`: IoT sensor service (kept separate)
-- `learno-web/frontend`: legacy static prototype served by backend at `/app`
+This repository is a workspace containing all services.
 
-## System Architecture
+## Project at a glance (jury friendly)
+
+- **For schools:** monitor sessions, engagement, alerts, and reports.
+- **For teachers:** run sessions, review AI outputs, track classes and student support.
+- **For students:** learn with chapter-based lessons, XP progress, focus mode, and neuro screeners.
+- **For guardians:** follow child progress and communicate with teachers.
+
+## Workspace map
 
 ```text
-Users (Teacher/Student/Guardian/Admin)
-                |
-                v
-      learno-web/learn (Next.js frontend)
-                |
-                v
-      learno-web/backend (REST + Socket.IO)
-          |                    |
-          |                    +--> Realtime updates
-          |
-          +--> PostgreSQL (Prisma)
-          |
-          +--> learno-ai (FastAPI session start/stop)
-                  |
-                  +--> webhook results to backend
+.
+|- learno-web/
+|  |- learn/      # Main Next.js app (all dashboards)
+|  |- backend/    # Express + Prisma API (auth, RBAC, realtime, AI integration)
+|  |- frontend/   # Legacy static prototype served by backend at /app
+|
+|- learno-ai/     # FastAPI AI processing service (audio/video + lesson/advice generation)
+|- learno-iot/    # ESP32 + telemetry pilot (kept separate)
+|- RAPPORT_TECHNIQUE.md
 ```
 
-## Frontend Features (Main App)
+## High-level architecture
 
-- **Teacher:** dashboard, classes, students, neuro tests, messages, analytics, alerts, lesson history, reports, settings
-- **Student:** adaptive dashboard, lessons with chapter progression, focus mode, quizzes, progress analytics, neuro tests, settings
-- **Guardian:** children tracking, progress, recommended tools, messages, notifications, settings
-- **Admin:** school dashboard, students, teachers, classes, analytics, alerts, reports, session control/monitoring, settings
+```text
+Users (Teacher / Student / Guardian / Admin)
+                |
+                v
+      learno-web/learn (Next.js 16)
+                |
+                v
+      learno-web/backend (Express + Socket.IO)
+           |             \
+           |              +--> realtime events (notifications, sessions, messages)
+           |
+           +--> PostgreSQL (Prisma ORM)
+           |
+           +--> learno-ai (FastAPI)
+                    |
+                    +--> webhook callbacks to backend
+```
 
-## Quick Start
+## Quick start (local demo)
 
-1. Configure PostgreSQL and `learno-web/backend/.env`
-2. Start backend (`learno-web/backend`)
-3. Start AI service (`learno-ai`)
-4. Start frontend (`learno-web/learn`)
+### 1) Prerequisites
 
-### Commands
+- Node.js 20+
+- Python 3.11+
+- PostgreSQL
+- FFmpeg (recommended for AI media processing)
 
-- Backend:
-  - `cd learno-web/backend`
-  - `npm install`
-  - `npm run dev`
-- AI:
-  - `cd learno-ai`
-  - create venv and install requirements
-  - `uvicorn api:app --reload --port 8000`
-- Frontend:
-  - `cd learno-web/learn`
-  - `npm install`
-  - `npm run dev`
+### 2) Configure environment files
 
-Open:
+- Backend: copy `learno-web/backend/.env.example` to `learno-web/backend/.env` and fill required values.
+- Frontend: create `learno-web/learn/.env.local` with:
+
+```bash
+NEXT_PUBLIC_API_BASE_URL=http://localhost:4000/api
+NEXT_PUBLIC_SOCKET_BASE_URL=http://localhost:4000
+NEXT_PUBLIC_FASTAPI_WS_BASE_URL=ws://localhost:8000
+```
+
+### 3) Initialize database (backend)
+
+```bash
+cd learno-web/backend
+npm install
+npx prisma generate
+npx prisma migrate dev
+npx prisma db seed
+```
+
+### 4) Run services (three terminals)
+
+Backend:
+
+```bash
+cd learno-web/backend
+npm run dev
+```
+
+AI service:
+
+```bash
+cd learno-ai
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn api:app --reload --port 8000
+```
+
+Frontend:
+
+```bash
+cd learno-web/learn
+npm install
+npm run dev
+```
+
+### 5) Open apps
 
 - Main frontend: `http://localhost:3000`
 - Backend health: `http://localhost:4000/api/health`
+- AI health: `http://localhost:8000/health`
 - Legacy frontend: `http://localhost:4000/app`
 
-## Documentation Index
+## Seed demo accounts
 
-- `learno-ai/README.md`
-- `learno-web/learn/README.md`
-- `learno-web/backend/README.md`
-- `learno-web/backend/all.md` (backend layers, architecture, security)
-- `learno-web/frontend/README.md`
-- `RAPPORT_TECHNIQUE.md`
+After `npx prisma db seed`:
+
+- Admin: `admin@learno.com` / `Admin123!`
+- Teacher: `farah@learno.com` / `Password123!`
+- Guardian: `guardian@learno.com` / `Password123!`
+- Students: `*@student.learno.com` / `Password123!`
+
+## Documentation index
+
+- `learno-web/README.md` - web workspace overview (frontend + backend)
+- `learno-web/learn/README.md` - main frontend details
+- `learno-web/backend/README.md` - backend API, security, data, and setup
+- `learno-ai/README.md` - AI pipeline, models, endpoints, and setup
+- `learno-web/frontend/README.md` - legacy static prototype
+- `learno-web/backend/API_DOCS.md` - detailed endpoint reference
+- `learno-web/backend/all.md` - backend architecture deep dive
+- `RAPPORT_TECHNIQUE.md` - technical report

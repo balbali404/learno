@@ -1,45 +1,230 @@
-# Learno Legacy Frontend
+# Learno Main Frontend (`learn`)
 
-`learno-web/frontend` is the legacy static frontend prototype (`index.html`).
+`learno-web/learn` is the primary Learno web application.
 
-This is not the primary production frontend; the main app is `learno-web/learn`.
+It is built with Next.js 16 + React 19 and delivers role-based dashboards for:
 
-## What This Legacy Frontend Includes
+- students,
+- teachers,
+- guardians,
+- school admins.
 
-- Basic login flow against backend auth endpoints
-- Local token storage for quick demo/testing
-- Session start/stop actions from a simple dashboard UI
-- Basic realtime behavior through backend Socket.IO events
-- Simple lesson/session display for prototype demonstration
+## Tech stack
 
-## When to Use It
+- Next.js 16 (App Router)
+- React 19
+- TypeScript
+- Tailwind CSS 4
+- Socket.IO client
+- Motion (`motion/react`) for UI animation
+- Recharts for analytics charts
 
-- Quick local prototype checks
-- Very light demo fallback if Next.js frontend is not running
-- Manual testing of backend endpoints with minimal UI
+## App responsibilities
 
-## Dependencies
+- Authentication and role-based access control on the client side.
+- Dashboard experiences per role.
+- Realtime counters/notifications/messages updates.
+- Session controls and AI result visualization.
+- Student lesson reading flows with chapter progression and XP feedback.
+- Neuro test assignment and student screener workflows.
 
-- Backend service (`learno-web/backend`) must be running
-- Optional AI service (`learno-ai`) for session-related flows
+## Route map
 
-## Run
+### Public
 
-No build step is required in this folder.
+- `/login`
 
-1. Start backend:
+### Student (`/student/*`)
+
+- `/student`
+- `/student/lessons`
+- `/student/lessons/[lessonId]`
+- `/student/focus`
+- `/student/neuro-tests`
+- `/student/quizzes`
+- `/student/progress`
+- `/student/settings`
+
+### Teacher (`/teacher/*`)
+
+- `/teacher`
+- `/teacher/classes`
+- `/teacher/students`
+- `/teacher/neuro-tests`
+- `/teacher/neuro-tests/assignments/[assignmentId]`
+- `/teacher/analytics`
+- `/teacher/alerts`
+- `/teacher/history`
+- `/teacher/reports`
+- `/teacher/messages`
+- `/teacher/settings`
+
+### Guardian (`/guardian/*`)
+
+- `/guardian`
+- `/guardian/children`
+- `/guardian/progress`
+- `/guardian/recommended-tools`
+- `/guardian/messages`
+- `/guardian/notifications`
+- `/guardian/settings`
+
+### Admin (`/admin/*`)
+
+- `/admin`
+- `/admin/students`
+- `/admin/students/[studentId]`
+- `/admin/teachers`
+- `/admin/teachers/[teacherId]`
+- `/admin/classes`
+- `/admin/analytics`
+- `/admin/alerts`
+- `/admin/reports`
+- `/admin/sessions`
+- `/admin/settings`
+
+## Feature breakdown by role
+
+### Student
+
+- Personalized dashboard with XP/progress components.
+- Lesson catalog and chapter-based lesson reading.
+- Dedicated full-page lesson detail route: `/student/lessons/[lessonId]`.
+- Chapter progression lock/unlock + XP completion flow.
+- Local lesson reading session continuity on refresh (chapter/timer progress restored).
+- Focus mode + smart attention camera helper UI.
+- Neuro test list/attempt flows.
+- Quiz and engagement/progress screens.
+- Profile and notification settings.
+
+### Teacher
+
+- Dashboard overview and upcoming class context.
+- Class and student management views.
+- Neuro assignment management and recommendations.
+- Session history/analytics and alert views.
+- Messaging center.
+- Notification and profile/settings management.
+
+### Guardian
+
+- Child registration and child overview screens.
+- Child progress tracking + neuro assignment visibility.
+- Recommended tools panel.
+- Messaging and notifications.
+- Guardian settings.
+
+### Admin
+
+- School-level dashboard summary cards and analytics.
+- Student and teacher management pages.
+- Classes and reports.
+- Alerts triage/resolution.
+- Session supervision (start/stop/analyze, detail, PDF retrieval).
+
+## Frontend architecture
+
+```text
+src/app
+|- layout.tsx                    # root layout + realtime provider
+|- login/
+|- (dashboards)/
+   |- student/
+   |- teacher/
+   |- guardian/
+   |- admin/
+
+src/components
+|- auth/                         # role protection and auth helpers
+|- dashboard/
+   |- student/
+   |- teacher/
+   |- guardian/
+   |- admin/
+   |- shared/                    # realtime dashboard provider, shared notifications/messages
+
+src/lib
+|- api/                          # typed API clients by module
+|- config.ts                     # base URLs and storage keys
+|- themes.ts                     # student neuro-adaptive visual theming
+|- getStudentCondition.ts        # condition fetch + normalization
+```
+
+## API integration
+
+API clients are under `src/lib/api`:
+
+- `authApi`
+- `schoolApi`
+- `teacherApi`
+- `guardianApi`
+- `studentApi`
+- `adminApi`
+- `learnoApi`
+- `messagesApi`
+- `neuroApi`
+
+All clients use shared `apiRequest` (`src/lib/api/http.ts`) with:
+
+- token attachment,
+- refresh-token fallback,
+- unified error handling.
+
+## Realtime integration
+
+- Global realtime wrapper: `src/components/dashboard/shared/RealtimeDashboardProvider.tsx`.
+- Socket backend base URL from `NEXT_PUBLIC_SOCKET_BASE_URL`.
+- Used for message notifications, dashboard counters, and live session/event updates.
+
+## Environment configuration
+
+Create `learno-web/learn/.env.local`:
 
 ```bash
-cd ../backend
+NEXT_PUBLIC_API_BASE_URL=http://localhost:4000/api
+NEXT_PUBLIC_SOCKET_BASE_URL=http://localhost:4000
+NEXT_PUBLIC_FASTAPI_WS_BASE_URL=ws://localhost:8000
+```
+
+Defaults are defined in `src/lib/config.ts` if values are omitted.
+
+## Local development
+
+### Prerequisites
+
+- Node.js 20+
+- Backend running at `http://localhost:4000`
+- AI service running at `http://localhost:8000` for session/websocket-dependent features
+
+### Install
+
+```bash
 npm install
+```
+
+### Run (development)
+
+```bash
 npm run dev
 ```
 
-2. Open:
+Open: `http://localhost:3000`
 
-- `http://localhost:4000/app`
+## Build and production run
 
-## Notes
+```bash
+npm run build
+npm start
+```
 
-- Endpoints are local-first and hardcoded in the legacy file.
-- For full features and maintained UI, use `learno-web/learn`.
+## Linting
+
+```bash
+npm run lint
+```
+
+## Related docs
+
+- `learno-web/README.md` - web workspace overview
+- `learno-web/backend/README.md` - backend architecture and API
+- `learno-ai/README.md` - AI service details
