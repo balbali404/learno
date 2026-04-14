@@ -21,13 +21,11 @@ This repository is a workspace containing all services.
 ```text
 .
 |- learno-web/
-|  |- learn/      # Main Next.js app (all dashboards)
+|  |- frontend/      # Main Next.js app (all dashboards)
 |  |- backend/    # Express + Prisma API (auth, RBAC, realtime, AI integration)
-|  |- frontend/   # Legacy static prototype served by backend at /app
 |
 |- learno-ai/     # FastAPI AI processing service (audio/video + lesson/advice generation)
 |- learno-iot/    # ESP32 + telemetry pilot (kept separate)
-|- RAPPORT_TECHNIQUE.md
 ```
 
 ## High-level architecture
