@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Clock3, Loader2, Users } from 'lucide-react';
 import { ApiError, teacherApi } from '@/lib/api';
 import type { TeacherClassSummary } from '@/lib/api/types';
 import { useStoredAuth } from '@/hooks/useStoredAuth';
+import { connectLearnoSocket } from '@/lib/realtime/socket';
 
 const formatTime = (isoDate: string): string => {
   try {
@@ -28,11 +29,67 @@ const formatSchedule = (
   return `${schedule.day} · ${formatTime(schedule.startTime)}-${formatTime(schedule.endTime)}`;
 };
 
+interface EnvironmentSocketPayload {
+  classId?: string | null;
+  co2Ppm?: number | null;
+  lightLux?: number | null;
+  receivedAt?: string;
+}
+
+interface ClassEnvironmentSnapshot {
+  co2: number;
+  light: number;
+  updatedAt: string | null;
+}
+
+const clamp = (value: number, min: number, max: number): number => {
+  return Math.max(min, Math.min(max, value));
+};
+
+const normalizeCo2 = (value: number | null | undefined): number | null => {
+  if (typeof value !== 'number' || Number.isNaN(value)) {
+    return null;
+  }
+
+  return clamp(Math.round(value), 400, 2200);
+};
+
+const normalizeLight = (value: number | null | undefined): number | null => {
+  if (typeof value !== 'number' || Number.isNaN(value)) {
+    return null;
+  }
+
+  const asPercent = value <= 100 ? value : (value / 800) * 100;
+  return clamp(Math.round(asPercent), 0, 100);
+};
+
+const formatUpdatedTime = (value?: string | null): string => {
+  if (!value) {
+    return 'just now';
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return 'just now';
+  }
+
+  return new Intl.DateTimeFormat(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+};
+
 export function MyClassesContent() {
   const { token } = useStoredAuth();
   const [classes, setClasses] = useState<TeacherClassSummary[]>([]);
+  const [environmentByClass, setEnvironmentByClass] = useState<Record<string, ClassEnvironmentSnapshot>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const socketRef = useRef<ReturnType<typeof connectLearnoSocket> | null>(null);
+  const joinedClassIdsRef = useRef<Set<string>>(new Set());
+
+  const classIds = useMemo(() => classes.map((item) => item.id), [classes]);
 
   useEffect(() => {
     if (!token) {
@@ -46,7 +103,35 @@ export function MyClassesContent() {
 
       try {
         const response = await teacherApi.getClasses();
-        setClasses(response ?? []);
+        const nextClasses = response ?? [];
+        setClasses(nextClasses);
+
+        const environmentResults = await Promise.allSettled(
+          nextClasses.map(async (item) => {
+            const response = await teacherApi.getClassEnvironmentLatest(item.id);
+            return { classId: item.id, reading: response.reading };
+          }),
+        );
+
+        const nextEnvironmentByClass: Record<string, ClassEnvironmentSnapshot> = {};
+        environmentResults.forEach((result) => {
+          if (result.status !== 'fulfilled') {
+            return;
+          }
+
+          const { classId, reading } = result.value;
+          if (!reading) {
+            return;
+          }
+
+          nextEnvironmentByClass[classId] = {
+            co2: normalizeCo2(reading.co2Ppm) ?? 0,
+            light: normalizeLight(reading.lightLux) ?? 0,
+            updatedAt: reading.receivedAt,
+          };
+        });
+
+        setEnvironmentByClass(nextEnvironmentByClass);
       } catch (err) {
         if (err instanceof ApiError) {
           setError(err.message);
@@ -60,6 +145,90 @@ export function MyClassesContent() {
 
     loadClasses().catch(() => null);
   }, [token]);
+
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+
+    const socket = connectLearnoSocket(token);
+    socketRef.current = socket;
+
+    const onConnect = () => {
+      joinedClassIdsRef.current.forEach((classId) => {
+        socket.emit('class:join', classId);
+      });
+    };
+
+    const onEnvironmentUpdate = (payload: EnvironmentSocketPayload) => {
+      if (!payload.classId) {
+        return;
+      }
+
+      const nextCo2 = normalizeCo2(payload.co2Ppm);
+      const nextLight = normalizeLight(payload.lightLux);
+      if (nextCo2 === null && nextLight === null) {
+        return;
+      }
+
+      setEnvironmentByClass((prev) => {
+        const current = prev[payload.classId!];
+        const updatedAt = payload.receivedAt ?? new Date().toISOString();
+
+        return {
+          ...prev,
+          [payload.classId!]: {
+            co2: nextCo2 ?? current?.co2 ?? 0,
+            light: nextLight ?? current?.light ?? 0,
+            updatedAt,
+          },
+        };
+      });
+    };
+
+    socket.on('connect', onConnect);
+    socket.on('environment:update', onEnvironmentUpdate);
+
+    return () => {
+      socket.off('connect', onConnect);
+      socket.off('environment:update', onEnvironmentUpdate);
+
+      joinedClassIdsRef.current.forEach((classId) => {
+        socket.emit('class:leave', classId);
+      });
+      joinedClassIdsRef.current = new Set();
+
+      socket.disconnect();
+      socketRef.current = null;
+    };
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+
+    const socket = socketRef.current;
+    if (!socket) {
+      return;
+    }
+
+    const nextClassIds = new Set(classIds);
+
+    nextClassIds.forEach((classId) => {
+      if (!joinedClassIdsRef.current.has(classId)) {
+        socket.emit('class:join', classId);
+      }
+    });
+
+    joinedClassIdsRef.current.forEach((classId) => {
+      if (!nextClassIds.has(classId)) {
+        socket.emit('class:leave', classId);
+      }
+    });
+
+    joinedClassIdsRef.current = nextClassIds;
+  }, [classIds, token]);
 
   if (!token) {
     return (
@@ -136,6 +305,16 @@ export function MyClassesContent() {
             </div>
 
             <div className="p-5 space-y-3">
+              <div>
+                <p className="text-xs text-slate-400">Environment</p>
+                <p className="mt-1 text-sm text-slate-600">
+                  CO2 {environmentByClass[item.id]?.co2 ?? 0} ppm · Light {environmentByClass[item.id]?.light ?? 0}%
+                </p>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Updated {formatUpdatedTime(environmentByClass[item.id]?.updatedAt)}
+                </p>
+              </div>
+
               <div>
                 <p className="text-xs text-slate-400">Weekly Schedules</p>
                 <ul className="mt-1 space-y-1 text-sm text-slate-600">

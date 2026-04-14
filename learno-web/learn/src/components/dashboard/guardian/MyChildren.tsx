@@ -8,7 +8,9 @@ import {
   Calendar,
   Clock4,
   Loader2,
+  Pencil,
   Plus,
+  Save,
   SendHorizontal,
   UserRound,
 } from 'lucide-react';
@@ -122,6 +124,19 @@ const toAge = (isoDate?: string | null): number => {
   return Math.max(age, 0);
 };
 
+const toDateInputValue = (isoDate?: string | null): string => {
+  if (!isoDate) {
+    return '';
+  }
+
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+
+  return date.toISOString().slice(0, 10);
+};
+
 export function MyChildren() {
   const { token } = useStoredAuth();
   const { guardianStats } = useRealtimeDashboard();
@@ -137,9 +152,16 @@ export function MyChildren() {
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [age, setAge] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [schoolId, setSchoolId] = useState('');
   const [classId, setClassId] = useState('');
+  const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
+  const [editingFullName, setEditingFullName] = useState('');
+  const [editingAge, setEditingAge] = useState('');
+  const [editingDateOfBirth, setEditingDateOfBirth] = useState('');
+  const [isUpdatingStudent, setIsUpdatingStudent] = useState(false);
+  const [updateSuccessMessage, setUpdateSuccessMessage] = useState<string | null>(null);
   const [neuroPanels, setNeuroPanels] = useState<
     Record<string, NeuroAssignmentPanelState>
   >({});
@@ -343,14 +365,31 @@ export function MyChildren() {
   const onCreateStudent = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
+    setUpdateSuccessMessage(null);
     setGeneratedPassword(null);
     setIsSaving(true);
 
     try {
+      const parsedAge = age.trim() ? Number.parseInt(age.trim(), 10) : undefined;
+      const normalizedDateOfBirth = dateOfBirth.trim();
+
+      if (!normalizedDateOfBirth && parsedAge === undefined) {
+        setError('Please provide child age or date of birth.');
+        setIsSaving(false);
+        return;
+      }
+
+      if (parsedAge !== undefined && (!Number.isFinite(parsedAge) || parsedAge < 3 || parsedAge > 120)) {
+        setError('Age must be between 3 and 120.');
+        setIsSaving(false);
+        return;
+      }
+
       const response = await guardianApi.createStudent({
         fullName,
         email,
-        dateOfBirth,
+        dateOfBirth: normalizedDateOfBirth || undefined,
+        age: parsedAge,
         schoolId,
         classId,
       });
@@ -360,6 +399,7 @@ export function MyChildren() {
 
       setFullName('');
       setEmail('');
+      setAge('');
       setDateOfBirth('');
       setSchoolId('');
       setClassId('');
@@ -373,6 +413,74 @@ export function MyChildren() {
       }
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const startEditingStudent = (student: GuardianStudent) => {
+    setEditingStudentId(student.id);
+    setEditingFullName(student.fullName ?? '');
+    setEditingAge(toAge(student.dateOfBirth).toString());
+    setEditingDateOfBirth(toDateInputValue(student.dateOfBirth));
+    setError(null);
+    setUpdateSuccessMessage(null);
+  };
+
+  const cancelEditingStudent = () => {
+    setEditingStudentId(null);
+    setEditingFullName('');
+    setEditingAge('');
+    setEditingDateOfBirth('');
+  };
+
+  const onUpdateStudent = async (studentId: string) => {
+    setError(null);
+    setUpdateSuccessMessage(null);
+    setIsUpdatingStudent(true);
+
+    try {
+      const payload: {
+        fullName?: string;
+        dateOfBirth?: string;
+        age?: number;
+      } = {};
+
+      const trimmedName = editingFullName.trim();
+      if (trimmedName.length > 0) {
+        payload.fullName = trimmedName;
+      }
+
+      const normalizedDateOfBirth = editingDateOfBirth.trim();
+      const parsedAge = editingAge.trim() ? Number.parseInt(editingAge.trim(), 10) : undefined;
+
+      if (normalizedDateOfBirth) {
+        payload.dateOfBirth = normalizedDateOfBirth;
+      } else if (parsedAge !== undefined) {
+        if (!Number.isFinite(parsedAge) || parsedAge < 3 || parsedAge > 120) {
+          setError('Age must be between 3 and 120.');
+          setIsUpdatingStudent(false);
+          return;
+        }
+        payload.age = parsedAge;
+      }
+
+      if (!payload.fullName && !payload.dateOfBirth && payload.age === undefined) {
+        setError('Please change at least one field before saving.');
+        setIsUpdatingStudent(false);
+        return;
+      }
+
+      await guardianApi.updateStudent(studentId, payload);
+      await loadStudents();
+      setUpdateSuccessMessage('Child profile updated successfully.');
+      cancelEditingStudent();
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError('Failed to update child profile.');
+      }
+    } finally {
+      setIsUpdatingStudent(false);
     }
   };
 
@@ -431,6 +539,12 @@ export function MyChildren() {
         </div>
       ) : null}
 
+      {updateSuccessMessage ? (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+          {updateSuccessMessage}
+        </div>
+      ) : null}
+
       {showForm ? (
         <form onSubmit={onCreateStudent} className="rounded-xl border border-gray-100 bg-white p-5 space-y-4">
           <h3 className="text-lg font-semibold text-[#2C3E50]">Register a New Child</h3>
@@ -445,6 +559,7 @@ export function MyChildren() {
                 className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
               />
             </div>
+
             <div>
               <label className="mb-1 block text-sm font-medium text-gray-700">Email</label>
               <input
@@ -455,16 +570,32 @@ export function MyChildren() {
                 className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
               />
             </div>
+
             <div>
               <label className="mb-1 block text-sm font-medium text-gray-700">Date of Birth</label>
               <input
-                required
                 type="date"
                 value={dateOfBirth}
                 onChange={(event) => setDateOfBirth(event.target.value)}
                 className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
               />
+              <p className="mt-1 text-[11px] text-gray-500">Optional if age is provided.</p>
             </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium text-gray-700">Age</label>
+              <input
+                type="number"
+                min={3}
+                max={120}
+                value={age}
+                onChange={(event) => setAge(event.target.value)}
+                className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+                placeholder="e.g. 10"
+              />
+              <p className="mt-1 text-[11px] text-gray-500">Optional if date of birth is provided.</p>
+            </div>
+
             <div>
               <label className="mb-1 block text-sm font-medium text-gray-700">School</label>
               <select
@@ -481,6 +612,7 @@ export function MyChildren() {
                 ))}
               </select>
             </div>
+
             <div>
               <label className="mb-1 block text-sm font-medium text-gray-700">Class</label>
               <select
@@ -568,6 +700,19 @@ export function MyChildren() {
                     </div>
 
                     <div className="flex flex-col items-start gap-2 lg:items-end">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          editingStudentId === student.id
+                            ? cancelEditingStudent()
+                            : startEditingStudent(student)
+                        }
+                        className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        <Pencil size={13} />
+                        {editingStudentId === student.id ? 'Cancel edit' : 'Edit child'}
+                      </button>
+
                       <span
                         className={`inline-flex rounded-full border px-3 py-1 text-xs font-semibold ${
                           enrollmentStatus === 'APPROVED'
@@ -590,6 +735,70 @@ export function MyChildren() {
                       </button>
                     </div>
                   </div>
+
+                  {editingStudentId === student.id ? (
+                    <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                      <p className="text-sm font-semibold text-slate-800">Edit Child Profile</p>
+
+                      <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
+                        <div>
+                          <label className="mb-1 block text-xs font-medium text-slate-600">
+                            Full Name
+                          </label>
+                          <input
+                            value={editingFullName}
+                            onChange={(event) => setEditingFullName(event.target.value)}
+                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-xs font-medium text-slate-600">
+                            Date of Birth
+                          </label>
+                          <input
+                            type="date"
+                            value={editingDateOfBirth}
+                            onChange={(event) => setEditingDateOfBirth(event.target.value)}
+                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-xs font-medium text-slate-600">
+                            Age
+                          </label>
+                          <input
+                            type="number"
+                            min={3}
+                            max={120}
+                            value={editingAge}
+                            onChange={(event) => setEditingAge(event.target.value)}
+                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="mt-3 flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void onUpdateStudent(student.id)}
+                          disabled={isUpdatingStudent}
+                          className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {isUpdatingStudent ? (
+                            <Loader2 size={13} className="animate-spin" />
+                          ) : (
+                            <Save size={13} />
+                          )}
+                          Save profile
+                        </button>
+                        <p className="text-[11px] text-slate-500">
+                          Set DOB or age. If both are present, DOB is used.
+                        </p>
+                      </div>
+                    </div>
+                  ) : null}
 
                   <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div className="rounded-lg bg-gray-50 px-4 py-3">

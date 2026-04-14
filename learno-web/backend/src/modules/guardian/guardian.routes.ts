@@ -9,6 +9,7 @@ import {
   getStudentProgress,
   getSchools,
   getSchoolClasses,
+  updateStudent,
 } from "./guardian.controller.js";
 import { authenticate } from "../../core/middleware/auth.middleware.js";
 import { checkRole } from "../../core/middleware/rbac.js";
@@ -16,6 +17,7 @@ import { validate } from "../../core/middleware/validateRequest.js";
 import {
   AssignGuardianNeuroTestSchema,
   CreateGuardianStudentSchema,
+  UpdateGuardianStudentSchema,
 } from "./guardian.validators.js";
 
 const route = express.Router();
@@ -31,6 +33,7 @@ route.get("/schools/:schoolId/classes", getSchoolClasses);
 route.post("/students", validate(CreateGuardianStudentSchema), createStudent);
 route.get("/students", getStudents);
 route.get("/students/:studentId", getStudentDetail);
+route.patch("/students/:studentId", validate(UpdateGuardianStudentSchema), updateStudent);
 route.get("/students/:studentId/progress", getStudentProgress);
 
 // Neuro tests (guardian -> linked children)

@@ -71,6 +71,18 @@ export interface TeacherClassSummary {
   schedules: Array<{ day: string; startTime: string; endTime: string }>;
 }
 
+export interface ClassEnvironmentReading {
+  id: string;
+  classId?: string | null;
+  sessionId?: string | null;
+  deviceId?: string | null;
+  co2Ppm?: number | null;
+  temperatureC?: number | null;
+  humidityPct?: number | null;
+  lightLux?: number | null;
+  receivedAt: string;
+}
+
 export interface TeacherStudentEnrollment {
   id: string;
   status?: EnrollmentStatus;

@@ -473,7 +473,7 @@ export function NeuroTestsPage() {
                               ? assignment.attemptPolicy.canRetryNow === false
                               : true))
                         }
-                        className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-br from-[#A7C7E7] to-[#6FA8DC] px-3 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                        className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-br from-[#2D6FA3] to-[#1E4F75] px-3 py-2 text-sm font-semibold text-white shadow-sm hover:from-[#245C89] hover:to-[#173E5B] disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         <Play size={14} />
                         {assignment.status === "IN_PROGRESS"

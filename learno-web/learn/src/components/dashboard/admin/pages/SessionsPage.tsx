@@ -3,7 +3,6 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, Play, Square, FileText, AlertTriangle, BrainCircuit, X } from 'lucide-react';
 import { adminApi, type AdminSessionAnalysis, type AdminSessionDetail } from '@/lib/api/admin';
-import { schoolApi } from '@/lib/api/school';
 import { ApiError } from '@/lib/api/http';
 import type { SessionHistoryItem, SessionStatus } from '@/lib/api/types';
 
@@ -84,7 +83,7 @@ export function SessionsPage() {
 
     try {
       const [teachersResponse, sessionsResponse] = await Promise.all([
-        schoolApi.getTeachers(),
+        adminApi.getTeachers(),
         adminApi.getSessions({
           teacherId: selectedTeacherId || undefined,
           status: statusFilter || undefined,
@@ -95,7 +94,7 @@ export function SessionsPage() {
       setTeachers(
         teachersResponse.teachers.map((teacher) => ({
           id: teacher.id,
-          name: teacher.fullName,
+          name: teacher.name,
           email: teacher.email,
         })),
       );

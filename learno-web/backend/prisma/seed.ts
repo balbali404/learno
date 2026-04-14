@@ -8,17 +8,25 @@ const IDS = {
 } as const;
 
 const STUDENTS = [
-  { name: "Adam Karim", email: "adam@student.learno.com", seat: 1 },
+  { name: "Adam Karim", email: "adam@student.learno.com", seat: 1  },
   { name: "Nour Belkacem", email: "nour@student.learno.com", seat: 2 },
   { name: "Yasmine Haddad", email: "yasmine@student.learno.com", seat: 3 },
   { name: "Rayan Salem", email: "rayan@student.learno.com", seat: 4 },
   { name: "Lina Ait", email: "lina@student.learno.com", seat: 5 },
   { name: "Imad Nouri", email: "imad@student.learno.com", seat: 6 },
   { name: "Sara Benali", email: "sara@student.learno.com", seat: 7 },
+  { name: "Saif Balbali", email: "saifbalbali@student.learno.com", seat: 8 },
 ] as const;
+
+const DEFAULT_STUDENT_AGE = 10;
 
 const toTime = (hour: number, minute: number): Date => {
   return new Date(Date.UTC(1970, 0, 1, hour, minute, 0));
+};
+
+const toDateOfBirthFromAge = (age: number, ref = new Date()): Date => {
+  const year = ref.getUTCFullYear() - age;
+  return new Date(Date.UTC(year, 8, 1, 0, 0, 0)); // 1 Septembre
 };
 
 const CONDITION_LABELS: Record<
@@ -257,14 +265,14 @@ async function main() {
     update: {
       fullName: "Main Administrator",
       password: adminPassword,
-      role: "SUPER_ADMIN",
+      role: "SCHOOL_ADMIN",
       schoolId: school.id,
     },
     create: {
       fullName: "Main Administrator",
       email: "admin@learno.com",
       password: adminPassword,
-      role: "SUPER_ADMIN",
+      role: "SCHOOL_ADMIN",
       schoolId: school.id,
     },
   });
@@ -362,6 +370,8 @@ async function main() {
   }> = [];
 
   for (const studentSeed of STUDENTS) {
+    const dateOfBirth = toDateOfBirthFromAge(DEFAULT_STUDENT_AGE);
+
     const student = await prisma.user.upsert({
       where: { email: studentSeed.email },
       update: {
@@ -369,6 +379,7 @@ async function main() {
         password: userPassword,
         role: "STUDENT",
         schoolId: school.id,
+        dateOfBirth,
       },
       create: {
         fullName: studentSeed.name,
@@ -376,6 +387,7 @@ async function main() {
         password: userPassword,
         role: "STUDENT",
         schoolId: school.id,
+        dateOfBirth,
       },
     });
 

@@ -1,5 +1,6 @@
 import { apiRequest } from "@/lib/api/http";
 import type {
+  ClassEnvironmentReading,
   NotificationItem,
   TeacherClassSummary,
   TeacherDashboard,
@@ -35,6 +36,12 @@ export const teacherApi = {
 
   getClassStudents(classId: string) {
     return apiRequest<TeacherStudentEnrollment[]>(`/teacher/classes/${classId}/students`);
+  },
+
+  getClassEnvironmentLatest(classId: string) {
+    return apiRequest<{ reading: ClassEnvironmentReading | null }>(
+      `/teacher/classes/${classId}/environment/latest`,
+    );
   },
 
   getStudents() {

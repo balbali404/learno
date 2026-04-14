@@ -9,9 +9,16 @@ import type {
 export interface GuardianCreateStudentInput {
   fullName: string;
   email: string;
-  dateOfBirth: string;
+  dateOfBirth?: string;
+  age?: number;
   schoolId: string;
   classId: string;
+}
+
+export interface GuardianUpdateStudentInput {
+  fullName?: string;
+  dateOfBirth?: string;
+  age?: number;
 }
 
 export interface GuardianAssignNeuroTestInput {
@@ -58,6 +65,16 @@ export const guardianApi = {
       generatedPassword: string;
     }>("/guardian/students", {
       method: "POST",
+      body: input,
+    });
+  },
+
+  updateStudent(studentId: string, input: GuardianUpdateStudentInput) {
+    return apiRequest<{
+      message: string;
+      student: GuardianStudent;
+    }>(`/guardian/students/${studentId}`, {
+      method: "PATCH",
       body: input,
     });
   },

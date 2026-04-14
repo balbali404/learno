@@ -4,7 +4,9 @@ import prisma from "../../config/prisma.js";
 import { generatePassword } from "../../utils/generatePassword.js";
 import type {
   AssignGuardianNeuroTestInput,
+  CreateGuardianStudentInput,
   GuardianNeuroAssignmentStatusInput,
+  UpdateGuardianStudentInput,
 } from "./guardian.validators.js";
 
 const SALT_ROUNDS = parseInt(process.env.SALT_ROUNDS || "12", 10);
@@ -158,6 +160,13 @@ const ensureGuardianOwnsStudent = async (
   return Boolean(link);
 };
 
+const buildDateOfBirthFromAge = (age: number): Date => {
+  const now = new Date();
+  const dob = new Date(now.getFullYear() - age, now.getMonth(), now.getDate());
+  dob.setHours(0, 0, 0, 0);
+  return dob;
+};
+
 // ═══════════════════════════════════════════════════════════
 // STUDENT MANAGEMENT
 // ═══════════════════════════════════════════════════════════
@@ -167,7 +176,13 @@ const ensureGuardianOwnsStudent = async (
 export const createStudent = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const guardianId = req.user!.id;
-    const { fullName, email, dateOfBirth, schoolId, classId } = req.body;
+    const { fullName, email, dateOfBirth, age, schoolId, classId } = req.body as CreateGuardianStudentInput;
+
+    const parsedDob = dateOfBirth ? new Date(dateOfBirth) : buildDateOfBirthFromAge(age!);
+    if (Number.isNaN(parsedDob.getTime())) {
+      res.status(400).json({ message: "Invalid date of birth." });
+      return;
+    }
 
     // Verify the school exists
     const school = await prisma.school.findUnique({ where: { id: schoolId } });
@@ -202,7 +217,7 @@ export const createStudent = async (req: Request, res: Response, next: NextFunct
           email,
           password: hashedPassword,
           role: "STUDENT",
-          dateOfBirth: new Date(dateOfBirth),
+          dateOfBirth: parsedDob,
           schoolId,
         },
       });
@@ -253,6 +268,85 @@ export const createStudent = async (req: Request, res: Response, next: NextFunct
       },
       // Return the generated password so guardian can give it to the student
       generatedPassword,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── PATCH /guardian/students/:studentId ──────────────
+// Guardian updates linked child profile fields (name / age / DOB)
+export const updateStudent = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const guardianId = req.user!.id;
+    const studentId = req.params.studentId as string;
+    const { fullName, dateOfBirth, age } = req.body as UpdateGuardianStudentInput;
+
+    const guardianOwnsStudent = await ensureGuardianOwnsStudent(guardianId, studentId);
+    if (!guardianOwnsStudent) {
+      res.status(403).json({ message: "You are not linked to this student." });
+      return;
+    }
+
+    const student = await prisma.user.findUnique({
+      where: { id: studentId },
+      select: { id: true, role: true },
+    });
+
+    if (!student || student.role !== "STUDENT") {
+      res.status(404).json({ message: "Student not found." });
+      return;
+    }
+
+    const updateData: {
+      fullName?: string;
+      dateOfBirth?: Date;
+    } = {};
+
+    if (typeof fullName === "string") {
+      updateData.fullName = fullName.trim();
+    }
+
+    if (typeof dateOfBirth === "string") {
+      const parsedDob = new Date(dateOfBirth);
+      if (Number.isNaN(parsedDob.getTime())) {
+        res.status(400).json({ message: "Invalid date of birth." });
+        return;
+      }
+      updateData.dateOfBirth = parsedDob;
+    } else if (typeof age === "number") {
+      updateData.dateOfBirth = buildDateOfBirthFromAge(age);
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      res.status(400).json({ message: "No updates provided." });
+      return;
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: studentId },
+      data: updateData,
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        dateOfBirth: true,
+        schoolId: true,
+        school: { select: { id: true, name: true } },
+        enrollment: {
+          select: {
+            id: true,
+            status: true,
+            seatNumber: true,
+            class: { select: { id: true, name: true } },
+          },
+        },
+      },
+    });
+
+    res.json({
+      message: "Student profile updated successfully.",
+      student: updated,
     });
   } catch (err) {
     next(err);

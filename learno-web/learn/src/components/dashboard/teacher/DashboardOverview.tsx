@@ -35,6 +35,23 @@ interface AutoStartPrompt {
   countdown: number;
 }
 
+interface EnvironmentSocketPayload {
+  classId?: string | null;
+  sessionId?: string | null;
+  co2Ppm?: number | null;
+  lightLux?: number | null;
+  receivedAt?: string;
+}
+
+interface LiveEnvironmentState {
+  classId: string | null;
+  sessionId: string | null;
+  co2: number;
+  light: number;
+  noise: number;
+  updatedAt: string | null;
+}
+
 const emptyDashboard: TeacherDashboard = {
   teacher: null,
   unreadMessages: 0,
@@ -97,6 +114,63 @@ const formatDate = (isoDate?: string | null): string => {
   }
 };
 
+const clamp = (value: number, min: number, max: number): number => {
+  return Math.max(min, Math.min(max, value));
+};
+
+const normalizeCo2 = (value: number | null | undefined): number | null => {
+  if (typeof value !== 'number' || Number.isNaN(value)) {
+    return null;
+  }
+
+  return clamp(Math.round(value), 400, 2200);
+};
+
+const normalizeLight = (value: number | null | undefined): number | null => {
+  if (typeof value !== 'number' || Number.isNaN(value)) {
+    return null;
+  }
+
+  const asPercent = value <= 100 ? value : (value / 800) * 100;
+  return clamp(Math.round(asPercent), 0, 100);
+};
+
+const formatEnvironmentUpdated = (isoDate?: string | null): string => {
+  if (!isoDate) {
+    return 'just now';
+  }
+
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) {
+    return 'just now';
+  }
+
+  return new Intl.DateTimeFormat(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+};
+
+const statusForCo2 = (value: number): string => {
+  if (value >= 1200) {
+    return 'High';
+  }
+  if (value >= 900) {
+    return 'Moderate';
+  }
+  return 'Good';
+};
+
+const statusForLight = (value: number): string => {
+  if (value <= 20 || value >= 90) {
+    return 'Alert';
+  }
+  if (value <= 30 || value >= 75) {
+    return 'Watch';
+  }
+  return 'Balanced';
+};
+
 const randomId = () =>
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -116,10 +190,26 @@ export function DashboardOverview() {
   const [socketState, setSocketState] = useState<ConnectionState>('disconnected');
   const [fastApiState, setFastApiState] = useState<ConnectionState>('disconnected');
   const [autoStartPrompt, setAutoStartPrompt] = useState<AutoStartPrompt | null>(null);
+  const [liveEnvironment, setLiveEnvironment] = useState<LiveEnvironmentState | null>(null);
 
   const fastApiSocketRef = useRef<WebSocket | null>(null);
   const fastApiPingRef = useRef<number | null>(null);
   const fastApiReconnectRef = useRef<number | null>(null);
+  const backendSocketRef = useRef<ReturnType<typeof connectLearnoSocket> | null>(null);
+  const joinedClassIdsRef = useRef<Set<string>>(new Set());
+  const joinedSessionIdsRef = useRef<Set<string>>(new Set());
+
+  const activeSession = useMemo(
+    () =>
+      sessions.find((session) =>
+        ['RECORDING', 'WAITING_UPLOAD', 'PROCESSING'].includes(session.status),
+      ) ?? null,
+    [sessions],
+  );
+
+  const hasRecordingSession = activeSession?.status === 'RECORDING';
+  const hasStuckSession =
+    activeSession?.status === 'WAITING_UPLOAD' || activeSession?.status === 'PROCESSING';
 
   const addFeed = useCallback((type: FeedType, message: string) => {
     const item: FeedItem = {
@@ -202,10 +292,18 @@ export function DashboardOverview() {
     setSocketState('connecting');
 
     const socket = connectLearnoSocket(token);
+    backendSocketRef.current = socket;
 
     const onConnect = () => {
       setSocketState('connected');
       addFeed('success', 'Backend realtime connected.');
+
+      joinedClassIdsRef.current.forEach((classId) => {
+        socket.emit('class:join', classId);
+      });
+      joinedSessionIdsRef.current.forEach((sessionId) => {
+        socket.emit('session:join', sessionId);
+      });
     };
 
     const onDisconnect = () => {
@@ -251,6 +349,50 @@ export function DashboardOverview() {
       loadData().catch(() => null);
     };
 
+    const onEnvironmentUpdate = (payload: EnvironmentSocketPayload) => {
+      const nextCo2 = normalizeCo2(payload.co2Ppm);
+      const nextLight = normalizeLight(payload.lightLux);
+
+      if (nextCo2 === null && nextLight === null) {
+        return;
+      }
+
+      setLiveEnvironment((prev) => {
+        const updatedAt = payload.receivedAt ?? new Date().toISOString();
+
+        if (!prev) {
+          return {
+            classId: payload.classId ?? null,
+            sessionId: payload.sessionId ?? null,
+            co2: nextCo2 ?? 0,
+            light: nextLight ?? 0,
+            noise: 0,
+            updatedAt,
+          };
+        }
+
+        const sameSession =
+          payload.sessionId && prev.sessionId
+            ? payload.sessionId === prev.sessionId
+            : false;
+        const sameClass =
+          payload.classId && prev.classId ? payload.classId === prev.classId : false;
+
+        if (!sameSession && !sameClass) {
+          return prev;
+        }
+
+        return {
+          ...prev,
+          classId: payload.classId ?? prev.classId,
+          sessionId: payload.sessionId ?? prev.sessionId,
+          co2: nextCo2 ?? prev.co2,
+          light: nextLight ?? prev.light,
+          updatedAt,
+        };
+      });
+    };
+
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
     socket.on('connect_error', onConnectError);
@@ -258,6 +400,7 @@ export function DashboardOverview() {
     socket.on('learno:session_failed', onSessionFailed);
     socket.on('learno:alert', onLearnoAlert);
     socket.on('lesson:approved', onLessonApproved);
+    socket.on('environment:update', onEnvironmentUpdate);
 
     return () => {
       socket.off('connect', onConnect);
@@ -267,10 +410,128 @@ export function DashboardOverview() {
       socket.off('learno:session_failed', onSessionFailed);
       socket.off('learno:alert', onLearnoAlert);
       socket.off('lesson:approved', onLessonApproved);
+      socket.off('environment:update', onEnvironmentUpdate);
+
+      joinedClassIdsRef.current.forEach((classId) => {
+        socket.emit('class:leave', classId);
+      });
+      joinedSessionIdsRef.current.forEach((sessionId) => {
+        socket.emit('session:leave', sessionId);
+      });
+
+      joinedClassIdsRef.current = new Set();
+      joinedSessionIdsRef.current = new Set();
+
       socket.disconnect();
+      backendSocketRef.current = null;
       setSocketState('disconnected');
     };
   }, [addFeed, loadData, token]);
+
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+
+    const socket = backendSocketRef.current;
+    if (!socket) {
+      return;
+    }
+
+    const nextClassIds = new Set<string>();
+    const nextSessionIds = new Set<string>();
+
+    if (activeSession?.classId) {
+      nextClassIds.add(activeSession.classId);
+    }
+    if (activeSession?.id) {
+      nextSessionIds.add(activeSession.id);
+    }
+
+    nextClassIds.forEach((classId) => {
+      if (!joinedClassIdsRef.current.has(classId)) {
+        socket.emit('class:join', classId);
+      }
+    });
+
+    joinedClassIdsRef.current.forEach((classId) => {
+      if (!nextClassIds.has(classId)) {
+        socket.emit('class:leave', classId);
+      }
+    });
+
+    nextSessionIds.forEach((sessionId) => {
+      if (!joinedSessionIdsRef.current.has(sessionId)) {
+        socket.emit('session:join', sessionId);
+      }
+    });
+
+    joinedSessionIdsRef.current.forEach((sessionId) => {
+      if (!nextSessionIds.has(sessionId)) {
+        socket.emit('session:leave', sessionId);
+      }
+    });
+
+    joinedClassIdsRef.current = nextClassIds;
+    joinedSessionIdsRef.current = nextSessionIds;
+  }, [activeSession?.classId, activeSession?.id, token]);
+
+  useEffect(() => {
+    if (!token || !activeSession?.classId) {
+      setLiveEnvironment(null);
+      return;
+    }
+
+    let cancelled = false;
+
+    teacherApi
+      .getClassEnvironmentLatest(activeSession.classId)
+      .then((response) => {
+        if (cancelled) {
+          return;
+        }
+
+        const reading = response.reading;
+        if (!reading) {
+          setLiveEnvironment({
+            classId: activeSession.classId ?? null,
+            sessionId: activeSession.id,
+            co2: 0,
+            light: 0,
+            noise: 0,
+            updatedAt: null,
+          });
+          return;
+        }
+
+        setLiveEnvironment({
+          classId: reading.classId ?? activeSession.classId ?? null,
+          sessionId: reading.sessionId ?? activeSession.id,
+          co2: normalizeCo2(reading.co2Ppm) ?? 0,
+          light: normalizeLight(reading.lightLux) ?? 0,
+          noise: 0,
+          updatedAt: reading.receivedAt,
+        });
+      })
+      .catch(() => {
+        if (cancelled) {
+          return;
+        }
+
+        setLiveEnvironment({
+          classId: activeSession.classId ?? null,
+          sessionId: activeSession.id,
+          co2: 0,
+          light: 0,
+          noise: 0,
+          updatedAt: null,
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSession?.classId, activeSession?.id, token]);
 
   useEffect(() => {
     if (!user?.id) {
@@ -440,18 +701,6 @@ export function DashboardOverview() {
       setFastApiState('disconnected');
     };
   }, [addFeed, loadData, user?.id]);
-
-  const activeSession = useMemo(
-    () =>
-      sessions.find((session) =>
-        ['RECORDING', 'WAITING_UPLOAD', 'PROCESSING'].includes(session.status),
-      ) ?? null,
-    [sessions],
-  );
-
-  const hasRecordingSession = activeSession?.status === 'RECORDING';
-  const hasStuckSession =
-    activeSession?.status === 'WAITING_UPLOAD' || activeSession?.status === 'PROCESSING';
 
   const startSession = async (entry: TimetableEntry) => {
     setIsMutating(true);
@@ -683,6 +932,40 @@ export function DashboardOverview() {
           FastAPI WS: {fastApiState}
         </span>
       </div>
+
+      {activeSession ? (
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-slate-800">Live Classroom Environment</p>
+              <p className="text-xs text-slate-500">
+                {activeSession.class?.name ?? 'Current class'} · Updated {formatEnvironmentUpdated(liveEnvironment?.updatedAt)}
+              </p>
+            </div>
+            <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+              {activeSession.status}
+            </span>
+          </div>
+
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
+              <p className="text-[11px] text-slate-400">CO2</p>
+              <p className="text-sm font-semibold text-slate-800">{liveEnvironment?.co2 ?? 0} ppm</p>
+              <p className="text-[11px] text-slate-500">{statusForCo2(liveEnvironment?.co2 ?? 0)}</p>
+            </div>
+            <div className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
+              <p className="text-[11px] text-slate-400">Light</p>
+              <p className="text-sm font-semibold text-slate-800">{liveEnvironment?.light ?? 0}%</p>
+              <p className="text-[11px] text-slate-500">{statusForLight(liveEnvironment?.light ?? 0)}</p>
+            </div>
+            <div className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
+              <p className="text-[11px] text-slate-400">Noise</p>
+              <p className="text-sm font-semibold text-slate-800">{liveEnvironment?.noise ?? 0} dB</p>
+              <p className="text-[11px] text-slate-500">Normal</p>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {dashboard.nextSession ? (
         <div className="rounded-xl border border-sky-100 bg-sky-50 px-4 py-3 flex items-start gap-3">
