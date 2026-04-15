@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import Image, { type StaticImageData } from 'next/image';
+import Image from 'next/image';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Blocks,
@@ -12,12 +12,6 @@ import {
   MessageCircleHeart,
   X,
 } from 'lucide-react';
-import interactiveLearningImage from '../../../../Recommanded tools Images(Gardian dashboard)/interactive-learning.jpg.jpeg';
-import buildConfidenceImage from '../../../../Recommanded tools Images(Gardian dashboard)/build-confidence.jpg.webp';
-import handsOnExplorationImage from '../../../../Recommanded tools Images(Gardian dashboard)/hands-on-exploration.jpg.png';
-import problemSolvingImage from '../../../../Recommanded tools Images(Gardian dashboard)/problem-solving.jpg.png';
-import socialInteractionImage from '../../../../Recommanded tools Images(Gardian dashboard)/social-interaction.jpg.png';
-import structuredSupportImage from '../../../../Recommanded tools Images(Gardian dashboard)/structured-support.jpg.webp';
 
 interface RecommendedTool {
   id: string;
@@ -27,12 +21,10 @@ interface RecommendedTool {
   detailedDescription: string;
   whyItHelps: string[];
   keyBenefits: string[];
-  imageSrc: StaticImageData;
+  imageSrc: string;
   imageAlt: string;
   icon: typeof Blocks;
 }
-
-const MODAL_EASE = [0.4, 0, 0.2, 1] as const;
 
 const RECOMMENDED_TOOLS: RecommendedTool[] = [
   {
@@ -54,7 +46,7 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
       'Better attention span',
       'Faster understanding',
     ],
-    imageSrc: interactiveLearningImage,
+    imageSrc: '/recommended-tools/interactive-learning.jpg.jpeg',
     imageAlt: 'Interactive robotics and digital learning tools for children',
     icon: BrainCircuit,
   },
@@ -76,7 +68,7 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
       'Motivation to learn',
       'Emotional growth',
     ],
-    imageSrc: buildConfidenceImage,
+    imageSrc: '/recommended-tools/build-confidence.jpg.webp',
     imageAlt: 'Confidence-building educational robotics activities',
     icon: CircleCheckBig,
   },
@@ -98,7 +90,7 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
       'Improved coordination',
       'Deeper comprehension',
     ],
-    imageSrc: handsOnExplorationImage,
+    imageSrc: '/recommended-tools/hands-on-exploration.jpg.png',
     imageAlt: 'Hands-on exploration with robotics and sensory learning kits',
     icon: Hand,
   },
@@ -120,7 +112,7 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
       'Decision-making',
       'Cognitive flexibility',
     ],
-    imageSrc: problemSolvingImage,
+    imageSrc: '/recommended-tools/problem-solving.jpg.png',
     imageAlt: 'Problem-solving activity using educational robots',
     icon: Compass,
   },
@@ -143,7 +135,7 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
       'Emotional understanding',
       'Cooperative learning',
     ],
-    imageSrc: socialInteractionImage,
+    imageSrc: '/recommended-tools/social-interaction.jpg.png',
     imageAlt: 'Collaborative social interaction learning session for children',
     icon: MessageCircleHeart,
   },
@@ -165,7 +157,7 @@ const RECOMMENDED_TOOLS: RecommendedTool[] = [
       'Stable learning environment',
       'Better progress tracking',
     ],
-    imageSrc: structuredSupportImage,
+    imageSrc: '/recommended-tools/structured-support.jpg.webp',
     imageAlt: 'Structured support plan using guided learning tools',
     icon: Blocks,
   },
